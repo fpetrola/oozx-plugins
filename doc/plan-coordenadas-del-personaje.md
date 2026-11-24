@@ -436,3 +436,19 @@ normalmente y durante cuatro tics no cambia ningún pixel en su caja; no se sabe
 | candidato que parece correcto, sin anotar (1) | Rex |
 | candidato equivocado, marcado ambiguo (2) | Everyone's a Wally, Jack the Nipper II |
 | nada (2) | Saboteur, Three Weeks in Paradise |
+
+## Tolerancia decidida (24 de noviembre, tablero en `doc/banco/coordenadas-2026-11-24d.tsv`)
+
+Fernando decidió aceptar una tolerancia: un par sigue probado si la pantalla no lo acompaña en hasta 1 de
+cada 1.000 cambios (`unshown.most` en `OnScreenPairs`, con su razón). Con eso pasan a probados Manic Miner
+y Monty: ocho probados, todos correctos. Siguen ambiguos Bruce Lee (5 en 2.834), Dynamite Dan II (49 en
+8.028) y Exolon (las balas quedan a menos del doble de gobernadas). Rex quedó comprobado en la hoja
+ampliada y anotado en `verdad.json`.
+
+Los dos que no dan nada, y por qué:
+
+- **Three Weeks in Paradise** lee el teclado solo desde la ROM, así que su reloj cae al cuadro de video, y
+  por cuadro ninguna variable llega al 90 % en la prueba de pantalla (lo mismo que se midió en JSW). Le
+  falta otro reloj.
+- **Saboteur** tiene 234 tics de redibujo en 7.345 y un personaje grande: salen 7 variables de columna y
+  106 de fila, pero ningún par. Sin mirar todavía.

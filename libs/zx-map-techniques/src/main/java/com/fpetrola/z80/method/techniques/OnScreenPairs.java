@@ -57,6 +57,9 @@ public final class OnScreenPairs implements Technique {
       .knob(Knob.of("drawn.within", 8, "ticks the drawing may take to show while the pair stays where it went: it has"
           + " to show before the place moves again, and this caps the wait for a place that then rests; Bruce Lee"
           + " reads the keyboard every frame and draws up to three frames later"))
+      .knob(Knob.of("unshown.most", 0.001, "the share of its changes a pair may go unshown and still be proven, decided"
+          + " by Fernando on 2026-11-24: what stays unexplained in pairs checked by eye is 1 in 7063 in Manic Miner, 3 in"
+          + " 25248 in Exolon and 4 in 15593 in Monty on the Run; Bruce Lee, 5 in 2834, and Dynamite Dan II, 49 in 8028, stay ambiguous"))
       .knob(Knob.of("far.box.most", 0.5, "how often the box moved to another column, or to another row, the cells took may change: measured 0.01 to"
           + " 0.34 for what is really followed and 0.9 and more for cells that only move in big redraws"))
       .frozenIn("CoordinatesTest");
@@ -112,6 +115,8 @@ public final class OnScreenPairs implements Technique {
         continue;
       String said = String.format("%04X (%s) with %04X (%s)", pair.x.lo(), Line.of(pair.x).said(), pair.y.lo(), Line.of(pair.y).said());
       Proof proof = pair.hits == pair.samples ? Proof.proven("the screen changes in their box in every one of " + pair.samples + " changes")
+          : pair.samples - pair.hits <= pair.samples * DECL.knob("unshown.most").value()
+          ? Proof.proven("the screen changes in their box in " + pair.hits + " of " + pair.samples + " changes")
           : Proof.ambiguous("the screen changes in their box in " + pair.hits + " of " + pair.samples + " changes");
       facts.add(Fact.of(5, DECL.name(), "on_screen", String.format("%04X@%04X", pair.x.lo(), pair.y.lo()), pair.x.lo(), pair.x.lo(),
           proof.with("x", pair.x.lo()).with("y", pair.y.lo()).with("hits", pair.hits).with("samples", pair.samples).with("far", pair.far).with("waited", pair.waited).with("undrawn", pair.undrawn)));

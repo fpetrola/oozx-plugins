@@ -109,6 +109,15 @@
         "0x5BEA"
       ],
       "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+    },
+    {
+      "juego": "Rex",
+      "grabacion": "detodo/spectrum/rzx-top/4129/rex1.rzx",
+      "jugador": [
+        "0xA019",
+        "0xA0B0"
+      ],
+      "fuente": "hoja a ojo del banco de coordenadas, ampliada, 2026-11-24: la caja cae sobre Rex en los cuatro momentos mirados de cerca"
     }
   ]
 }
