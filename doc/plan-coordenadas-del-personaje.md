@@ -478,3 +478,27 @@ personaje, leídas de las variables que dejó la pizarra, y el armador de mapas 
 Dynamite Dan II no arma mapa: el detector de sala del plugin no encontró ninguna memoria de sala (0 bytes).
 Que las salas estén donde el juego las pone solo se miró a ojo en Jet Set Willy, Sir Fred y Abu Simbel; no
 hay verdad de disposición para comparar salvo la de JSW y Dynamite Dan en los tests viejos del mapa.
+
+## El mapa por los saltos del personaje, sin memoria de sala (24 de noviembre)
+
+Fernando miró los mapas del armador del plugin y la mayoría están mal: solo Jet Set Willy y Dynamite Dan
+salen bien. Propuso no depender del número de sala: si la coordenada pasa del máximo al mínimo, se cambió
+de sala y se sabe hacia dónde; si la pantalla se redibuja sin ese salto, es un teletransporte o una muerte.
+
+Probado en el banco (`byLeaps`, sobre la línea de tiempo, segundos por juego; tabla en
+`doc/banco/coordenadas-por-saltos-2026-11-24.tsv`):
+
+1. **Salida por un lado:** la columna o la fila salta de una punta de su rango a la otra y la pantalla se
+   redibuja cerca. La sala nueva es la casilla de al lado.
+2. **Redibujo sin salto:** no dice lado. La sala es la casilla cuya imagen coincide con la nueva (muerte,
+   vuelta a una sala conocida) o, si ninguna coincide, la primera de un bloque nuevo.
+3. **La imagen manda también al entrar por un lado:** si la sala a la que se llegó es igual a una conocida
+   en otra casilla, es esa. Sin esto Abu Simbel repetía cuatro salas en una columna.
+
+Comparado con maps.speccy.cz: **Sir Fred** queda bien (las salas visitadas en el orden de la referencia;
+el mundo da la vuelta y un tramo aparece del otro lado). **Abu Simbel** queda con el ancho correcto (5
+salas) y sin repeticiones, pero partido en 5 bloques que no se sabe cómo unir. Los demás no se compararon.
+
+Falta: unir bloques, comparar los otros juegos con la referencia, y pasar esto de la prueba del banco a
+técnicas (`RoomChanges`) y al armador del plugin. Dos números puestos a mano en la prueba: una imagen es
+la misma sala si coinciden 4 de cada 5 bytes dibujados, y una estadía de menos de 5 tics no cuenta.
