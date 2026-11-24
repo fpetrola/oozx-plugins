@@ -27,6 +27,9 @@ import com.fpetrola.z80.method.Trace;
 import com.fpetrola.z80.method.Trace.Placed;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,20 +37,21 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * WHERE THE KEYS' DRAWING GOES: the screen writes made of a cell the keys move are the drawing of
- * what they move. Grouped by frame and by the values of the cells they were made of -an erase and a
- * redraw in one frame are two groups-, each group is a box on the screen. A cell of those writes
- * PLACES the drawing on an axis when its value gives the box's edge on that axis, exactly, in every
- * group: edge = a * v + b, with a a power of two or its inverse, v the value or its low five bits
- * (the column of a packed screen pointer). One group that does not fit refutes it.
+ * WHERE THE KEYS' DRAWING GOES: the screen writes put where a cell the keys move says are the
+ * drawing of what they move. A cell of those writes PLACES the drawing on an axis when, between two
+ * drawings in which only it and what is made of it changed, the drawing's edge moved exactly a times
+ * what the cell moved, the same a in every such pair: a power of two or its inverse, on the value or
+ * on its low five bits (the column of a packed screen pointer). One pair that does not fit refutes
+ * it. What is made directly of the cell is left out of the comparison -the row a game keeps apart,
+ * the entry of a table of screen rows read at it- because it changes with it.
  */
 public final class PlacedOnScreen implements Technique {
   private static final int[][] SLOPES = {{1, 1}, {-1, 1}, {2, 1}, {-2, 1}, {4, 1}, {-4, 1}, {8, 1}, {-8, 1},
       {1, 2}, {-1, 2}, {1, 4}, {-1, 4}, {1, 8}, {-1, 8}};
   private static final Decl DECL = Decl.phase(8)
       .name("placed on screen")
-      .says("a cell whose value gives exactly, in every frame, an edge of the box of the screen writes made of"
-          + " a cell the keys move places that drawing on that axis")
+      .says("a cell such that, between drawings where only it and what is made of it changed, the edge of the"
+          + " drawing of a cell the keys move moved exactly a times what it moved places that drawing on that axis")
       .witness("dd", "C873 gives the column of Dan's drawing and C872 its row")
       .frozenIn("PlacedOnScreenTest");
 
@@ -70,7 +74,7 @@ public final class PlacedOnScreen implements Technique {
       drawing.forEach(p -> { for (int c : p.cells()) cells.add(c); });
       for (int cell : cells)
         for (int axis = 0; axis < 2; axis++) {
-          String relation = relation(drawing, drawn, cell, axis);
+          String relation = relation(drawing, cell, axis, madeOf(cell, t.madeOf()));
           if (relation == null)
             continue;
           String said = String.format("%04X places the drawing of %04X: %s", cell, drawn, relation);
@@ -90,33 +94,56 @@ public final class PlacedOnScreen implements Technique {
     return -1;
   }
 
-  /** the exact relation between the cell's value and the drawing's edge on the axis, or null. */
-  static String relation(List<Placed> drawing, int drawn, int cell, int axis) {
-    Map<String, int[]> groups = new TreeMap<>();
+  /** the cells made directly of the cell: stored from it, or read at an address made of it. */
+  static Set<Integer> madeOf(int cell, Map<Integer, int[]> madeOf) {
+    Set<Integer> out = new HashSet<>();
+    madeOf.forEach((made, from) -> {
+      for (int f : from)
+        if (f == cell && made != cell)
+          out.add(made);
+    });
+    return out;
+  }
+
+  /** the exact way the drawing's edge follows the cell when nothing else that places it changed, or null. */
+  static String relation(List<Placed> drawing, int cell, int axis, Set<Integer> changingWithIt) {
+    Map<String, Map<Integer, Integer>> byTheRest = new HashMap<>();
+    Map<String, Integer> edges = new HashMap<>();
     for (Placed p : drawing) {
       int at = indexOf(p, cell);
       if (at < 0)
         continue;
-      int v = p.values()[at];
-      int[] box = groups.computeIfAbsent(p.frame() + ":" + p.values()[indexOf(p, drawn)] + ":" + v,
-          k -> new int[]{v, Integer.MAX_VALUE});
-      box[1] = Math.min(box[1], edge(p.address(), axis));
+      StringBuilder rest = new StringBuilder();
+      for (int i = 0; i < p.cells().length; i++)
+        if (i != at && !changingWithIt.contains(p.cells()[i]))
+          rest.append(p.cells()[i]).append('=').append(p.values()[i]).append(',');
+      edges.merge(p.frame() + "|" + rest + "|" + p.values()[at], edge(p.address(), axis), Math::min);
     }
-    for (boolean column : new boolean[]{false, true}) {
-      TreeSet<Integer> values = new TreeSet<>();
-      groups.values().forEach(g -> values.add(column ? g[0] & 31 : g[0]));
-      if (values.size() < 2)
-        continue;
+    edges.forEach((key, edge) -> {
+      String[] parts = key.split("\\|", -1);
+      byTheRest.computeIfAbsent(parts[1], k -> new TreeMap<>()).put(Integer.parseInt(parts[2]), edge);
+    });
+    for (boolean column : new boolean[]{false, true})
       for (int[] slope : SLOPES) {
-        int[] first = groups.values().iterator().next();
-        int b = first[1] * slope[1] - slope[0] * (column ? first[0] & 31 : first[0]);
-        boolean fits = groups.values().stream()
-            .allMatch(g -> g[1] * slope[1] == slope[0] * (column ? g[0] & 31 : g[0]) + b);
-        if (fits)
+        int pairs = 0;
+        boolean fits = true;
+        for (Map<Integer, Integer> drawn : byTheRest.values()) {
+          Integer previous = null;
+          for (Map.Entry<Integer, Integer> e : drawn.entrySet()) {
+            if (previous != null) {
+              int dv = (column ? e.getKey() & 31 : e.getKey()) - (column ? previous & 31 : previous);
+              if (dv != 0) {
+                pairs++;
+                fits &= (e.getValue() - drawn.get(previous)) * slope[1] == slope[0] * dv;
+              }
+            }
+            previous = e.getKey();
+          }
+        }
+        if (fits && pairs > 0)
           return (axis == 0 ? "x" : "y") + " = " + (slope[1] == 1 ? "" + slope[0] : slope[0] + "/" + slope[1]) + " * "
-              + (column ? "(v & 31)" : "v") + " + " + (slope[1] == 1 ? "" + b : b + "/" + slope[1]);
+              + (column ? "(v & 31)" : "v");
       }
-    }
     return null;
   }
 

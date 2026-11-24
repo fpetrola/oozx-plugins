@@ -453,6 +453,11 @@ public interface Trace {
     return java.util.List.of();
   }
 
+  /** cell -> the cells it was ever made of, by value or by the address it was read through; empty when not followed. */
+  default java.util.Map<Integer, int[]> madeOf() {
+    return java.util.Map.of();
+  }
+
   record Edge(int src, int dst, String role, long count, String label) {
     /** without a label: the walks that only follow the graph do not need it. */
     public Edge(int src, int dst, String role, long count) {

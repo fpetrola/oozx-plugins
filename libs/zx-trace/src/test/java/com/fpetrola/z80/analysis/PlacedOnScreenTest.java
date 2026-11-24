@@ -21,7 +21,6 @@ import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Technique;
 import com.fpetrola.z80.method.Trace.KeyWrite;
-import com.fpetrola.z80.method.Trace.Placed;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import com.fpetrola.z80.method.techniques.PlacedOnScreen;
 import org.junit.jupiter.api.Test;
@@ -33,7 +32,7 @@ import static com.fpetrola.z80.analysis.MovedByKeysTest.only;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PlacedOnScreenTest {
-  /** X at 9000 moved by Q and W, Y at 9001 falling a pixel a frame, one byte drawn at 4000 | Y << 8 | X. */
+  /** X at 9000 moved by Q and W, Y at 9001 falling a pixel with E and copied to 9002, one byte drawn at 4000 | (9002) << 8 | X. */
   static final int[] FALLING = {
       0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
       0xED, 0x78,             // 8003 IN A,(C)
@@ -46,20 +45,25 @@ class PlacedOnScreenTest {
       0xE6, 0x02,             // 800F AND 2         W
       0x20, 0x01,             // 8011 JR NZ,8014
       0x34,                   // 8013 INC (HL)
-      0x21, 0x01, 0x90,       // 8014 LD HL,9001
-      0x34,                   // 8017 INC (HL)      falls
-      0x3A, 0x01, 0x90,       // 8018 LD A,(9001)
-      0xF6, 0x40,             // 801B OR 40
-      0x67,                   // 801D LD H,A
-      0x3A, 0x00, 0x90,       // 801E LD A,(9000)
-      0x6F,                   // 8021 LD L,A
-      0x36, 0xFF,             // 8022 LD (HL),FF
-      0x18, 0xDA};            // 8024 JR 8000
+      0x7B,                   // 8014 LD A,E
+      0xE6, 0x04,             // 8015 AND 4         E
+      0x20, 0x04,             // 8017 JR NZ,801D
+      0x21, 0x01, 0x90,       // 8019 LD HL,9001
+      0x34,                   // 801C INC (HL)      falls
+      0x3A, 0x01, 0x90,       // 801D LD A,(9001)
+      0x32, 0x02, 0x90,       // 8020 LD (9002),A   the row, kept apart as Dynamite Dan's C87C
+      0x3A, 0x02, 0x90,       // 8023 LD A,(9002)
+      0xF6, 0x40,             // 8026 OR 40
+      0x67,                   // 8028 LD H,A
+      0x3A, 0x00, 0x90,       // 8029 LD A,(9000)
+      0x6F,                   // 802C LD L,A
+      0x36, 0xFF,             // 802D LD (HL),FF
+      0x18, 0xCF};            // 802F JR 8000
 
   @Test
-  void theCellThatPlacesTheDrawingOfWhatTheKeysMoveIsTheOtherCoordinate() {
-    IntUnaryOperator[] frames = {only(0xFBFE, 1), only(0xFBFE, 1), only(0xFBFE, 0), only(0xFBFE, 1), only(0xFBFE, -1),
-        only(0xFBFE, 0)};
+  void theCellThatPlacesTheDrawingOfWhatTheKeysMoveIsTheOtherCoordinateAndNotTheCopyOfIt() {
+    IntUnaryOperator[] frames = {only(0xFBFE, 1), only(0xFBFE, 1), only(0xFBFE, 2), only(0xFBFE, 2), only(0xFBFE, 0),
+        only(0xFBFE, 1), only(0xFBFE, 2)};
     int[][] data = {{0x9000, 10, 0}};
     List<KeyWrite> writes = MovedByKeysTest.followOn(FALLING, data, frames);
     Technique.Result moved = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes)), Blackboard.EMPTY);
@@ -69,11 +73,9 @@ class PlacedOnScreenTest {
     machine.listen(flow);
     for (IntUnaryOperator keys : frames)
       machine.keys(keys).run();
-    List<Placed> placed = flow.placements();
-
     Technique.Result result = new PlacedOnScreen().run(
-        Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes, placed)), Blackboard.of(moved.facts()));
-    assertEquals(List.of("36864 x = 1 * v + 0", "36865 y = 1 * v + 0"),
-        result.facts().stream().filter(f -> f.type().equals("placed_by")).map(f -> f.lo() + " " + f.proof().evidence().get("relation")).sorted().toList());
+        Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes, flow)), Blackboard.of(moved.facts()));
+    assertEquals(List.of("36864 x = 1 * v", "36865 y = 1 * v"),
+        result.facts().stream().filter(f -> f.type().equals("placed_by") && f.key().endsWith("@36864")).map(f -> f.lo() + " " + f.proof().evidence().get("relation")).sorted().toList());
   }
 }

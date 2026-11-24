@@ -47,10 +47,11 @@ class KeysOfTheGamesTest {
   /** where the drawing of the cell goes, from one more replay that follows what places the screen writes. */
   static Technique.Result placed(File recording, Technique.Result moved, int cell) {
     long started = System.currentTimeMillis();
-    List<Placed> placements = new KeyTrace(recording.getPath()).placements(cell);
+    PlaceFlow places = new KeyTrace(recording.getPath()).places(cell);
+    List<Placed> placements = places.placements();
     System.out.printf("%s: %d screen writes made of %04X, %d s%n", recording.getName(), placements.size(), cell,
         (System.currentTimeMillis() - started) / 1000);
-    Technique.Result result = new PlacedOnScreen().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), keyWrites, placements)),
+    Technique.Result result = new PlacedOnScreen().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), keyWrites, places)),
         Blackboard.of(moved.facts().stream().filter(f -> f.lo() == cell).toList()));
     System.out.println(result.report());
     return result;

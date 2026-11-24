@@ -21,6 +21,8 @@ import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.instructions.impl.Ex;
 import com.fpetrola.z80.instructions.impl.Exx;
 import com.fpetrola.z80.instructions.impl.Ld;
+import com.fpetrola.z80.instructions.impl.Pop;
+import com.fpetrola.z80.instructions.impl.Push;
 import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.method.Trace.Placed;
 import com.fpetrola.z80.opcodeinfo.Channels;
@@ -41,9 +43,12 @@ import java.util.function.IntSupplier;
  * address it was stored at; a copy, by a block move or by a load and a store, keeps where the byte
  * copied was put, so a drawing copied from a buffer to the screen is still placed by what placed it
  * in the buffer. Each cell goes with the value it had when it was read -a buffer copied later is
- * still placed by the values that placed it-, and only the first {@link #KEPT} are kept.
+ * still placed by the values that placed it-, and only {@link #KEPT} are kept: the cells read by the
+ * instruction first, then those of its values, then those of its address, then what made what it read.
  *
- * <p>What it leaves is every write to the screen put where a watched cell says ({@link Placed}).
+ * <p>What it leaves is every write to the screen put where a watched cell says ({@link Placed}), and
+ * what each cell was ever made of: the cells of the values stored in it, and of the addresses it was
+ * read through -a table entry read at an index is made of the index-.
  */
 public final class PlaceFlow implements ExecutionListener {
   static final int KEPT = 16;
@@ -59,6 +64,7 @@ public final class PlaceFlow implements ExecutionListener {
   private final Map<Integer, Z80OpcodeInfo> catalog = new HashMap<>();
   private final int[][] regCells = new int[SLOTS][], memCells = new int[0x10000][];
   private final int[][] regPut = new int[SLOTS][], memPut = new int[0x10000][];
+  private final int[][] madeOf = new int[0x10000][];
   private final List<Placed> placed = new ArrayList<>();
   private int pc;
 
@@ -72,11 +78,21 @@ public final class PlaceFlow implements ExecutionListener {
     Arrays.fill(memCells, NONE);
     Arrays.fill(regPut, NONE);
     Arrays.fill(memPut, NONE);
+    Arrays.fill(madeOf, NONE);
   }
 
   /** every write to the screen a watched cell reached, in the order they happened. */
   public List<Placed> placements() {
     return placed;
+  }
+
+  /** cell -> the cells it was ever made of. */
+  public Map<Integer, int[]> madeOf() {
+    Map<Integer, int[]> out = new HashMap<>();
+    for (int cell = 0; cell < madeOf.length; cell++)
+      if (madeOf[cell].length > 0)
+        out.put(cell, Arrays.stream(madeOf[cell]).map(c -> c >>> 8).toArray());
+    return out;
   }
 
   @Override
@@ -95,7 +111,7 @@ public final class PlaceFlow implements ExecutionListener {
       swap(new int[][]{{Channels.R_D, Channels.R_H}, {Channels.R_E, Channels.R_L}});
     else if (info.bulk)
       copy();
-    else
+    else if (!movedAPair(info, instruction))
       flow(info, instruction instanceof Ld);
   }
 
@@ -125,21 +141,80 @@ public final class PlaceFlow implements ExecutionListener {
   }
 
   /** made of every value and address read; put where the address registers say, or where a loaded byte was. */
+  private static final int[][] PAIRS = {{Channels.R_B, Channels.R_C}, {Channels.R_D, Channels.R_E},
+      {Channels.R_H, Channels.R_L}, {Channels.R_IXH, Channels.R_IXL}, {Channels.R_IYH, Channels.R_IYL}};
+
+  /** the pair whose two halves are among the slots, as {high, low}; null when there is none. */
+  private static int[] pairIn(int[] slots, int mask) {
+    for (int[] pair : PAIRS) {
+      boolean high = false, low = false;
+      for (int slot : slots)
+        if (slot < SLOTS && (mask >> slot & 1) == 1) {
+          high |= slot == pair[0];
+          low |= slot == pair[1];
+        }
+      if (high && low)
+        return pair;
+    }
+    return null;
+  }
+
+  /**
+   * A pair moved whole between registers and two bytes -PUSH, POP, LD (nn),rr, LD rr,(nn)-: each byte
+   * goes with its own half, the low one at the lower address. False when the instruction is not that.
+   */
+  private boolean movedAPair(Z80OpcodeInfo info, Instruction instruction) {
+    if (!(instruction instanceof Ld || instruction instanceof Push || instruction instanceof Pop))
+      return false;
+    int[] address = NONE;
+    for (int slot : info.readSlots)
+      if (slot < SLOTS && (info.addrReads >> slot & 1) == 1)
+        address = union(address, regCells[slot]);
+    List<int[]> stores = effects.stores, data = effects.dataReads();
+    int[] from = pairIn(info.readSlots, info.valReads);
+    if (stores.size() == 2 && from != null) {
+      int low = stores.get(0)[0] <= stores.get(1)[0] ? 0 : 1;
+      for (int half = 0; half < 2; half++) {
+        int slot = from[half == 0 ? 1 : 0];
+        int at = stores.get(half == 0 ? low : 1 - low)[0];
+        madeOf[at] = mixedIn(madeOf[at], regCells[slot], at);
+        store(at, regCells[slot], union(address, regPut[slot]));
+      }
+      return true;
+    }
+    int[] into = pairIn(info.writeSlots, -1);
+    if (data.size() == 2 && stores.isEmpty() && into != null) {
+      int low = data.get(0)[0] <= data.get(1)[0] ? 0 : 1;
+      for (int half = 0; half < 2; half++) {
+        int[] read = data.get(half == 0 ? low : 1 - low);
+        int slot = into[half == 0 ? 1 : 0];
+        madeOf[read[0]] = mixedIn(madeOf[read[0]], address, read[0]);
+        regCells[slot] = union(union(new int[]{read[0] << 8 | read[1]}, address), memCells[read[0]]);
+        regPut[slot] = memPut[read[0]];
+      }
+      return true;
+    }
+    return false;
+  }
+
   private void flow(Z80OpcodeInfo info, boolean load) {
     int[] address = NONE, cells = NONE, put = NONE;
     for (int slot : info.readSlots)
       if (slot < SLOTS && (info.addrReads >> slot & 1) == 1)
         address = union(address, regCells[slot]);
-    cells = address;
+    List<int[]> data = effects.dataReads();
+    for (int[] read : data)
+      cells = union(cells, new int[]{read[0] << 8 | read[1]});
     for (int slot : info.readSlots)
       if (slot < SLOTS && (info.valReads >> slot & 1) == 1) {
         cells = union(cells, regCells[slot]);
         if (load)
           put = union(put, regPut[slot]);
       }
-    List<int[]> data = effects.dataReads();
+    cells = union(cells, address);
     for (int[] read : data) {
-      cells = union(union(cells, new int[]{read[0] << 8 | read[1]}), memCells[read[0]]);
+      madeOf[read[0]] = mixedIn(madeOf[read[0]], address, read[0]);
+      cells = union(cells, memCells[read[0]]);
       if (load)
         put = union(put, memPut[read[0]]);
     }
@@ -148,8 +223,30 @@ public final class PlaceFlow implements ExecutionListener {
         regCells[slot] = cells;
         regPut[slot] = put;
       }
-    for (int[] store : effects.stores)
+    for (int[] store : effects.stores) {
+      madeOf[store[0]] = mixedIn(madeOf[store[0]], cells, store[0]);
       store(store[0], cells, union(address, put));
+    }
+  }
+
+  /** the cells of b, without their values and without the cell itself, added to a; a when none is new. */
+  private static int[] mixedIn(int[] a, int[] b, int itself) {
+    int[] out = null;
+    int n = a.length;
+    for (int entry : b) {
+      int cell = entry >>> 8;
+      if (cell == itself || n >= KEPT)
+        continue;
+      boolean seen = false;
+      for (int i = 0; i < n && !seen; i++)
+        seen = (out == null ? a[i] : out[i]) >>> 8 == cell;
+      if (seen)
+        continue;
+      if (out == null)
+        out = Arrays.copyOf(a, KEPT);
+      out[n++] = cell << 8;
+    }
+    return out == null ? a : Arrays.copyOf(out, n);
   }
 
   private void store(int address, int[] cells, int[] put) {
