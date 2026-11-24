@@ -20,5 +20,16 @@
             <artifactId>rzx</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <!-- what the room, the keys and the dispatch are, deduced from the trace of what was played -->
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-trace</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-map-techniques</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>

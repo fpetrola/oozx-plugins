@@ -22,6 +22,7 @@ import com.fpetrola.oozx.rzx.RzxRecorder;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import com.fpetrola.oozx.speccy.modules.z80.PcTraps;
 
 /**
@@ -55,6 +56,10 @@ final class LiveMap {
   private final Twins twins;
   private final PcTraps.Watch watching;
   private volatile Twin twin;
+  /** What the trace of what was played says, once it has been deduced; null until then. */
+  private volatile Deduced deduced;
+  private volatile String deductionFailed;
+  private volatile boolean deducing;
   /** The map of the last twin that caught up with the game: what is shown while a newer one is still catching up. */
   private volatile Rooms caughtUp;
   private long frame = -1;
@@ -93,6 +98,38 @@ final class LiveMap {
     if (again != null) again.stop();
     twin = again = new Twin(recorder, roomVariable, playerVariable, twins.listener());
     twins.started(again);
+    deduceAgain();
+  }
+
+  /** The trace of what was recorded so far, deduced on a thread of its own and of low priority, one at a time. */
+  private void deduceAgain() {
+    if (deducing) return;
+    deducing = true;
+    com.fpetrola.z80.ide.rzx.RzxFile soFar = recorder.recordedSoFar();
+    Thread deduction = new Thread(() -> {
+      try {
+        deduced = Deduced.of(soFar);
+        deductionFailed = null;
+      } catch (Exception | LinkageError failed) {
+        deductionFailed = String.valueOf(failed);
+      } finally {
+        deducing = false;
+      }
+    }, "map-deduction");
+    deduction.setDaemon(true);
+    deduction.setPriority(Thread.MIN_PRIORITY);
+    deduction.start();
+  }
+
+  /** What the trace says of the room, held against the map: empty until something has been deduced. */
+  String deduction() {
+    Deduced said = deduced;
+    if (deductionFailed != null) return "the trace could not be deduced: " + deductionFailed;
+    if (said == null) return deducing ? "deducing from the trace" : "";
+    List<Integer> selectors = said.selectors();
+    if (selectors.isEmpty()) return "the trace names no room cell";
+    return "room cell by the trace: " + selectors.stream().map(cell -> String.format("%04X", cell)).toList()
+        + (said.agreesWith(roomVariable) ? ", as the map found" : ", not the one the map found");
   }
 
   /** The twin mapping the game again from the start, or null until the player is believed. */

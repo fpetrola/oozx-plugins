@@ -1,0 +1,26 @@
+{
+  "_nota": "Lo comprobado de cada juego, con su fuente. Lo lee el banco (TheTraceAndTheMapAgreeTest). Una direccion entra aca solo con la fuente que la comprobo.",
+  "juegos": [
+    {
+      "juego": "Jet Set Willy",
+      "grabacion": "detodo/spectrum/jsw/jsw-full.rzx",
+      "sala": "0x8420",
+      "jugador": ["0x85D3", "0x85CF"],
+      "fuente": "desensamblado de la comunidad (skoolkit) y el oraculo de zx-lift; el plugin la encontro el 2026-10-02"
+    },
+    {
+      "juego": "Dynamite Dan",
+      "grabacion": "detodo/spectrum/rzx/dynamitedan.rzx",
+      "sala": "0xCFCA",
+      "jugador": ["0xC873", "0xC872"],
+      "fuente": "comprobado a mano el 2026-10-02 (memoria tool-map-prototype); en la traza, la sala se reescribe en X = 29 e Y = 132 (2026-11-23)"
+    },
+    {
+      "juego": "Dizzy",
+      "grabacion": "detodo/spectrum/dizzy_r1-ext2.rzx",
+      "sala": "0xD1EC",
+      "jugador": ["0xE76D"],
+      "fuente": "comprobado a mano el 2026-10-02 (memoria tool-map-prototype): +1 por pantalla a la derecha; X del huevo en unidades de 4 pixeles"
+    }
+  ]
+}

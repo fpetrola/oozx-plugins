@@ -41,6 +41,10 @@
         <module>formats</module>
         <module>zxinfo</module>
         <module>machine-pictures</module>
+        <module>zx-opcodes</module>
+        <module>zx-method</module>
+        <module>zx-map-techniques</module>
+        <module>zx-trace</module>
     </modules>
 
     <properties>

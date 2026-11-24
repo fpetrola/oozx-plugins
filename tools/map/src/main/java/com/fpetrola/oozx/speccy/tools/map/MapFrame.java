@@ -66,7 +66,8 @@ public class MapFrame extends MachineFrame {
         Twin twin = live.twin();
         said.setText(found + (found == 1 ? " room" : " rooms") + (way.isEmpty() ? "" : " - last way out: " + way)
             + (live.playerKnown() ? "" : " - looking for the player")
-            + (twin == null || twin.caughtUp() ? "" : " - mapping again from the start, " + twin.frame() + " of " + (twin.frame() + twin.behind()) + " frames"));
+            + (twin == null || twin.caughtUp() ? "" : " - mapping again from the start, " + twin.frame() + " of " + (twin.frame() + twin.behind()) + " frames")
+            + (live.deduction().isEmpty() ? "" : " - " + live.deduction()));
       }
       drawing.repaint();
     });

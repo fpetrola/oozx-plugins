@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.github.fpetrola.oozx</groupId>
+        <artifactId>libs</artifactId>
+        <version>0.1.7</version>
+    </parent>
+    <artifactId>zx-map-techniques</artifactId>
+    <name>zx-map-techniques</name>
+    <description>
+        The techniques a map of the game needs, apart from the rest so they can be tried and refined
+        against many games: the room selector (Rebuilds), the cell that dispatches to three or more
+        places (DispatchCascade), the bytes compared with the keyboard (KeyData), and the scenario
+        that runs them (MapScenario). They read only the trace and depend on nothing but the engine.
+    </description>
+    <dependencies>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-method</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-method</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

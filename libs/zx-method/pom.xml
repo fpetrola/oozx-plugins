@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.github.fpetrola.oozx</groupId>
+        <artifactId>libs</artifactId>
+        <version>0.1.7</version>
+    </parent>
+    <artifactId>zx-method</artifactId>
+    <name>zx-method</name>
+    <description>
+        THE MACHINERY of the deduction: how a technique is declared (Decl, Knob, Proof, Fact), the
+        blackboard where deductions accumulate, the engine that runs the phases up to the fixed point,
+        and the ports the trace comes in through (Capture, Trace). It depends on nothing. Moved from
+        zx-lift, which takes it from here; which techniques run is said by a Scenario.
+    </description>
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <!-- TraceStub: the synthetic trace every technique test is written with -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.1</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

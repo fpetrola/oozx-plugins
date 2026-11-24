@@ -151,6 +151,15 @@ public final class RzxRecorder {
     return new RzxFile(header, new CreatorInfo(), block, input);
   }
 
+  /** The recording so far, fixed: it does not grow with what is recorded after it was asked for. */
+  public RzxFile recordedSoFar() {
+    RzxFile growing = recording();
+    synchronized (frames) {
+      growing.getInputRecordingBlock().frames = new ArrayList<>(frames);
+    }
+    return growing;
+  }
+
   /** The recording so far, as a file a session opens. */
   public void writeTo(Path out) throws IOException {
     if (!started) throw new IllegalStateException("nothing recorded yet");

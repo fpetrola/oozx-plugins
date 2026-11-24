@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.github.fpetrola.oozx</groupId>
+        <artifactId>libs</artifactId>
+        <version>0.1.7</version>
+    </parent>
+    <artifactId>zx-trace</artifactId>
+    <name>zx-trace</name>
+    <description>
+        The trace of a recording, in memory: the original game replayed on a bare OOZ80 (Z80Replay),
+        what the Tracer hears of each instruction (TraceListener), and the maps the techniques read
+        (AnalysisDB, seen as a Trace by AnalysisTrace). Z80Trace goes from a recording to that. No
+        database and no files: zx-lift keeps those on its side.
+    </description>
+    <dependencies>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-method</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-opcodes</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- provided: whoever uses it puts its own emulator and recording format (the application, or zx-lift) -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>emulator</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-rzx</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>rzx</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- a recording's start is read by the emulator's snapshot path: the 48K and its formats -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>machines</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>device-snapshots</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-map-techniques</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
