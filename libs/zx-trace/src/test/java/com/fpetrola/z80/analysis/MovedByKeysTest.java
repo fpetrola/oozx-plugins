@@ -205,6 +205,143 @@ class MovedByKeysTest {
     assertEquals(List.of("Q@36864 [1]"), moved(writes, "moved_by_key"));
   }
 
+  /**
+   * JSW's shape: the keys pick an entry of a table of states, the state's bit 0 picks the way the
+   * pointer goes, each way stores it on its own, and while jumping the table keeps the state
+   * whatever is pressed: Q held in the air still goes right, and E, which only jumps, moves only the jump.
+   */
+  static final int[] STATES = {
+      0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+      0xED, 0x78,             // 8003 IN A,(C)
+      0x2F,                   // 8005 CPL
+      0x57,                   // 8006 LD D,A         what is pressed
+      0xE6, 0x04,             // 8007 AND 4          E jumps
+      0x28, 0x05,             // 8009 JR Z,8010
+      0x3E, 0x02,             // 800B LD A,2
+      0x32, 0x00, 0x95,       // 800D LD (9500),A    jumping
+      0x0E, 0x00,             // 8010 LD C,0
+      0x7A,                   // 8012 LD A,D
+      0xE6, 0x01,             // 8013 AND 1          Q
+      0x28, 0x02,             // 8015 JR Z,8019
+      0x0E, 0x01,             // 8017 LD C,1
+      0x7A,                   // 8019 LD A,D
+      0xE6, 0x02,             // 801A AND 2          W
+      0x28, 0x02,             // 801C JR Z,8020
+      0x0E, 0x02,             // 801E LD C,2
+      0x3A, 0x00, 0x95,       // 8020 LD A,(9500)
+      0xB7,                   // 8023 OR A
+      0x28, 0x02,             // 8024 JR Z,8028
+      0x3E, 0x08,             // 8026 LD A,8         the rows of the air
+      0x47,                   // 8028 LD B,A
+      0x3A, 0x00, 0x94,       // 8029 LD A,(9400)    the state
+      0x87,                   // 802C ADD A,A
+      0x87,                   // 802D ADD A,A
+      0x80,                   // 802E ADD A,B
+      0x81,                   // 802F ADD A,C
+      0x6F,                   // 8030 LD L,A
+      0x26, 0x96,             // 8031 LD H,96
+      0x7E,                   // 8033 LD A,(HL)
+      0x32, 0x00, 0x94,       // 8034 LD (9400),A
+      0x79,                   // 8037 LD A,C
+      0xB7,                   // 8038 OR A
+      0x20, 0x06,             // 8039 JR NZ,8041     a key moves
+      0x3A, 0x00, 0x95,       // 803B LD A,(9500)
+      0xB7,                   // 803E OR A
+      0x28, 0x14,             // 803F JR Z,8055      or the jump does
+      0x3A, 0x00, 0x94,       // 8041 LD A,(9400)
+      0xE6, 0x01,             // 8044 AND 1          the way
+      0x3A, 0x00, 0x90,       // 8046 LD A,(9000)
+      0x20, 0x06,             // 8049 JR NZ,8051
+      0x3D,                   // 804B DEC A
+      0x32, 0x00, 0x90,       // 804C LD (9000),A
+      0x18, 0x04,             // 804F JR 8055
+      0x3C,                   // 8051 INC A
+      0x32, 0x00, 0x90,       // 8052 LD (9000),A
+      0x3A, 0x00, 0x95,       // 8055 LD A,(9500)
+      0xB7,                   // 8058 OR A
+      0x28, 0x04,             // 8059 JR Z,805F
+      0x3D,                   // 805B DEC A
+      0x32, 0x00, 0x95,       // 805C LD (9500),A
+      0x18, 0x9F};            // 805F JR 8000
+
+  @Test
+  void aCellClearedWithXorAIsNotAStepOfItsOwn() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0E,             // 8007 JR NZ,8017
+        0x3A, 0x00, 0x91,       // 8009 LD A,(9100)
+        0xFE, 0x02,             // 800C CP 2
+        0x20, 0x03,             // 800E JR NZ,8013
+        0xAF,                   // 8010 XOR A         the edge: back to 0, as Dynamite Dan's D505
+        0x18, 0x01,             // 8011 JR 8014
+        0x3C,                   // 8013 INC A
+        0x32, 0x00, 0x91,       // 8014 LD (9100),A
+        0x18, 0xE7};            // 8017 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertEquals(List.of("Q@37120 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void aKeyReadAgainLeavesTheDecisionsItOpenedWhileTheyStayOpenForTheOthers() {
+    int[] program = {
+        0x3A, 0x00, 0x94,       // 8000 LD A,(9400)   last frame's Q and SPACE
+        0xE6, 0x01,             // 8003 AND 1
+        0x20, 0x0C,             // 8005 JR NZ,8013
+        0x01, 0xFE, 0xFB,       // 8007 LD BC,FBFE
+        0xED, 0x78,             // 800A IN A,(C)      Q read again, SPACE not yet
+        0x3A, 0x00, 0x91,       // 800C LD A,(9100)
+        0x3C,                   // 800F INC A
+        0x32, 0x00, 0x91,       // 8010 LD (9100),A
+        0x01, 0xFE, 0xFB,       // 8013 LD BC,FBFE
+        0xED, 0x78,             // 8016 IN A,(C)
+        0x5F,                   // 8018 LD E,A
+        0x06, 0x7F,             // 8019 LD B,7F
+        0xED, 0x78,             // 801B IN A,(C)
+        0xA3,                   // 801D AND E
+        0x32, 0x00, 0x94,       // 801E LD (9400),A
+        0x18, 0xDD};            // 8021 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9100 && w.onlyPressedKey() == 10).toList());
+  }
+
+  @Test
+  void theReadingThatRenewsAKeyDoesNotTakeItsOldPressFromTheDecisionsOpen() {
+    int[] program = {
+        0x3A, 0x00, 0x94,       // 8000 LD A,(9400)   last frame's Q and SPACE
+        0xE6, 0x01,             // 8003 AND 1
+        0x20, 0x0F,             // 8005 JR NZ,8016
+        0x01, 0xFE, 0xFB,       // 8007 LD BC,FBFE
+        0xED, 0x78,             // 800A IN A,(C)      Q read again inside the decision it opened
+        0xE6, 0x02,             // 800C AND 2
+        0x47,                   // 800E LD B,A
+        0x3A, 0x00, 0x91,       // 800F LD A,(9100)
+        0x80,                   // 8012 ADD A,B
+        0x32, 0x00, 0x91,       // 8013 LD (9100),A
+        0x01, 0xFE, 0xFB,       // 8016 LD BC,FBFE
+        0xED, 0x78,             // 8019 IN A,(C)
+        0x5F,                   // 801B LD E,A
+        0x06, 0x7F,             // 801C LD B,7F
+        0xED, 0x78,             // 801E IN A,(C)
+        0xA3,                   // 8020 AND E
+        0x32, 0x00, 0x94,       // 8021 LD (9400),A
+        0x18, 0xDA};            // 8024 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9100 && w.onlyPressedKey() == 10).toList());
+  }
+
+  /** jump * 8 + state * 4 + key: on the ground Q turns left and W right, in the air nothing turns. */
+  static final int[] TABLE = {0x9600, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1};
+
+  @Test
+  void aKeyThatTurnsAStateMovesWhatTheStateSteersEvenIfInTheAirItDoesNotTurnIt() {
+    List<KeyWrite> writes = followOn(STATES, new int[][]{TABLE}, only(0xFBFE, 1), only(0xFBFE, 1), only(0xFBFE, 2),
+        only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertEquals(List.of("Q@36864 [-1]", "W@36864 [1]"),
+        moved(writes, "moved_by_key").stream().filter(f -> f.contains("@36864")).toList());
+  }
+
   /** both passes, with data loaded beside the program: {address, bytes...}. */
   static List<KeyWrite> followOn(int[] program, int[][] data, IntUnaryOperator... frames) {
     TinyZ80 mapping = new TinyZ80(program);

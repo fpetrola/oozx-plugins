@@ -415,8 +415,15 @@ public interface Trace {
    * whether it was the cell going from its own value to another ({@code self}, {@code before} to
    * {@code after}). One per write, in the order they happened.
    */
+  /**
+   * A decision on keys open when a write happened: where it was, the way it went, and the bits of the
+   * cell its condition tested as they were (cell -1 when the condition was not bits of one cell).
+   */
+  record Decided(int pc, int way, int cell, int mask, int value) {
+  }
+
   record KeyWrite(int frame, int pc, int address, int width, int before, int after, boolean self, long keys,
-                  long pressed, int hops) {
+                  long pressed, int hops, java.util.List<Decided> by) {
     /** the change, when the cell went from its own value to another: signed, in its width. */
     public int delta() {
       int span = width == 2 ? 0x10000 : 0x100, d = Math.floorMod(after - before, span);

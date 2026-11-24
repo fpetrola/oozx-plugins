@@ -30,9 +30,10 @@ import java.io.File;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** The keys of whole recordings, followed to the cells they move. */
+/** The keys of whole recordings, followed to the cells they move: Willy's pointer and Dan's X. */
 class KeysOfTheGamesTest {
   @AfterEach
   void forget() {
@@ -46,39 +47,27 @@ class KeysOfTheGamesTest {
     Runtime runtime = Runtime.getRuntime();
     System.out.printf("%s: %d writes reached by keys, %d s, %d MB%n", recording.getName(), writes.size(),
         (System.currentTimeMillis() - started) / 1000, (runtime.totalMemory() - runtime.freeMemory()) >> 20);
-    for (String cell : System.getProperty("keys.cells", "").split(",")) {
-      if (cell.isBlank())
-        continue;
-      int address = Integer.parseInt(cell, 16);
-      java.util.Map<String, Integer> seen = new java.util.TreeMap<>();
-      for (KeyWrite w : writes)
-        if (w.address() == address)
-          seen.merge(names(w.pressed()) + " delta " + w.delta() + " stores " + w.hops(), 1, Integer::sum);
-      System.out.println("cell " + cell + ": " + seen);
-    }
     Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes)), Blackboard.EMPTY);
     System.out.println(result.report());
     return result;
   }
 
-  static String names(long keys) {
-    StringBuilder out = new StringBuilder("[");
-    for (long rest = keys; rest != 0; rest &= rest - 1)
-      out.append(out.length() > 1 ? " " : "").append(MovedByKeys.keyName(Long.numberOfTrailingZeros(rest)));
-    return out.append("]").toString();
-  }
-
   @Test
   @Timeout(value = 20, unit = TimeUnit.MINUTES)
   void jetSetWilly() {
-    System.setProperty("keys.cells", "85D3,85CF,85D2");
-    moved(new File(System.getenv("HOME"), "detodo/spectrum/jsw/jsw-full.rzx"));
+    Technique.Result result = moved(new File(System.getenv("HOME"), "detodo/spectrum/jsw/jsw-full.rzx"));
+    assertEquals(List.of("O@34259 [-1]", "P@34259 [1]"), movedAt(result, 0x85D3));
   }
 
   @Test
   @Timeout(value = 20, unit = TimeUnit.MINUTES)
   void dynamiteDan() {
-    System.setProperty("keys.cells", "C873,C872,C875");
-    moved(new File(System.getenv("HOME"), "detodo/spectrum/rzx/dynamitedan.rzx"));
+    Technique.Result result = moved(new File(System.getenv("HOME"), "detodo/spectrum/rzx/dynamitedan.rzx"));
+    assertEquals(List.of("6@51315 [-1]", "7@51315 [1]"), movedAt(result, 0xC873));
+  }
+
+  static List<String> movedAt(Technique.Result result, int cell) {
+    return result.facts().stream().filter(f -> f.type().equals("moved_by_key") && f.key().endsWith("@" + cell))
+        .map(f -> f.key() + " " + f.proof().evidence().get("steps")).sorted().toList();
   }
 }

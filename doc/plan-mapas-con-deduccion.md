@@ -87,13 +87,16 @@ estadística. Diseñada contra las trazas reales de JSW y de Dynamite Dan.
 `KeyFlow` (etiquetas por bit, tramos de control, pila, orígenes), `KeyTrace`, `KeyedTrace` en zx-trace;
 `MovedByKeys` en zx-map-techniques; 10 tests chicos con programas Z80 (`TinyZ80`) y
 `KeysOfTheGamesTest` sobre las grabaciones enteras (JSW 1,5-3 min, DD 4 min, ~400 MB).
-Resultado: en Dynamite Dan, 7 mueve C873 en +1 (589 escrituras) y 6 en −1 (402), sin excepción.
-En JSW el flujo llega a 85D3 (O −1, P +1), pero queda "afectada": los pasos mezclan ±1 con ±32
-(rampas: el puntero es de pantalla) y hay UNA escritura con P sola que va −1 (cuadro 56455, $9035:
-Willy sigue a la izquierda en el salto aunque se apriete P; la dirección la decidió el estado 85D0, y
-la etiqueta de P llega por otras decisiones del mismo tramo). Pendiente de decidir: cómo separar la
-decisión que elige la dirección de las demás del tramo (etiquetar la escritura con el tramo más
-interno que la decide, no con la unión), y si se acepta la fila de 32 como paso de la otra coordenada.
+Resultado (24 de noviembre, verificado por `KeysOfTheGamesTest`): en Dynamite Dan 7 mueve C873 en +1
+y 6 en −1; en JSW O mueve 85D3 en −1 y P en +1 a través del estado 85D0 & 01, que decide en $8FCE.
+Decidido con Fernando: (1) cuando un estado decide el sentido de la celda (una decisión abierta en
+todas sus escrituras cuyos bits probados separan −1 de +1), manda el estado: una tecla mueve la celda
+si todos sus cambios de esos bits apuntan a un mismo lado; en el aire la tabla no gira el estado y esa
+escritura no es de la tecla; (2) el paso se cuenta módulo el *stride* de la celda (la menor potencia de
+dos que no deja ningún paso en cero): en un puntero de pantalla ±32 es la otra coordenada.
+Errores del seguimiento encontrados en el camino, cada uno con su test: `valReads` indexado por
+registro; el RET borraba la pila; un XOR A conservaba el origen; los tramos y el propio IN arrastraban
+la marca de apretada de una lectura anterior (en JSW la cinta transportadora parecía una tecla).
 
 ## Qué se busca
 

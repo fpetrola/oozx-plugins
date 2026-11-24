@@ -22,6 +22,7 @@ import com.fpetrola.z80.instructions.impl.*;
 import com.fpetrola.z80.instructions.types.AbstractInstruction;
 import com.fpetrola.z80.instructions.types.ConditionalInstruction;
 import com.fpetrola.z80.instructions.types.Instruction;
+import com.fpetrola.z80.method.Trace.Decided;
 import com.fpetrola.z80.method.Trace.KeyWrite;
 import com.fpetrola.z80.opcodeinfo.Channels;
 import com.fpetrola.z80.opcodeinfo.Z80OpcodeInfo;
@@ -34,7 +35,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
@@ -55,7 +55,7 @@ import java.util.function.IntSupplier;
  * technique's business, not this one's.
  */
 public final class KeyFlow implements ExecutionListener {
-  private static final int SLOTS = Channels.REG_SLOTS, F = Channels.R_F, NONE = Integer.MAX_VALUE;
+  private static final int SLOTS = Channels.REG_SLOTS, F = Channels.R_F, NONE = Integer.MAX_VALUE, IMMEDIATE = -2;
   private static final RegisterName[] NAMES = {RegisterName.A, RegisterName.F, RegisterName.B, RegisterName.C,
       RegisterName.D, RegisterName.E, RegisterName.H, RegisterName.L, RegisterName.IXH, RegisterName.IXL,
       RegisterName.IYH, RegisterName.IYL};
@@ -64,7 +64,7 @@ public final class KeyFlow implements ExecutionListener {
       {Channels.R_H, Channels.R_L}, {Channels.R_IXH, Channels.R_IXL}, {Channels.R_IYH, Channels.R_IYL}};
 
   /** a stretch of code a decision on keys governs. */
-  private record Stretch(int decision, int join, int sp, long keys, long pressed, int hops, long opened) {
+  private record Stretch(int decision, int join, int sp, long keys, long pressed, int hops, long opened, Decided decided) {
   }
 
   private final State state;
@@ -75,6 +75,8 @@ public final class KeyFlow implements ExecutionListener {
 
   private final long[] regKeys = new long[SLOTS * 8], regPressed = new long[SLOTS * 8];
   private final int[] regHops = new int[SLOTS], regOrigin = new int[SLOTS];
+  /** the bits of a register that are still those of the cell it was loaded from, as they were. */
+  private final int[] regMask = new int[SLOTS];
   private final long[] regWritten = new long[SLOTS];
   private final long[] memKeys = new long[0x10000 * 8], memPressed = new long[0x10000 * 8];
   private final int[] memHops = new int[0x10000];
@@ -140,13 +142,17 @@ public final class KeyFlow implements ExecutionListener {
     inside = true;
   }
 
+  /** a stretch ends where its ways meet or its activation is left; a key read again leaves it on its own. */
   private void closeStretches() {
-    for (Iterator<Stretch> it = stretches.iterator(); it.hasNext(); ) {
-      Stretch s = it.next();
-      if (sp > s.sp || pc == s.decision && sp == s.sp || s.join >= 0 && pc == s.join && sp >= s.sp
-          || (s.keys & ~readSince(s.opened)) == 0)
-        it.remove();
+    List<Stretch> open = new ArrayList<>(stretches.size());
+    for (Stretch s : stretches) {
+      long stale = readSince(s.opened) & s.keys;
+      if (sp > s.sp || pc == s.decision && sp == s.sp || s.join >= 0 && pc == s.join && sp >= s.sp || stale == s.keys)
+        continue;
+      open.add(stale == 0 ? s : new Stretch(s.decision, s.join, s.sp, s.keys & ~stale, s.pressed & ~stale, s.hops, serial, s.decided));
     }
+    stretches.clear();
+    stretches.addAll(open);
   }
 
   @Override
@@ -201,8 +207,10 @@ public final class KeyFlow implements ExecutionListener {
       }
       hops = regHops[Channels.R_B];
     }
+    int cell = regMask[F] != 0 ? regOrigin[F] : -1;
     if (keys != 0)
-      stretches.push(new Stretch(pc, map.joinOf(pc), sp, keys, pressed, hops, serial));
+      stretches.push(new Stretch(pc, map.joinOf(pc), sp, keys, pressed, hops, serial,
+          new Decided(pc, expected, cell, cell < 0 ? 0 : regMask[F], cell < 0 ? 0 : mirror[cell] & regMask[F])));
   }
 
   private long stretchKeys() {
@@ -257,6 +265,8 @@ public final class KeyFlow implements ExecutionListener {
         if ((value >> bit & 1) == 1)
           pressed[bit] |= 1L << key;
       }
+    if (interrupts.isEmpty())
+      closeStretches();
     setReg(target, keys, pressed, 0, -1);
     if (target != Channels.R_A || info.writeSlots.length > 1)
       setFlagsFromWhole(keys, pressed, 0);
@@ -289,9 +299,24 @@ public final class KeyFlow implements ExecutionListener {
       keys[b] = (keepA ? ak : 0) | (keepSource ? source.keys[b] : 0);
       pressed[b] = (keepA ? ap : 0) | (keepSource ? source.pressed[b] : 0);
     }
-    int hops = Math.min(regHops[Channels.R_A], source.hops);
+    int hops = Math.min(regHops[Channels.R_A], source.hops), origin = regOrigin[Channels.R_A], had = regMask[Channels.R_A];
+    int mask = source.origin == IMMEDIATE ? masked(instruction, had, source.value)
+        : source.origin == origin && !(instruction instanceof Xor) ? had : 0;
     setReg(Channels.R_A, keys, pressed, hops, -1);
     setFlagsFromWhole(keys, pressed, hops);
+    testing(F, origin, mask);
+    if (mask == had)
+      testing(Channels.R_A, origin, mask);
+  }
+
+  /** the bits of the cell that survive an operation with a constant: AND keeps its ones, OR its zeros. */
+  private static int masked(Instruction instruction, int mask, int constant) {
+    return instruction instanceof And ? mask & constant : instruction instanceof Or ? mask & ~constant : mask;
+  }
+
+  private void testing(int slot, int origin, int mask) {
+    regOrigin[slot] = mask == 0 ? -1 : origin;
+    regMask[slot] = mask;
   }
 
   private void bit(BIT bit, Z80OpcodeInfo info) {
@@ -307,6 +332,7 @@ public final class KeyFlow implements ExecutionListener {
     keys[4] = keys[1] = 0;
     pressed[4] = pressed[1] = 0;
     setReg(F, keys, pressed, source.hops, -1);
+    testing(F, source.origin, source.origin < 0 ? 0 : source.mask & 1 << n);
   }
 
   private static boolean isRotation(Instruction i) {
@@ -382,7 +408,10 @@ public final class KeyFlow implements ExecutionListener {
 
   private void load(Z80OpcodeInfo info) {
     Operand source = operand(info);
-    writeTarget(target(info), source.keys, source.pressed, source.hops, source.origin);
+    int target = target(info);
+    writeTarget(target, source.keys, source.pressed, source.hops, source.origin);
+    if (target >= 0 && target < SLOTS)
+      regMask[target] = source.origin < 0 ? 0 : source.mask;
   }
 
   /** a load of a pair: each byte travels to its half, and a pair stored back where it came from is one write of 16 bits. */
@@ -396,9 +425,9 @@ public final class KeyFlow implements ExecutionListener {
       long keys = label(low[0], lo.keys, lo.pressed, lo.hops) | label(high[0], hi.keys, hi.pressed, hi.hops);
       long pressed = whole(memPressed, low[0]) | whole(memPressed, high[0]);
       boolean self = lowSlot >= 0 && regOrigin[lowSlot] == low[0] && regOrigin[highSlot] == high[0];
-      if (keys != 0 && self && (high[1] != high[2] || low[1] != low[2]))
+      if (keys != 0 && (high[1] != high[2] || low[1] != low[2]))
         writes.add(new KeyWrite(frame.getAsInt(), pc, low[0], 2, high[2] << 8 | low[2], high[1] << 8 | low[1], self, keys,
-            pressed, Math.min(storesAway(low[0]), storesAway(high[0]))));
+            pressed, Math.min(storesAway(low[0]), storesAway(high[0])), decided()));
       return;
     }
     int[] pair = pairOf(info.writeSlots);
@@ -426,7 +455,7 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private static Operand nothing() {
-    return new Operand(new long[8], new long[8], NONE, 0, -1);
+    return new Operand(new long[8], new long[8], NONE, 0, -1, 0);
   }
 
   // ---------------- everything else: the union of what it read, to all it wrote ----------------
@@ -514,12 +543,12 @@ public final class KeyFlow implements ExecutionListener {
 
   // ---------------- operands, targets and the stores ----------------
 
-  private record Operand(long[] keys, long[] pressed, int hops, int value, int origin) {
+  private record Operand(long[] keys, long[] pressed, int hops, int value, int origin, int mask) {
   }
 
   private Operand register(int slot) {
     return new Operand(Arrays.copyOfRange(regKeys, slot * 8, slot * 8 + 8), Arrays.copyOfRange(regPressed, slot * 8, slot * 8 + 8),
-        regHops[slot], slot < NAMES.length ? before[slot] : 0, regOrigin[slot]);
+        regHops[slot], slot < NAMES.length ? before[slot] : 0, regOrigin[slot], regMask[slot]);
   }
 
   /** what the instruction took its value from: a register, a byte of memory, or its own immediate. */
@@ -535,8 +564,8 @@ public final class KeyFlow implements ExecutionListener {
     }
     for (int[] read : reads)
       if (read[0] >= pc && read[0] < pc + length)
-        return new Operand(new long[8], new long[8], NONE, read[1], -1);
-    return new Operand(new long[8], new long[8], NONE, 0, -1);
+        return new Operand(new long[8], new long[8], NONE, read[1], IMMEDIATE, 0);
+    return nothing();
   }
 
   /** the operand of an operation on the accumulator: memory, another register, the immediate, or A itself (AND A). */
@@ -551,7 +580,7 @@ public final class KeyFlow implements ExecutionListener {
     }
     for (int[] read : reads)
       if (read[0] >= pc && read[0] < pc + length)
-        return new Operand(new long[8], new long[8], NONE, read[1], -1);
+        return new Operand(new long[8], new long[8], NONE, read[1], IMMEDIATE, 0);
     return register(Channels.R_A);
   }
 
@@ -574,7 +603,7 @@ public final class KeyFlow implements ExecutionListener {
       keys[b] |= indexKeys;
       pressed[b] |= indexPressed;
     }
-    return new Operand(keys, pressed, hops, read[1], read[0]);
+    return new Operand(keys, pressed, hops, read[1], read[0], 0xff);
   }
 
   /** whether a value read other than A's is there: for A op r the operand is r, not A. */
@@ -627,14 +656,20 @@ public final class KeyFlow implements ExecutionListener {
     }
     regHops[slot] = Math.min(hops, stretchHops());
     regOrigin[slot] = origin;
+    regMask[slot] = 0;
     regWritten[slot] = serial;
   }
 
   private void setMem(int[] store, long[] keys, long[] pressed, int hops, boolean self) {
     long all = label(store[0], keys, pressed, hops);
-    if (all != 0 && self && store[1] != store[2])
+    if (all != 0 && store[1] != store[2])
       writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,
-          whole(memPressed, store[0]), storesAway(store[0])));
+          whole(memPressed, store[0]), storesAway(store[0]), decided()));
+  }
+
+  /** the decisions open now, innermost first. */
+  private List<Decided> decided() {
+    return interrupts.isEmpty() ? stretches.stream().map(Stretch::decided).toList() : List.of();
   }
 
   /** how many stores the keys a byte just written carries went through before this one. */
