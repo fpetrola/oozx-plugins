@@ -48,12 +48,4 @@ public final class KeyTrace {
     following.play(flow);
     return flow.writes();
   }
-
-  /** what places the screen writes put where one of the cells says, followed over the whole recording. */
-  public PlaceFlow places(int... cells) {
-    Z80Replay replay = new Z80Replay(recording);
-    PlaceFlow flow = new PlaceFlow(replay.state(), replay::frame, cells);
-    replay.play(flow);
-    return flow;
-  }
 }

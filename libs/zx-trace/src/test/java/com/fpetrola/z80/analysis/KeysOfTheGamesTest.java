@@ -21,9 +21,7 @@ import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Technique;
 import com.fpetrola.z80.method.Trace.KeyWrite;
-import com.fpetrola.z80.method.Trace.Placed;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
-import com.fpetrola.z80.method.techniques.PlacedOnScreen;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -44,19 +42,6 @@ class KeysOfTheGamesTest {
 
   private static List<KeyWrite> keyWrites;
 
-  /** where the drawing of the cell goes, from one more replay that follows what places the screen writes. */
-  static Technique.Result placed(File recording, Technique.Result moved, int cell) {
-    long started = System.currentTimeMillis();
-    PlaceFlow places = new KeyTrace(recording.getPath()).places(cell);
-    List<Placed> placements = places.placements();
-    System.out.printf("%s: %d screen writes made of %04X, %d s%n", recording.getName(), placements.size(), cell,
-        (System.currentTimeMillis() - started) / 1000);
-    Technique.Result result = new PlacedOnScreen().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), keyWrites, places)),
-        Blackboard.of(moved.facts()));
-    System.out.println(result.report());
-    return result;
-  }
-
   static Technique.Result moved(File recording) {
     assumeTrue(recording.isFile(), "needs " + recording);
     long started = System.currentTimeMillis();
@@ -75,7 +60,6 @@ class KeysOfTheGamesTest {
   void jetSetWilly() {
     Technique.Result result = moved(new File(System.getenv("HOME"), "detodo/spectrum/jsw/jsw-full.rzx"));
     assertEquals(List.of("O@34259 [-1]", "P@34259 [1]"), movedAt(result, 0x85D3));
-    placed(new File(System.getenv("HOME"), "detodo/spectrum/jsw/jsw-full.rzx"), result, 0x85D3);
   }
 
   @Test
@@ -83,7 +67,6 @@ class KeysOfTheGamesTest {
   void dynamiteDan() {
     Technique.Result result = moved(new File(System.getenv("HOME"), "detodo/spectrum/rzx/dynamitedan.rzx"));
     assertEquals(List.of("6@51315 [-1]", "7@51315 [1]"), movedAt(result, 0xC873));
-    placed(new File(System.getenv("HOME"), "detodo/spectrum/rzx/dynamitedan.rzx"), result, 0xC873);
   }
 
   static List<String> movedAt(Technique.Result result, int cell) {

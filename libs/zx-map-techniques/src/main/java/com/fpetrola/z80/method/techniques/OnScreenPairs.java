@@ -1,0 +1,140 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.method.techniques;
+
+import com.fpetrola.z80.method.Blackboard;
+import com.fpetrola.z80.method.Capture;
+import com.fpetrola.z80.method.Decl;
+import com.fpetrola.z80.method.Fact;
+import com.fpetrola.z80.method.Knob;
+import com.fpetrola.z80.method.Proof;
+import com.fpetrola.z80.method.Technique;
+import com.fpetrola.z80.method.Timeline;
+import com.fpetrola.z80.method.techniques.Screen.Line;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * WHAT MOVES ON THE SCREEN, as a column cell and a row cell that name ONE place: whenever either
+ * changes, a pixel changes inside the box the two name together. A column of one thing and a row of
+ * another do not: Willy's column with a guardian's row names a box where nothing is. Against it, the
+ * same box moved to another column the first took, and to another row the second took, each on its own:
+ * cells that only change when half the screen does are answered there just as well, and so is a "row"
+ * that is no row -any small number read flat enough lands on a band where something is always drawn-.
+ */
+public final class OnScreenPairs implements Technique {
+  private static final Decl DECL = Decl.phase(5)
+      .name("on screen pairs")
+      .says("a column cell and a row cell such that, whenever either changes, the screen changes inside the box"
+          + " they name together -and seldom inside the box other values of theirs name- are the place of one thing")
+      .witness("jsw", "6 pairs: five guardians, each x with its own y, and Willy, 85D3 with 85CF, in all of"
+          + " 9588 changes with the far box changing in 8%; in Dynamite Dan C873 with C872 in all of 6080")
+      .knob(Knob.of("samples.minimum", 20, "with fewer changes than this, or fewer far boxes to compare with, a box is hit by accident"))
+      .knob(Knob.of("support.worth.keeping", 0.98, "below this share the pair is not kept at all; from here to"
+          + " all of them it is ambiguous -a thing hidden now and then-, and only all of them is proven"))
+      .knob(Knob.of("far.box.most", 0.5, "how often the box moved to another column, or to another row, the cells took may change: measured 0.01 to"
+          + " 0.34 for what is really followed and 0.9 and more for cells that only move in big redraws"))
+      .frozenIn("CoordinatesTest");
+
+  private final Screen.Remembered remembered = new Screen.Remembered();
+
+  public Decl decl() {
+    return DECL;
+  }
+
+  /** a pair that stood the test: the two cells, how each is read, and the numbers. */
+  private record Pair(Fact x, Fact y, int hits, int samples, double far) {
+    double margin() {
+      return (double) hits / samples - far;
+    }
+  }
+
+  public Result run(Capture capture, Blackboard board) {
+    Timeline timeline = capture.timeline();
+    if (timeline == null)
+      return Result.noData("this run has no timeline: a pair is told by where the screen changes as two cells change");
+    List<Fact> columns = board.ofType("screen_column"), rows = board.ofType("screen_row");
+    return remembered.unless(List.of(columns, rows, board.ofType("redraw")), () -> paired(timeline, board, columns, rows));
+  }
+
+  private Result paired(Timeline timeline, Blackboard board, List<Fact> columns, List<Fact> rows) {
+    boolean[] redrawn = Redraws.around(board, timeline.ticks());
+    Screen screen = Screen.of(timeline);
+    Map<Integer, int[]> trails = new HashMap<>();
+    List<Pair> pairs = new ArrayList<>();
+    for (Fact x : columns)
+      for (Fact y : rows) {
+        if (x.lo() == y.lo())
+          continue;
+        Pair pair = together(x, y, trails.computeIfAbsent(x.lo(), timeline::trail), trails.computeIfAbsent(y.lo(), timeline::trail), redrawn, screen);
+        if (pair != null)
+          pairs.add(pair);
+      }
+    List<Fact> facts = new ArrayList<>();
+    StringBuilder report = new StringBuilder("===== ON SCREEN PAIRS =====\n");
+    for (Pair pair : pairs) {
+      boolean theBest = pairs.stream().noneMatch(other -> other != pair && (other.x.lo() == pair.x.lo() || other.y.lo() == pair.y.lo())
+          && other.margin() > pair.margin());
+      if (!theBest)
+        continue;
+      String said = String.format("%04X (%s) with %04X (%s)", pair.x.lo(), Line.of(pair.x).said(), pair.y.lo(), Line.of(pair.y).said());
+      Proof proof = pair.hits == pair.samples ? Proof.proven("the screen changes in their box in every one of " + pair.samples + " changes")
+          : Proof.ambiguous("the screen changes in their box in " + pair.hits + " of " + pair.samples + " changes");
+      facts.add(Fact.of(5, DECL.name(), "on_screen", String.format("%04X@%04X", pair.x.lo(), pair.y.lo()), pair.x.lo(), pair.x.lo(),
+          proof.with("x", pair.x.lo()).with("y", pair.y.lo()).with("hits", pair.hits).with("samples", pair.samples).with("far", pair.far)));
+      report.append(String.format("  %s: %s, the far box in %.0f%%%n", said, proof.reason(), pair.far * 100));
+    }
+    Map<String, Object> data = new LinkedHashMap<>();
+    data.put("pairs", facts.size());
+    return Result.of(facts, data, report.toString());
+  }
+
+  private static Pair together(Fact x, Fact y, int[] xs, int[] ys, boolean[] redrawn, Screen screen) {
+    Line column = Line.of(x), row = Line.of(y);
+    int ticks = xs.length, hits = 0, samples = 0, misses = 0;
+    int[] far = new int[2], farHits = new int[2];
+    for (int tick = 1; tick < ticks; tick++) {
+      if (xs[tick] == xs[tick - 1] && ys[tick] == ys[tick - 1] || redrawn[tick] || redrawn[tick + 1])
+        continue;
+      samples++;
+      int atColumn = column.at(xs[tick]), atRow = row.at(ys[tick]);
+      if (screen.changedIn(tick, atColumn, column.size(), atRow, row.size()))
+        hits++;
+      else if (++misses > samples * (1 - DECL.knob("support.worth.keeping").value()) + 4)
+        return null;
+      int other = (int) ((tick * 7919L + 13) % ticks), farColumn = column.at(xs[other]), farRow = row.at(ys[other]);
+      if (Math.abs(farColumn - atColumn) >= 2 * column.size()) {
+        far[0]++;
+        farHits[0] += screen.changedIn(tick, farColumn, column.size(), atRow, row.size()) ? 1 : 0;
+      }
+      if (Math.abs(farRow - atRow) >= 2 * row.size()) {
+        far[1]++;
+        farHits[1] += screen.changedIn(tick, atColumn, column.size(), farRow, row.size()) ? 1 : 0;
+      }
+    }
+    double minimum = DECL.knob("samples.minimum").value(), most = DECL.knob("far.box.most").value();
+    if (samples < minimum || far[0] < minimum || far[1] < minimum || hits < samples * DECL.knob("support.worth.keeping").value()
+        || farHits[0] > far[0] * most || farHits[1] > far[1] * most)
+      return null;
+    return new Pair(x, y, hits, samples, Math.max((double) farHits[0] / far[0], (double) farHits[1] / far[1]));
+  }
+}

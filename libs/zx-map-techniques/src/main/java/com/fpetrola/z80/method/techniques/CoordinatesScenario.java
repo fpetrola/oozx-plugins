@@ -1,0 +1,52 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.method.techniques;
+
+import com.fpetrola.z80.method.Scenario;
+import com.fpetrola.z80.method.Setup;
+import com.fpetrola.z80.method.Store;
+
+/**
+ * Where the player is, asked of the game over time: what is a copy of the screen and when all of it
+ * is drawn again, which cells the screen follows, which two of them name one place, which of those
+ * the keys govern.
+ */
+public final class CoordinatesScenario implements Scenario {
+  private final Store results;
+
+  public CoordinatesScenario(Store results) {
+    this.results = results;
+  }
+
+  @Override
+  public String name() {
+    return "coordenadas";
+  }
+
+  @Override
+  public void declare(Setup setup) {
+    setup.phase(2, "what is not a variable, and when nothing can be told").with(new ScreenCopies()).with(new Redraws()).and()
+        .phase(4, "what the screen follows").with(new ScreenAxis()).and()
+        .phase(5, "what moves on the screen").with(new OnScreenPairs()).and()
+        .phase(6, "what the keys govern").with(new GovernedByKeys()).and()
+        .phase(7, "the player").with(new PlayerPosition()).and()
+        .fixedPoint(8, "each phase reads the one before off the previous round's board: five rounds fill it and one more says nothing moved")
+        .results(results)
+        .intermediates(results);
+  }
+}

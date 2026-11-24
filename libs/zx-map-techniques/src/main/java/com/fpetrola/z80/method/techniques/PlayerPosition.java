@@ -1,0 +1,90 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.method.techniques;
+
+import com.fpetrola.z80.method.Blackboard;
+import com.fpetrola.z80.method.Capture;
+import com.fpetrola.z80.method.Decl;
+import com.fpetrola.z80.method.Fact;
+import com.fpetrola.z80.method.Knob;
+import com.fpetrola.z80.method.Proof;
+import com.fpetrola.z80.method.Technique;
+import com.fpetrola.z80.method.techniques.Screen.Line;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * WHERE THE PLAYER IS KEPT: of the pairs the screen follows, the one the keys govern. Its column
+ * cell is the X and its row cell the Y, each with how it is read; the Y comes with the pair even
+ * when nobody jumped in the recording. Two pairs governed alike are two players, or something that
+ * follows the player, and then nothing is said for sure.
+ */
+public final class PlayerPosition implements Technique {
+  private static final Decl DECL = Decl.phase(7)
+      .name("player position")
+      .says("of the pairs the screen follows in every change, the one the keys govern is where the player is")
+      .witness("jsw", "85D3 with 85CF, governed 0.73 against 0.01 for the next pair; Dynamite Dan C873 with C872, 0.89 against 0")
+      .knob(Knob.of("clear.of.the.next", 2, "how many times more governed than the next pair the player's has"
+          + " to be: measured 50 times and more; closer than twice, they are told apart by nothing"))
+      .frozenIn("CoordinatesTest");
+
+  public Decl decl() {
+    return DECL;
+  }
+
+  public Result run(Capture capture, Blackboard board) {
+    if (capture.timeline() == null)
+      return Result.noData("this run has no timeline");
+    Map<Integer, Double> governed = new LinkedHashMap<>();
+    for (Fact fact : board.ofType("governed_by_keys"))
+      governed.put(fact.lo(), Math.max((Double) fact.proof().evidence().get("steered"), (Double) fact.proof().evidence().get("set_going")));
+    record Scored(Fact pair, double governed) {
+    }
+    List<Scored> scored = new ArrayList<>();
+    for (Fact pair : board.ofType("on_screen"))
+      scored.add(new Scored(pair, Math.max(governed.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0),
+          governed.getOrDefault((Integer) pair.proof().evidence().get("y"), 0.0))));
+    scored.sort(Comparator.comparingDouble(Scored::governed).reversed());
+    if (scored.isEmpty() || scored.get(0).governed <= 0)
+      return Result.of(List.of(), Map.of(), "===== PLAYER POSITION =====\n  no pair on the screen is governed by the keys\n");
+    Scored player = scored.get(0);
+    double next = scored.size() > 1 ? scored.get(1).governed : 0;
+    int x = (Integer) player.pair.proof().evidence().get("x"), y = (Integer) player.pair.proof().evidence().get("y");
+    String how = String.format("governed %.2f, the next pair %.2f", player.governed, next);
+    Proof proof = !player.pair.proof().holds() ? Proof.ambiguous("the screen does not follow the pair in every change; " + how)
+        : next * DECL.knob("clear.of.the.next").value() > player.governed ? Proof.ambiguous("another pair is governed nearly as much; " + how)
+        : Proof.proven("the pair the screen follows in every change and the keys govern; " + how);
+    List<Fact> facts = new ArrayList<>();
+    StringBuilder report = new StringBuilder("===== PLAYER POSITION =====\n");
+    for (boolean row : new boolean[]{false, true}) {
+      int cell = row ? y : x;
+      Fact line = board.ofType(row ? "screen_row" : "screen_column").stream().filter(f -> f.lo() == cell).findFirst().orElseThrow();
+      facts.add(Fact.of(7, DECL.name(), row ? "player_y" : "player_x", String.format("%04X", cell), cell, cell,
+          proof.with("read", Line.of(line).said()).with("governed", player.governed).with("next", next)));
+      report.append(String.format("  %s %04X, %s: %s (%s)%n", row ? "Y" : "X", cell, Line.of(line).said(), proof.verdict(), proof.reason()));
+    }
+    Map<String, Object> data = new LinkedHashMap<>();
+    data.put("x", x);
+    data.put("y", y);
+    return Result.of(facts, data, report.toString());
+  }
+}

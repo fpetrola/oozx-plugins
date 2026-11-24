@@ -223,6 +223,15 @@ public interface Capture {
     }
   }
 
+  /** A run that has only the game over time: the techniques that read the timeline run, the rest answer noData. */
+  static Capture ofTimeline(Timeline timeline) {
+    return new Delegating(onlyTrace(null)) {
+      public Timeline timeline() {
+        return timeline;
+      }
+    };
+  }
+
   /**
    * THE SAME CAPTURE WITH A TRACE ATTACHED, whatever the capture is. The sqlite adapter has its
    * own {@code withTrace} because it can push the trace down; this one works for any capture -

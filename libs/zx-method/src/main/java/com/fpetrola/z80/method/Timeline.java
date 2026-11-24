@@ -46,6 +46,7 @@ public final class Timeline {
   private final int[] frames, from;
   private final char[] cells;
   private final byte[] values;
+  private int[][] byCell;
 
   private Timeline(String clock, byte[] initial, long[] keys, int[] frames, int[] from, char[] cells, byte[] values) {
     this.clock = clock;
@@ -97,16 +98,37 @@ public final class Timeline {
     return values[change] & 0xff;
   }
 
+  /**
+   * Every change of the cell, in order, each as {@code tick << 8 | value}. The index of all the
+   * cells is made the first time any is asked for.
+   */
+  public int[] changesOf(int address) {
+    if (byCell == null) {
+      int[] counts = new int[CELLS];
+      for (char cell : cells)
+        counts[cell]++;
+      int[][] index = new int[CELLS][];
+      for (int cell = 0; cell < CELLS; cell++)
+        index[cell] = new int[counts[cell]];
+      Arrays.fill(counts, 0);
+      for (int tick = 0; tick < ticks(); tick++)
+        for (int change = from[tick]; change < from[tick + 1]; change++)
+          index[cells[change]][counts[cells[change]]++] = tick << 8 | value(change);
+      byCell = index;
+    }
+    return byCell[address - FROM];
+  }
+
   /** what the cell held at the end of every tick. */
   public int[] trail(int address) {
     int[] trail = new int[ticks()];
-    int held = initial(address);
-    for (int tick = 0; tick < trail.length; tick++) {
-      for (int change = from[tick]; change < from[tick + 1]; change++)
-        if (address(change) == address)
-          held = value(change);
-      trail[tick] = held;
+    int held = initial(address), tick = 0;
+    for (int change : changesOf(address)) {
+      Arrays.fill(trail, tick, change >>> 8, held);
+      tick = change >>> 8;
+      held = change & 0xff;
     }
+    Arrays.fill(trail, tick, trail.length, held);
     return trail;
   }
 

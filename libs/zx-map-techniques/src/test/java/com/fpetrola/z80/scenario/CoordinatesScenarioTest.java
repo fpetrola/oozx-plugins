@@ -1,0 +1,106 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.scenario;
+
+import com.fpetrola.z80.method.Capture;
+import com.fpetrola.z80.method.Engine;
+import com.fpetrola.z80.method.Fact;
+import com.fpetrola.z80.method.Keys;
+import com.fpetrola.z80.method.Store;
+import com.fpetrola.z80.method.Timeline;
+import com.fpetrola.z80.method.techniques.CoordinatesScenario;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A game written by hand, tick by tick: a player the keys walk and make jump, a guardian that goes
+ * back and forth on its own, a counter, and a cell of a buffer the picture goes through. The player's two
+ * cells are found, and nothing else is taken for them.
+ */
+class CoordinatesScenarioTest {
+  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, BUFFER = 0xA000;
+  private static final int MIRRORED = 0x4000 | (60 & 0xC0) << 5 | (60 & 7) << 8 | (60 & 0x38) << 2 | 10;
+  private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
+
+  @Test
+  void thePlayerIsThePairTheScreenFollowsAndTheKeysGovern() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false)));
+    assertTrue(run.clean(), "falls " + run.falls() + ", broken " + run.brokenChecks());
+    assertEquals(List.of("9000 proven"), said(run, "player_x"));
+    assertEquals(List.of("9001 proven"), said(run, "player_y"));
+    assertEquals(2, run.board().ofType("on_screen").size(), "the player and the guardian");
+    assertEquals(List.of(BUFFER), run.board().ofType("screen_copy").stream().map(Fact::lo).toList());
+  }
+
+  @Test
+  void aPlayerNobodyMovesIsNotFound() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(true)));
+    assertEquals(List.of(), said(run, "player_x"), "with no key held the guardian is all that moves, and no key governs it");
+  }
+
+  private static List<String> said(Store.Run run, String type) {
+    return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
+  }
+
+  /** 1200 ticks: right for a while, left for a while, a jump every so often; one byte of the screen the guardian crosses is kept in a buffer too. */
+  private static Timeline theGame(boolean nobodyPlays) {
+    int[] memory = new int[0x10000];
+    int x = 10, y = 120, guardian = 3, way = 1, height = 40, fall = 2, rising = 0;
+    memory[X] = x;
+    memory[Y] = y;
+    memory[GUARDIAN_X] = guardian;
+    memory[GUARDIAN_Y] = height;
+    draw(memory, x, y, 1);
+    draw(memory, guardian, height, 1);
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 1200; tick++) {
+      long keys = nobodyPlays ? 0 : (tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0) | (tick % 53 == 5 ? JUMP : 0);
+      draw(memory, x, y, 0);
+      draw(memory, guardian, height, 0);
+      if ((keys & RIGHT) != 0 && x < 29) x++;
+      if ((keys & LEFT) != 0 && x > 1) x--;
+      if ((keys & JUMP) != 0 && rising == 0) rising = 40;
+      if (rising > 0) y += rising-- > 20 ? -2 : 2;
+      if (guardian == 3 || guardian == 20) way = guardian == 3 ? 1 : -1;
+      guardian += way;
+      if (height == 40 || height == 80) fall = height == 40 ? 2 : -2;
+      height += fall;
+      memory[X] = x;
+      memory[Y] = y;
+      memory[GUARDIAN_X] = guardian;
+      memory[GUARDIAN_Y] = height;
+      memory[COUNTER] = tick % 19;
+      draw(memory, x, y, tick + 2);
+      draw(memory, guardian, height, tick + 2);
+      memory[BUFFER] = memory[MIRRORED];
+      builder.sample(keys, tick, address -> memory[address]);
+    }
+    assertEquals("P", Keys.name(25));
+    return builder.build();
+  }
+
+  /** eight rows of one byte at the column and row, each row with its own pattern, another at every step; 0 rubs it out. */
+  private static void draw(int[] memory, int column, int row, int step) {
+    for (int line = row; line < row + 8; line++)
+      memory[0x4000 | (line & 0xC0) << 5 | (line & 7) << 8 | (line & 0x38) << 2 | column] = step == 0 ? 0 : (step * 37 + (line - row) * 11 & 0x7F) | 0x80;
+  }
+}
