@@ -441,6 +441,18 @@ public interface Trace {
     return java.util.List.of();
   }
 
+  /**
+   * A write to the screen and the cells its address and its value came from, with their values then:
+   * what places a drawing where it is.
+   */
+  record Placed(int frame, int pc, int address, int[] cells, int[] values) {
+  }
+
+  /** the screen writes the watched cells reached, when the trace followed them; none otherwise. */
+  default java.util.List<Placed> placements() {
+    return java.util.List.of();
+  }
+
   record Edge(int src, int dst, String role, long count, String label) {
     /** without a label: the walks that only follow the graph do not need it. */
     public Edge(int src, int dst, String role, long count) {

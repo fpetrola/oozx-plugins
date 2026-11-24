@@ -84,17 +84,17 @@ public final class KeyFlow implements ExecutionListener {
   private final int[] memOrigin = new int[0x10000];
   private final long[] memWritten = new long[0x10000];
   private final long[] keyRead = new long[64];
-  private final int[] mirror = new int[0x10000];
   private long serial;
 
   private final ArrayDeque<Stretch> stretches = new ArrayDeque<>();
   private final ArrayDeque<int[]> interrupts = new ArrayDeque<>();
   private int expected = -1, spAfter = -1;
 
-  private boolean inside;
   private int pc, sp, length;
   private final int[] before = new int[SLOTS];
-  private final List<int[]> reads = new ArrayList<>(), stores = new ArrayList<>();
+  private final InstructionEffects effects;
+  private final List<int[]> reads, stores;
+  private final int[] mirror;
 
   public KeyFlow(State state, CodeMap map, IntSupplier frame) {
     this.state = state;
@@ -104,19 +104,10 @@ public final class KeyFlow implements ExecutionListener {
     Arrays.fill(memHops, NONE);
     Arrays.fill(regOrigin, -1);
     Arrays.fill(memOrigin, -1);
-    int[] data = state.getMemory().getData();
-    System.arraycopy(data, 0, mirror, 0, Math.min(data.length, mirror.length));
-    state.getMemory().addMemoryReadListener((address, value, fetching) -> {
-      if (inside && fetching == 0 && address >= 0 && address <= 0xffff)
-        reads.add(new int[]{address, value & 0xff});
-    });
-    state.getMemory().addMemoryWriteListener((address, value) -> {
-      if (address < 0 || address > 0xffff)
-        return;
-      if (inside)
-        stores.add(new int[]{address, value & 0xff, mirror[address]});
-      mirror[address] = value & 0xff;
-    });
+    this.effects = new InstructionEffects(state);
+    this.reads = effects.reads;
+    this.stores = effects.stores;
+    this.mirror = effects.mirror;
   }
 
   /** every write the keys reached that took a cell from its own value to another, in the order they happened. */
@@ -137,9 +128,7 @@ public final class KeyFlow implements ExecutionListener {
     for (int slot = 0; slot < NAMES.length; slot++)
       before[slot] = state.getRegister(NAMES[slot]).read() & 0xff;
     length = Math.max(1, instruction.getLength());
-    reads.clear();
-    stores.clear();
-    inside = true;
+    effects.begin(pc, length);
   }
 
   /** a stretch ends where its ways meet or its activation is left; a key read again leaves it on its own. */
@@ -157,7 +146,7 @@ public final class KeyFlow implements ExecutionListener {
 
   @Override
   public void afterExecution(Instruction instruction) {
-    inside = false;
+    effects.end();
     int next = ((AbstractInstruction) instruction).getNextPC();
     expected = next != -1 ? next & 0xffff : (pc + length) & 0xffff;
     spAfter = state.getRegister(RegisterName.SP).read();
@@ -274,7 +263,7 @@ public final class KeyFlow implements ExecutionListener {
 
   private int inPort() {
     for (int[] read : reads)
-      if (read[0] >= pc && read[0] < pc + length)
+      if (effects.ofTheInstruction(read))
         return before[Channels.R_A] << 8 | read[1];
     return before[Channels.R_B] << 8 | before[Channels.R_C];
   }
@@ -563,7 +552,7 @@ public final class KeyFlow implements ExecutionListener {
         return register(slot);
     }
     for (int[] read : reads)
-      if (read[0] >= pc && read[0] < pc + length)
+      if (effects.ofTheInstruction(read))
         return new Operand(new long[8], new long[8], NONE, read[1], IMMEDIATE, 0);
     return nothing();
   }
@@ -579,7 +568,7 @@ public final class KeyFlow implements ExecutionListener {
         return register(slot);
     }
     for (int[] read : reads)
-      if (read[0] >= pc && read[0] < pc + length)
+      if (effects.ofTheInstruction(read))
         return new Operand(new long[8], new long[8], NONE, read[1], IMMEDIATE, 0);
     return register(Channels.R_A);
   }
@@ -640,11 +629,7 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private List<int[]> dataReads() {
-    List<int[]> data = new ArrayList<>();
-    for (int[] read : reads)
-      if (read[0] < pc || read[0] >= pc + length)
-        data.add(read);
-    return data;
+    return effects.dataReads();
   }
 
   private void setReg(int slot, long[] keys, long[] pressed, int hops, int origin) {

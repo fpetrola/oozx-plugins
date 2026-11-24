@@ -19,16 +19,28 @@
 package com.fpetrola.z80.analysis;
 
 import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.Placed;
 
 import java.util.List;
 
 /** A trace that also followed the keys: what {@link AnalysisTrace} answers, plus the writes they reached. */
 public final class KeyedTrace extends AnalysisTrace {
   private final List<KeyWrite> keyWrites;
+  private final List<Placed> placements;
 
   public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites) {
+    this(db, keyWrites, List.of());
+  }
+
+  public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<Placed> placements) {
     super(db);
     this.keyWrites = keyWrites;
+    this.placements = placements;
+  }
+
+  @Override
+  public List<Placed> placements() {
+    return placements;
   }
 
   @Override

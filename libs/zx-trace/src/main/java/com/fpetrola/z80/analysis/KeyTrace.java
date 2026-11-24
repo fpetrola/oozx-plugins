@@ -20,6 +20,7 @@ package com.fpetrola.z80.analysis;
 
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.Placed;
 
 import java.util.List;
 
@@ -47,5 +48,13 @@ public final class KeyTrace {
     KeyFlow flow = new KeyFlow(following.state(), map, following::frame);
     following.play(flow);
     return flow.writes();
+  }
+
+  /** every screen write made of one of the cells, in the order they happened. */
+  public List<Placed> placements(int... cells) {
+    Z80Replay replay = new Z80Replay(recording);
+    PlaceFlow flow = new PlaceFlow(replay.state(), replay::frame, cells);
+    replay.play(flow);
+    return flow.placements();
   }
 }
