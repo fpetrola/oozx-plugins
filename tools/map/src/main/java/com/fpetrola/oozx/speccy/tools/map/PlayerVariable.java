@@ -98,10 +98,48 @@ public final class PlayerVariable {
     this.ram = ram;
   }
 
+  /** Where the player is on the screen, as a column of its 32 and a row of its 192. */
+  public interface Place {
+    int[] now();
+  }
+
+  private Place told;
+  private String toldHow;
+  private final int[] keptRow = new int[KEPT];
+
+  /**
+   * Told where the player is instead of finding out: the place is read off the cells a deduction
+   * proved, so nothing is looked for in memory and the sides of the screen are the screen's own.
+   */
+  public PlayerVariable told(Place place, String how) {
+    told = place;
+    toldHow = how;
+    return this;
+  }
+
+  private void placed() {
+    int[] at = told.now();
+    int column = kept[(frame - 1 + KEPT) % KEPT], row = keptRow[(frame - 1 + KEPT) % KEPT];
+    kept[frame % KEPT] = at[0];
+    keptRow[frame % KEPT] = at[1];
+    if (frame < 2) return;
+    boolean moved = at[0] != column || at[1] != row, stepped = Math.abs(at[0] - column) <= 2 && Math.abs(at[1] - row) < LEAP;
+    if (moved && stepped) lastMovedAt = steppedAt = frame;
+    if (frame - lastMovedAt > IDLE) return;
+    xMin = Math.min(xMin, at[0]);
+    xMax = Math.max(xMax, at[0]);
+    rowMin = Math.min(rowMin, at[1]);
+    rowMax = Math.max(rowMax, at[1]);
+  }
+
   /** At the end of a frame, with the keys the game saw held during it. */
   public void frame(long keys) {
     frame++;
     if (keys != 0) lastKeyAt = frame;
+    if (told != null) {
+      placed();
+      return;
+    }
     lately[frame % LINGER] = keys;
     long held = 0;
     for (long seen : lately) held |= seen;
@@ -152,6 +190,7 @@ public final class PlayerVariable {
 
   /** Starts out knowing what another one found: the byte, how it is read, and where its edges are. */
   public void learnedFrom(PlayerVariable other) {
+    toldHow = other.toldHow;
     player = other.player;
     wide = other.wide;
     stepsAlong.putAll(other.stepsAlong);
@@ -183,7 +222,7 @@ public final class PlayerVariable {
    * here is not a leaving any more, and whether the column leapt in it says which bytes may be the row.
    */
   public void waySettled() {
-    if (player != null && !packed()) lookForTheRow(leapOf(this::at, 0) != null);
+    if (told == null && player != null && !packed()) lookForTheRow(leapOf(this::at, 0) != null);
     enteredAt = frame;
   }
 
@@ -194,27 +233,27 @@ public final class PlayerVariable {
 
   /** Whether the player took a step in the frame just seen: walked, as against being carried or falling. */
   public boolean movedNow() {
-    return player != null && steppedAt == frame;
+    return known() && steppedAt == frame;
   }
 
   /** Whether the player has been found, so that where they are can be asked. */
   public boolean known() {
-    return player != null;
+    return told != null || player != null;
   }
 
   /** Whether the player has been followed long enough to be believed: what a map made again from the start can be given. */
   public boolean trusted() {
-    return player != null && followed >= TRUSTED_AFTER;
+    return told != null || player != null && followed >= TRUSTED_AFTER;
   }
 
   /** Whether up and down can be told as well as left and right: the row is packed with the column or has been found. */
   public boolean rowKnown() {
-    return player != null && (packed() || row >= 0);
+    return told != null || player != null && (packed() || row >= 0);
   }
 
   /** What a map made again from the start is taught of the player, to be made once more when the game being played says otherwise. */
   public String taught() {
-    return player == null ? "no player" : String.format("0x%04X%s row %d", player.address, wide ? " wide" : "", row);
+    return told != null ? "told " + toldHow : player == null ? "no player" : String.format("0x%04X%s row %d", player.address, wide ? " wide" : "", row);
   }
 
   public Found player() {
@@ -235,6 +274,13 @@ public final class PlayerVariable {
    * on arriving, or after, it is not.
    */
   public Side sideOfLeaving() {
+    if (told != null) {
+      if (frame - lastPlayedAt() > IDLE) return null;
+      int[] across = leapOf(this::at, 0), down = leapOf(this::rowValue, 0);
+      if (across != null && down != null) return null;
+      if (across != null) return across(across[0], across[1], xMin, xMax, Side.RIGHT, Side.LEFT);
+      return down == null ? null : across(down[0], down[1], rowMin, rowMax, Side.DOWN, Side.UP);
+    }
     if (player == null || followed < TRUSTED_AFTER || frame - lastPlayedAt() > IDLE) return null;
     int down = stepDown();
     int[] leap = leapOf(this::at, packed() ? down : 0);
@@ -321,6 +367,7 @@ public final class PlayerVariable {
   }
 
   private int rowValue(int back) {
+    if (told != null) return keptRow[(frame - back + KEPT) % KEPT];
     byte[] then = remembered[(frame - back + KEPT) % KEPT];
     int low = then[row] & 0xff;
     return rowWide ? low | (then[row + 1] & 0xff) << 8 : low;
@@ -388,6 +435,7 @@ public final class PlayerVariable {
 
   /** How the position is being read right now, for whoever is measuring. */
   public String state() {
+    if (told != null) return String.format("told %s; column %d..%d row %d..%d", toldHow, xMin, xMax, rowMin, rowMax);
     if (player == null) return "no player yet";
     int across = stepAlong(), down = stepDown(), modulus = modulus(across, down);
     StringBuilder values = new StringBuilder();

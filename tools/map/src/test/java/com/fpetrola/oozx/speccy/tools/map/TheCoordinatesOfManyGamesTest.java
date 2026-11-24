@@ -59,13 +59,13 @@ class TheCoordinatesOfManyGamesTest {
   private static final int[] COLOURS = {0x000000, 0x0000D7, 0xD70000, 0xD700D7, 0x00D700, 0x00D7D7, 0xD7D700, 0xD7D7D7};
 
   @Test
-  @Timeout(value = 40, unit = TimeUnit.MINUTES)
+  @Timeout(value = 120, unit = TimeUnit.MINUTES)
   void thePlayerOfEveryGameWhoseTruthIsKnownIsFound() throws Exception {
     ObjectMapper json = new ObjectMapper();
     JsonNode truth = json.readTree(getClass().getResourceAsStream("/verdad.json"));
     Files.createDirectories(OUT);
     dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", "Generated");
-    List<String> rows = new ArrayList<>(List.of("juego\treloj\ttics\tcuadros por tic\tpares probados\tpares ambiguos\tX\tY\tveredicto\tverdad\tsegundos"));
+    List<String> rows = new ArrayList<>(List.of("juego\treloj\ttics\tcuadros por tic\tpares probados\tpares ambiguos\tX\tY\tveredicto\tverdad\tsegundos\tmapa"));
     List<String> missed = new ArrayList<>();
     try {
       for (JsonNode game : json.readTree(getClass().getResourceAsStream("/banco-coordenadas.json")).get("juegos")) {
@@ -92,6 +92,9 @@ class TheCoordinatesOfManyGamesTest {
               String.valueOf(pairs.stream().filter(p -> p.proof().holds()).count()), String.valueOf(pairs.stream().filter(p -> !p.proof().holds()).count()),
               xs.isEmpty() ? "-" : xs.get(0).key() + " " + xs.get(0).proof().evidence().get("read"), ys.isEmpty() ? "-" : ys.get(0).key() + " " + ys.get(0).proof().evidence().get("read"),
               xs.isEmpty() ? "ninguno" : xs.get(0).proof().verdict() + ": " + xs.get(0).proof().reason(), known, String.valueOf((System.currentTimeMillis() - started) / 1000)));
+          if (!xs.isEmpty() && Boolean.getBoolean("coordenadas.mapas"))
+            rows.set(rows.size() - 1, rows.get(rows.size() - 1) + "\t" + mapped(recording, PlayerPosition.keptOn(board), xs.get(0).key() + " " + ys.get(0).key(),
+                OUT.resolve("mapa-" + name.replaceAll("[^A-Za-z0-9]+", "-") + ".png").toFile()));
           if (!xs.isEmpty())
             sheet(timeline, board, xs.get(0).lo(), ys.get(0).lo(), OUT.resolve(name.replaceAll("[^A-Za-z0-9]+", "-") + ".png").toFile());
         } catch (Exception | LinkageError e) {
@@ -104,6 +107,32 @@ class TheCoordinatesOfManyGamesTest {
     }
     Files.write(TABLE, rows);
     assertTrue(missed.isEmpty(), "the player was not found where the truth says in " + missed + "; see " + TABLE.toAbsolutePath());
+  }
+
+  /**
+   * The game mapped as the plugin maps it, with the player's place told from the cells the board keeps
+   * instead of found out by the plugin: once to find the room's memory, once more knowing it. The map
+   * is drawn beside the sheets; what comes back is how many rooms and ways it has.
+   */
+  private static String mapped(File recording, PlayerPosition.Kept kept, String how, File into) throws Exception {
+    long started = System.currentTimeMillis();
+    com.fpetrola.oozx.rzx.RzxSession session = Mapping.open(recording);
+    Mapping.Pass found = Mapping.play(session, new RoomVariable(session.getSpeccy().memory::peek), told(session, kept, how), new Mapping.Watching() {
+    });
+    session = Mapping.open(recording);
+    Mapping.Pass known = Mapping.play(session, new RoomVariable(session.getSpeccy().memory::peek, found.roomVariable().survivors()), told(session, kept, how), new Mapping.Watching() {
+    });
+    Mapping.draw(known.rooms(), into);
+    return String.format("%d salas, %d caminos votados, %d no dibujados como se votaron, sala en %d bytes, %d s", known.rooms().rooms().size(), Mapping.votedWays(known.rooms()),
+        Mapping.undrawn(known.rooms()), known.roomVariable().survivors().size(), (System.currentTimeMillis() - started) / 1000);
+  }
+
+  private static PlayerVariable told(com.fpetrola.oozx.rzx.RzxSession session, PlayerPosition.Kept kept, String how) {
+    var memory = session.getSpeccy().memory;
+    return new PlayerVariable(memory::peek).told(() -> {
+      int[] box = kept.box(memory.peek(kept.xCell()) & 0xff, memory.peek(kept.yCell()) & 0xff);
+      return new int[]{box[0], box[2]};
+    }, how);
   }
 
   /** how many frames most ticks last, and the share of the ticks that last that. */
@@ -142,7 +171,7 @@ class TheCoordinatesOfManyGamesTest {
           for (int bit = 0; bit < 8; bit++)
             sheet.setRGB(left + column * 8 + bit, top + row, COLOURS[(bits << bit & 0x80) != 0 ? colours & 7 : colours >> 3 & 7]);
         }
-      int[] box = PlayerPosition.boxOf(board, xs[tick - 1], ys[tick - 1]);
+      int[] box = PlayerPosition.keptOn(board).box(xs[tick - 1], ys[tick - 1]);
       on.setColor(Color.RED);
       on.drawRect(left + box[0] * 8 - 1, top + box[2] - 1, box[1] * 8 + 1, box[3] + 1);
       on.setColor(Color.YELLOW);

@@ -452,3 +452,29 @@ Los dos que no dan nada, y por qué:
   falta otro reloj.
 - **Saboteur** tiene 234 tics de redibujo en 7.345 y un personaje grande: salen 7 variables de columna y
   106 de fila, pero ningún par. Sin mirar todavía.
+
+## Los mapas con las coordenadas deducidas (24 de noviembre, `doc/banco/coordenadas-con-mapas-2026-11-24.tsv`)
+
+Se adelantó la conexión de la etapa F: `PlayerVariable.told` recibe la columna y la fila de pantalla del
+personaje, leídas de las variables que dejó la pizarra, y el armador de mapas del plugin (`Mapper`,
+`RoomVariable`, `Rooms`) hace el resto como siempre. El banco lo corre con `-Dcoordenadas.mapas=true`
+(7 minutos los dieciséis) y deja un mapa por juego en `target/banco-coordenadas/mapa-*.png`.
+
+| juego | salas | caminos votados | no dibujados como se votaron |
+|---|---|---|---|
+| Jet Set Willy | 59 | 63 | 2 |
+| Dynamite Dan | 34 | 38 | 2 |
+| Dizzy (grabación corta) | 5 | 3 | 0 |
+| Manic Miner | 20 | 11 | 1 |
+| Monty on the Run | 45 | 17 | 3 |
+| Abu Simbel Profanation | 44 | 42 | 5 |
+| Sir Fred | 16 | 13 | 0 |
+| Bruce Lee | 23 | 13 | 1 |
+| Exolon | 124 | 109 | 11 |
+| Equinox | 128 | 124 | 3 |
+| Rex | 28 | 11 | 2 |
+| Dynamite Dan II | 1 | 0 | 0 |
+
+Dynamite Dan II no arma mapa: el detector de sala del plugin no encontró ninguna memoria de sala (0 bytes).
+Que las salas estén donde el juego las pone solo se miró a ojo en Jet Set Willy, Sir Fred y Abu Simbel; no
+hay verdad de disposición para comparar salvo la de JSW y Dynamite Dan en los tests viejos del mapa.

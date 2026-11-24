@@ -53,16 +53,36 @@ public final class PlayerPosition implements Technique {
     return DECL;
   }
 
-  /**
-   * The box of the screen the player is drawn in when the two cells hold these values, as column,
-   * columns wide, row and rows high; null while the board does not say where the player is kept.
-   */
-  public static int[] boxOf(Blackboard board, int x, int y) {
+  /** Where the board says the player is kept: the two cells, and the box of the screen their values name. */
+  public interface Kept {
+    int xCell();
+
+    int yCell();
+
+    /** column, columns wide, row and rows high, for what the two cells hold. */
+    int[] box(int x, int y);
+  }
+
+  /** What the board says of where the player is kept; null while it says nothing. */
+  public static Kept keptOn(Blackboard board) {
     List<Fact> xs = board.ofType("player_x"), ys = board.ofType("player_y");
     if (xs.isEmpty() || ys.isEmpty())
       return null;
-    Line column = lineOf(board, "screen_column", xs.get(0).lo()), row = lineOf(board, "screen_row", ys.get(0).lo());
-    return new int[]{column.at(x), column.size(), row.at(y), row.size()};
+    int xCell = xs.get(0).lo(), yCell = ys.get(0).lo();
+    Line column = lineOf(board, "screen_column", xCell), row = lineOf(board, "screen_row", yCell);
+    return new Kept() {
+      public int xCell() {
+        return xCell;
+      }
+
+      public int yCell() {
+        return yCell;
+      }
+
+      public int[] box(int x, int y) {
+        return new int[]{column.at(x), column.size(), row.at(y), row.size()};
+      }
+    };
   }
 
   /** whether the two pairs are one thing: the same pair, or the cells of one only repeat the other's a tick or two behind. */
