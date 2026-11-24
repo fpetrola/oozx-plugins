@@ -442,10 +442,10 @@ public interface Trace {
   }
 
   /**
-   * A write to the screen and the cells its address and its value came from, with their values then:
-   * what places a drawing where it is.
+   * A write to the screen: the cells that put it where it is, with their values when they were read,
+   * and the cells its value was made of -what was drawn-.
    */
-  record Placed(int frame, int pc, int address, int[] cells, int[] values) {
+  record Placed(int frame, int pc, int address, int[] cells, int[] values, int[] made) {
   }
 
   /** the screen writes the watched cells reached, when the trace followed them; none otherwise. */

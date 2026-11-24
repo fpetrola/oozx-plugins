@@ -52,7 +52,7 @@ class KeysOfTheGamesTest {
     System.out.printf("%s: %d screen writes made of %04X, %d s%n", recording.getName(), placements.size(), cell,
         (System.currentTimeMillis() - started) / 1000);
     Technique.Result result = new PlacedOnScreen().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), keyWrites, places)),
-        Blackboard.of(moved.facts().stream().filter(f -> f.lo() == cell).toList()));
+        Blackboard.of(moved.facts()));
     System.out.println(result.report());
     return result;
   }

@@ -27,9 +27,8 @@ import com.fpetrola.z80.method.Trace;
 import com.fpetrola.z80.method.Trace.Placed;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,20 +37,20 @@ import java.util.TreeSet;
 
 /**
  * WHERE THE KEYS' DRAWING GOES: the screen writes put where a cell the keys move says are the
- * drawing of what they move. A cell of those writes PLACES the drawing on an axis when, between two
- * drawings in which only it and what is made of it changed, the drawing's edge moved exactly a times
- * what the cell moved, the same a in every such pair: a power of two or its inverse, on the value or
- * on its low five bits (the column of a packed screen pointer). One pair that does not fit refutes
- * it. What is made directly of the cell is left out of the comparison -the row a game keeps apart,
- * the entry of a table of screen rows read at it- because it changes with it.
+ * drawing of what they move -with whatever is put back around it, which moves with it-. A cell those
+ * writes are put by PLACES the drawing on an axis when the drawing moves with it: taking a times its
+ * value from the edge of every write leaves them all within what the drawing spans in one frame,
+ * while the cell itself goes further than that. a is a power of two or its inverse, on the value or
+ * on its low five bits (the column of a packed screen pointer); the first that holds is said. A
+ * placer made of another placer of the same axis -the row a game keeps apart- is left to the other.
  */
 public final class PlacedOnScreen implements Technique {
   private static final int[][] SLOPES = {{1, 1}, {-1, 1}, {2, 1}, {-2, 1}, {4, 1}, {-4, 1}, {8, 1}, {-8, 1},
       {1, 2}, {-1, 2}, {1, 4}, {-1, 4}, {1, 8}, {-1, 8}};
   private static final Decl DECL = Decl.phase(8)
       .name("placed on screen")
-      .says("a cell such that, between drawings where only it and what is made of it changed, the edge of the"
-          + " drawing of a cell the keys move moved exactly a times what it moved places that drawing on that axis")
+      .says("a cell such that the drawing of a cell the keys move, less a times its value, stays within what the"
+          + " drawing spans in one frame while the cell goes further, places that drawing on that axis")
       .witness("dd", "C873 gives the column of Dan's drawing and C872 its row")
       .frozenIn("PlacedOnScreenTest");
 
@@ -70,12 +69,23 @@ public final class PlacedOnScreen implements Technique {
     StringBuilder report = new StringBuilder("===== PLACED ON SCREEN =====\n");
     for (int drawn : moved) {
       List<Placed> drawing = t.placements().stream().filter(p -> indexOf(p, drawn) >= 0).toList();
+      if (drawing.isEmpty())
+        continue;
+      report.append(String.format("  the drawing of %04X: %d screen writes, %d wide and %d high at most in a frame%n", drawn,
+          drawing.size(), span(drawing, 0), span(drawing, 1)));
       TreeSet<Integer> cells = new TreeSet<>();
       drawing.forEach(p -> { for (int c : p.cells()) cells.add(c); });
-      for (int cell : cells)
-        for (int axis = 0; axis < 2; axis++) {
-          String relation = relation(drawing, cell, axis, madeOf(cell, t.madeOf()));
-          if (relation == null)
+      for (int axis = 0; axis < 2; axis++) {
+        Map<Integer, String> placers = new TreeMap<>();
+        for (int cell : cells) {
+          String relation = relation(drawing, cell, axis);
+          if (relation != null)
+            placers.put(cell, relation);
+        }
+        for (Map.Entry<Integer, String> placer : placers.entrySet()) {
+          int cell = placer.getKey();
+          String relation = placer.getValue();
+          if (Arrays.stream(t.madeOf().getOrDefault(cell, new int[0])).anyMatch(from -> from != cell && placers.containsKey(from)))
             continue;
           String said = String.format("%04X places the drawing of %04X: %s", cell, drawn, relation);
           facts.add(Fact.of(8, DECL.name(), "placed_by", cell + ":" + (axis == 0 ? "x" : "y") + "@" + drawn, cell, cell,
@@ -83,8 +93,16 @@ public final class PlacedOnScreen implements Technique {
           data.put(cell + ":" + axis + "@" + drawn, said);
           report.append("  ").append(said).append('\n');
         }
+      }
     }
     return Result.of(facts, data, report.toString());
+  }
+
+  private static boolean contains(int[] cells, int cell) {
+    for (int c : cells)
+      if (c == cell)
+        return true;
+    return false;
   }
 
   private static int indexOf(Placed p, int cell) {
@@ -94,53 +112,39 @@ public final class PlacedOnScreen implements Technique {
     return -1;
   }
 
-  /** the cells made directly of the cell: stored from it, or read at an address made of it. */
-  static Set<Integer> madeOf(int cell, Map<Integer, int[]> madeOf) {
-    Set<Integer> out = new HashSet<>();
-    madeOf.forEach((made, from) -> {
-      for (int f : from)
-        if (f == cell && made != cell)
-          out.add(made);
-    });
-    return out;
+  /** the most the drawing spans on the axis within one frame. */
+  static int span(List<Placed> drawing, int axis) {
+    Map<Integer, int[]> frames = new HashMap<>();
+    for (Placed p : drawing) {
+      int e = edge(p.address(), axis);
+      int[] range = frames.computeIfAbsent(p.frame(), f -> new int[]{e, e});
+      range[0] = Math.min(range[0], e);
+      range[1] = Math.max(range[1], e);
+    }
+    return frames.values().stream().mapToInt(r -> r[1] - r[0]).max().orElse(0);
   }
 
-  /** the exact way the drawing's edge follows the cell when nothing else that places it changed, or null. */
-  static String relation(List<Placed> drawing, int cell, int axis, Set<Integer> changingWithIt) {
-    Map<String, Map<Integer, Integer>> byTheRest = new HashMap<>();
-    Map<String, Integer> edges = new HashMap<>();
-    for (Placed p : drawing) {
-      int at = indexOf(p, cell);
-      if (at < 0)
-        continue;
-      StringBuilder rest = new StringBuilder();
-      for (int i = 0; i < p.cells().length; i++)
-        if (i != at && !changingWithIt.contains(p.cells()[i]))
-          rest.append(p.cells()[i]).append('=').append(p.values()[i]).append(',');
-      edges.merge(p.frame() + "|" + rest + "|" + p.values()[at], edge(p.address(), axis), Math::min);
-    }
-    edges.forEach((key, edge) -> {
-      String[] parts = key.split("\\|", -1);
-      byTheRest.computeIfAbsent(parts[1], k -> new TreeMap<>()).put(Integer.parseInt(parts[2]), edge);
-    });
+  /** how the drawing moves with the cell on the axis, or null when it does not. */
+  static String relation(List<Placed> drawing, int cell, int axis) {
+    int span = span(drawing, axis);
     for (boolean column : new boolean[]{false, true})
       for (int[] slope : SLOPES) {
-        int pairs = 0;
-        boolean fits = true;
-        for (Map<Integer, Integer> drawn : byTheRest.values()) {
-          Integer previous = null;
-          for (Map.Entry<Integer, Integer> e : drawn.entrySet()) {
-            if (previous != null) {
-              int dv = (column ? e.getKey() & 31 : e.getKey()) - (column ? previous & 31 : previous);
-              if (dv != 0) {
-                pairs++;
-                fits &= (e.getValue() - drawn.get(previous)) * slope[1] == slope[0] * dv;
-              }
-            }
-            previous = e.getKey();
-          }
+        long low = Long.MAX_VALUE, high = Long.MIN_VALUE;
+        int least = Integer.MAX_VALUE, most = Integer.MIN_VALUE;
+        for (Placed p : drawing) {
+          int at = indexOf(p, cell);
+          if (at < 0)
+            continue;
+          int v = column ? p.values()[at] & 31 : p.values()[at];
+          long offset = (long) edge(p.address(), axis) * slope[1] - (long) slope[0] * v;
+          low = Math.min(low, offset);
+          high = Math.max(high, offset);
+          least = Math.min(least, v);
+          most = Math.max(most, v);
         }
-        if (fits && pairs > 0)
+        boolean movesWithIt = high - low <= (long) span * slope[1];
+        boolean goesFurther = (long) (most - least) * Math.abs(slope[0]) > (long) span * slope[1];
+        if (low <= high && movesWithIt && goesFurther)
           return (axis == 0 ? "x" : "y") + " = " + (slope[1] == 1 ? "" + slope[0] : slope[0] + "/" + slope[1]) + " * "
               + (column ? "(v & 31)" : "v");
       }

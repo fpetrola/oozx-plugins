@@ -32,33 +32,43 @@ import static com.fpetrola.z80.analysis.MovedByKeysTest.only;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PlacedOnScreenTest {
-  /** X at 9000 moved by Q and W, Y at 9001 falling a pixel with E and copied to 9002, one byte drawn at 4000 | (9002) << 8 | X. */
+  /**
+   * X at 9000 moved by Q and W, which also step the frame of the walk at 9003; Y at 9001 falling a
+   * pixel with E and copied to 9002; the frame drawn at 4000 | (9002) << 8 | X.
+   */
   static final int[] FALLING = {
       0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
       0xED, 0x78,             // 8003 IN A,(C)
       0x5F,                   // 8005 LD E,A
       0x21, 0x00, 0x90,       // 8006 LD HL,9000
       0xE6, 0x01,             // 8009 AND 1         Q
-      0x20, 0x01,             // 800B JR NZ,800E
+      0x20, 0x08,             // 800B JR NZ,8015
       0x35,                   // 800D DEC (HL)
-      0x7B,                   // 800E LD A,E
-      0xE6, 0x02,             // 800F AND 2         W
-      0x20, 0x01,             // 8011 JR NZ,8014
-      0x34,                   // 8013 INC (HL)
-      0x7B,                   // 8014 LD A,E
-      0xE6, 0x04,             // 8015 AND 4         E
-      0x20, 0x04,             // 8017 JR NZ,801D
-      0x21, 0x01, 0x90,       // 8019 LD HL,9001
-      0x34,                   // 801C INC (HL)      falls
-      0x3A, 0x01, 0x90,       // 801D LD A,(9001)
-      0x32, 0x02, 0x90,       // 8020 LD (9002),A   the row, kept apart as Dynamite Dan's C87C
-      0x3A, 0x02, 0x90,       // 8023 LD A,(9002)
-      0xF6, 0x40,             // 8026 OR 40
-      0x67,                   // 8028 LD H,A
-      0x3A, 0x00, 0x90,       // 8029 LD A,(9000)
-      0x6F,                   // 802C LD L,A
-      0x36, 0xFF,             // 802D LD (HL),FF
-      0x18, 0xCF};            // 802F JR 8000
+      0x21, 0x03, 0x90,       // 800E LD HL,9003
+      0x34,                   // 8011 INC (HL)      the frame of the walk
+      0x21, 0x00, 0x90,       // 8012 LD HL,9000
+      0x7B,                   // 8015 LD A,E
+      0xE6, 0x02,             // 8016 AND 2         W
+      0x20, 0x08,             // 8018 JR NZ,8022
+      0x34,                   // 801A INC (HL)
+      0x21, 0x03, 0x90,       // 801B LD HL,9003
+      0x34,                   // 801E INC (HL)
+      0x21, 0x00, 0x90,       // 801F LD HL,9000
+      0x7B,                   // 8022 LD A,E
+      0xE6, 0x04,             // 8023 AND 4         E
+      0x20, 0x04,             // 8025 JR NZ,802B
+      0x21, 0x01, 0x90,       // 8027 LD HL,9001
+      0x34,                   // 802A INC (HL)      falls
+      0x3A, 0x01, 0x90,       // 802B LD A,(9001)
+      0x32, 0x02, 0x90,       // 802E LD (9002),A   the row, kept apart as Dynamite Dan's C87C
+      0x3A, 0x02, 0x90,       // 8031 LD A,(9002)
+      0xF6, 0x40,             // 8034 OR 40
+      0x67,                   // 8036 LD H,A
+      0x3A, 0x00, 0x90,       // 8037 LD A,(9000)
+      0x6F,                   // 803A LD L,A
+      0x3A, 0x03, 0x90,       // 803B LD A,(9003)   what is drawn: the frame
+      0x77,                   // 803E LD (HL),A
+      0x18, 0xBF};            // 803F JR 8000
 
   @Test
   void theCellThatPlacesTheDrawingOfWhatTheKeysMoveIsTheOtherCoordinateAndNotTheCopyOfIt() {

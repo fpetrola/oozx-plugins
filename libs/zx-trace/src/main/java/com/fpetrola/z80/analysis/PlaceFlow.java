@@ -38,8 +38,9 @@ import java.util.function.IntSupplier;
 
 /**
  * WHERE A DRAWING COMES FROM, on two planes. What a value is made of: every register and every byte
- * carries the cells it came from -a cell read adds itself and what made it; an address adds what
- * made the address, so a table entry carries its index-. Where a byte was put: what made the
+ * carries the cells it came from -a cell read adds itself and what made it; the address a register
+ * is loaded from adds what made it, so a table entry carries its index; the address a byte is stored
+ * at does not, that is where it went-. Where a byte was put: what made the
  * address it was stored at; a copy, by a block move or by a load and a store, keeps where the byte
  * copied was put, so a drawing copied from a buffer to the screen is still placed by what placed it
  * in the buffer. Each cell goes with the value it had when it was read -a buffer copied later is
@@ -198,36 +199,37 @@ public final class PlaceFlow implements ExecutionListener {
   }
 
   private void flow(Z80OpcodeInfo info, boolean load) {
-    int[] address = NONE, cells = NONE, put = NONE;
+    int[] address = NONE, read = NONE, history = NONE, put = NONE;
     for (int slot : info.readSlots)
       if (slot < SLOTS && (info.addrReads >> slot & 1) == 1)
         address = union(address, regCells[slot]);
     List<int[]> data = effects.dataReads();
-    for (int[] read : data)
-      cells = union(cells, new int[]{read[0] << 8 | read[1]});
+    for (int[] r : data)
+      read = union(read, new int[]{r[0] << 8 | r[1]});
     for (int slot : info.readSlots)
       if (slot < SLOTS && (info.valReads >> slot & 1) == 1) {
-        cells = union(cells, regCells[slot]);
+        read = union(read, regCells[slot]);
         if (load)
           put = union(put, regPut[slot]);
       }
-    cells = union(cells, address);
-    for (int[] read : data) {
-      madeOf[read[0]] = mixedIn(madeOf[read[0]], address, read[0]);
-      cells = union(cells, memCells[read[0]]);
+    for (int[] r : data) {
+      madeOf[r[0]] = mixedIn(madeOf[r[0]], address, r[0]);
+      history = union(history, memCells[r[0]]);
       if (load)
-        put = union(put, memPut[read[0]]);
+        put = union(put, memPut[r[0]]);
     }
+    int[] loaded = union(union(read, address), history), stored = union(read, history);
     for (int slot : info.writeSlots)
       if (slot < SLOTS) {
-        regCells[slot] = cells;
+        regCells[slot] = loaded;
         regPut[slot] = put;
       }
     for (int[] store : effects.stores) {
-      madeOf[store[0]] = mixedIn(madeOf[store[0]], cells, store[0]);
-      store(store[0], cells, union(address, put));
+      madeOf[store[0]] = mixedIn(madeOf[store[0]], stored, store[0]);
+      store(store[0], stored, union(address, put));
     }
   }
+
 
   /** the cells of b, without their values and without the cell itself, added to a; a when none is new. */
   private static int[] mixedIn(int[] a, int[] b, int itself) {
@@ -253,12 +255,14 @@ public final class PlaceFlow implements ExecutionListener {
     memCells[address] = cells;
     memPut[address] = put;
     if (address >= 0x4000 && address < 0x5B00 && touchesWatched(put)) {
-      int[] where = new int[put.length], values = new int[put.length];
+      int[] where = new int[put.length], values = new int[put.length], made = new int[cells.length];
       for (int i = 0; i < put.length; i++) {
         where[i] = put[i] >>> 8;
         values[i] = put[i] & 0xff;
       }
-      placed.add(new Placed(frame.getAsInt(), pc, address, where, values));
+      for (int i = 0; i < cells.length; i++)
+        made[i] = cells[i] >>> 8;
+      placed.add(new Placed(frame.getAsInt(), pc, address, where, values, made));
     }
   }
 

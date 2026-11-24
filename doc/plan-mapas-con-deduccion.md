@@ -98,6 +98,19 @@ Errores del seguimiento encontrados en el camino, cada uno con su test: `valRead
 registro; el RET borraba la pila; un XOR A conservaba el origen; los tramos y el propio IN arrastraban
 la marca de apretada de una lectura anterior (en JSW la cinta transportadora parecía una tecla).
 
+**Pasada C, en curso (24 de noviembre, sin cerrar):** `PlaceFlow` (zx-trace) sigue en dos planos de
+qué celdas está hecho cada valor y dónde se puso cada byte, con el valor de cada celda al leerse, los
+pares byte a byte y de qué se hizo cada celda; `PlacedOnScreen` (zx-map-techniques) busca qué celda
+ubica el dibujo. Lo que funciona: las escrituras del personaje se encuentran (JSW $89FE con 85CF y
+85D3; DD $E98F/$E990, la rutina común, con C873 leída de la tabla de objetos por `IX`); con
+la comparación por pares JSW dio 85D3 & 31 = columna y DD dio C872 = fila. Lo que no cierra: ninguna
+regla exacta sobrevive a los datos reales, porque el conjunto de cada escritura trae celdas viejas
+(pila, `IX`, punteros) y en algunos cuadros toda la pantalla queda "ubicada por" la X (DD: 31 columnas
+por 184 filas en un cuadro). Probado y descartado: borde mínimo por cuadro; pares donde solo cambió la
+celda; separar el sprite del fondo por las celdas que eligen el gráfico; "el dibujo se mueve con la
+celda". Lo que falta decidir: cómo limpiar el conjunto (que una celda vieja salga cuando el registro se
+recalcula, o seguir la dirección por sitio de escritura en vez de por caja).
+
 ## Qué se busca
 
 Tres resultados, cada uno con su medida:
