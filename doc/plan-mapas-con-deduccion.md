@@ -356,6 +356,12 @@ sala del plugin coinciden; el tiempo y la memoria de cada deducción, medidos.
 
 ### 5. De la tecla a la coordenada, siguiendo el flujo
 
+**24 de noviembre de 2026: cambia el camino.** Qué mueve cada tecla (pasada B) quedó resuelto por
+flujo de datos en JSW y Dynamite Dan. Ubicar el dibujo por flujo de datos (pasada C) no cerró. Las
+coordenadas del personaje se buscan ahora mirando cómo cambian la memoria y la pantalla tic a tic,
+con técnicas y punto fijo: el plan está en `plan-coordenadas-del-personaje.md`. Lo que sigue en esta
+sección queda como registro de lo hecho.
+
 Pedido de Fernando (23 de noviembre de 2026): que se pueda seguir el flujo desde la tecla apretada
 hasta el cambio de la coordenada del personaje, sin confirmar nada por estadística. Ninguna técnica
 de zx-lift lo hace: `KeyData` solo encuentra los bytes que se comparan con el teclado. Es trabajo

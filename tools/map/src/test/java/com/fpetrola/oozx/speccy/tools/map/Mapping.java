@@ -37,7 +37,6 @@ import java.util.function.IntFunction;
  * of the game.
  */
 final class Mapping {
-  private static final String[] ROW_KEYS = {"CAPS Z X C V", "A S D F G", "Q W E R T", "1 2 3 4 5", "0 9 8 7 6", "P O I U Y", "ENT L K J H", "SPC SYM M N B"};
 
   /** What one pass over the game left behind. */
   record Pass(RoomVariable roomVariable, PlayerVariable playerVariable, Rooms rooms, int arrivals, int frames) {
@@ -123,7 +122,7 @@ final class Mapping {
     PlayerVariable.Found player = pass.playerVariable.player();
     System.out.printf("%s: %d frames, %d arrivals, %d rooms on the map, %d of %d voted ways not drawn as voted; room identity of %d bytes; player %s%n",
         label, pass.frames, pass.arrivals, pass.rooms.rooms().size(), undrawn(pass.rooms), votedWays(pass.rooms), pass.roomVariable.survivors().size(),
-        player == null ? "not found" : String.format("0x%04X %s, up %s down %s", player.address(), pass.playerVariable.wide() ? "16 bits" : "8 bits", keyName(player.up()), keyName(player.down())));
+        player == null ? "not found" : String.format("0x%04X %s, up %s down %s", player.address(), pass.playerVariable.wide() ? "16 bits" : "8 bits", com.fpetrola.z80.method.Keys.name(player.up()), com.fpetrola.z80.method.Keys.name(player.down())));
     System.out.println("  " + pass.playerVariable.state());
   }
 
@@ -184,10 +183,6 @@ final class Mapping {
     return undrawn;
   }
 
-  static String keyName(int key) {
-    if (key >= InputsSeen.KEMPSTON) return "Kempston bit " + (key - InputsSeen.KEMPSTON);
-    return ROW_KEYS[key / 5].split(" ")[key % 5];
-  }
 
   /** Every room drawn on its square, labelled. */
   static void draw(Map<Integer, int[]> where, Map<Integer, byte[]> screens, IntFunction<String> label, File into) throws Exception {

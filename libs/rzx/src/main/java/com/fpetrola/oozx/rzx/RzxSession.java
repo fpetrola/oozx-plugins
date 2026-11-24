@@ -115,6 +115,14 @@ public class RzxSession {
     return this;
   }
 
+  /**
+   * Tells the listener of every port the game reads and what the recording answered. The player that
+   * does the answering is replaced on a {@link #rewind()}, and whoever listens asks again then.
+   */
+  public void hearingPortReads(com.fpetrola.z80.minizx.emulation.OutListener listener) {
+    ports.player.addInListener(listener);
+  }
+
   /** The model the recording was made on, which is the one the machine became to replay it. */
   public String getMachineName() {
     return speccy.machine.current.getName();

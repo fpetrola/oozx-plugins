@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.tools.map;
 
+import com.fpetrola.z80.method.Keys;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.modules.z80.PcTraps;
 import com.fpetrola.z80.registers.RegisterName;
@@ -27,7 +28,6 @@ import com.fpetrola.z80.registers.RegisterName;
  * keys. Bits 0 to 39 are the keyboard, five a half-row in the ULA's order; 40 to 44 the Kempston.
  */
 public final class InputsSeen {
-  public static final int KEMPSTON = 40;
   private static final int IN_A = 0xDB, PREFIX = 0xED;
   private static final RegisterName[] IN_R = {RegisterName.B, RegisterName.C, RegisterName.D, RegisterName.E,
       RegisterName.H, RegisterName.L, null, RegisterName.A};
@@ -71,14 +71,7 @@ public final class InputsSeen {
   }
 
   private void saw(int port, int value) {
-    if ((port & 1) == 0) {
-      for (int row = 0; row < 8; row++) {
-        if ((port >> 8 + row & 1) != 0) continue;
-        for (int bit = 0; bit < 5; bit++) if ((value >> bit & 1) == 0) held |= 1L << row * 5 + bit;
-      }
-    } else if ((port & 0xFF) == 0x1F) {
-      held |= (value & 0x1F) << KEMPSTON;
-    }
+    held |= Keys.seen(port, value);
   }
 
   private int peek(int address) {

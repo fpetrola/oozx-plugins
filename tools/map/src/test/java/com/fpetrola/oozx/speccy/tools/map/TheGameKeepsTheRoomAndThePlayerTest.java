@@ -45,7 +45,6 @@ import java.util.concurrent.TimeUnit;
  */
 class TheGameKeepsTheRoomAndThePlayerTest {
 
-  private static final String[] ROW_KEYS = {"CAPS Z X C V", "A S D F G", "Q W E R T", "1 2 3 4 5", "0 9 8 7 6", "P O I U Y", "ENT L K J H", "SPC SYM M N B"};
 
   /** What one pass over the game left behind. */
   private record Pass(RoomVariable roomVariable, PlayerVariable playerVariable, Rooms rooms, List<int[]> seenAs, Map<Integer, byte[]> screens) {
@@ -60,7 +59,7 @@ class TheGameKeepsTheRoomAndThePlayerTest {
     System.out.printf("  room variable: %d survivors, 0x8420 %s%n", survivors.size(), survivors.contains(JetSetWilly.ROOM) ? "among them" : "GONE");
     PlayerVariable.Found player = first.playerVariable.player();
     System.out.printf("  player: %s%n", player == null ? "not found" : String.format("0x%04X, %s wide, up %s down %s, 0x85D3 %s",
-        player.address(), first.playerVariable.wide() ? "16 bits" : "8 bits", keyName(player.up()), keyName(player.down()), player.address() == JetSetWilly.WILLY ? "indeed" : "NOT IT"));
+        player.address(), first.playerVariable.wide() ? "16 bits" : "8 bits", com.fpetrola.z80.method.Keys.name(player.up()), com.fpetrola.z80.method.Keys.name(player.down()), player.address() == JetSetWilly.WILLY ? "indeed" : "NOT IT"));
 
     session = JetSetWilly.open();
     PlayerVariable knowing = new PlayerVariable(session.getSpeccy().memory::peek);
@@ -188,8 +187,4 @@ class TheGameKeepsTheRoomAndThePlayerTest {
     javax.imageio.ImageIO.write(map, "png", into);
   }
 
-  private static String keyName(int key) {
-    if (key >= InputsSeen.KEMPSTON) return "Kempston bit " + (key - InputsSeen.KEMPSTON);
-    return ROW_KEYS[key / 5].split(" ")[key % 5];
-  }
 }

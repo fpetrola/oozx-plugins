@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.tools.map;
 
+import com.fpetrola.z80.method.Keys;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -41,7 +42,7 @@ import java.util.Map;
  * else, or in the column and the row at once, is a teleport or a death and says nothing.
  */
 public final class PlayerVariable {
-  static final int FROM = 0x5B00, TO = 0x10000, KEYS = 45;
+  static final int FROM = 0x5B00, TO = 0x10000, KEYS = Keys.COUNT;
   /**
    * How sure a key's way has to be: the rises against the falls under it, in standard deviations
    * of what chance gives, and as a share of the two, since a counter of four goes one way three

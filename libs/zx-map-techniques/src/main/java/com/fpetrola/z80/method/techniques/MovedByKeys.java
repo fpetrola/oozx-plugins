@@ -21,6 +21,7 @@ import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Decl;
 import com.fpetrola.z80.method.Fact;
+import com.fpetrola.z80.method.Keys;
 import com.fpetrola.z80.method.Proof;
 import com.fpetrola.z80.method.Technique;
 import com.fpetrola.z80.method.Trace;
@@ -49,11 +50,6 @@ import java.util.TreeSet;
  * key's doing. Otherwise the cell is only AFFECTED, which is what a jump does to a height.
  */
 public final class MovedByKeys implements Technique {
-  /** the keyboard's half rows in the order their port bits select them, and Kempston's five. */
-  private static final String[] KEYS = {"CAPS", "Z", "X", "C", "V", "A", "S", "D", "F", "G", "Q", "W", "E", "R", "T",
-      "1", "2", "3", "4", "5", "0", "9", "8", "7", "6", "P", "O", "I", "U", "Y", "ENTER", "L", "K", "J", "H",
-      "SPACE", "SYM", "M", "N", "B", "KEMPSTON RIGHT", "KEMPSTON LEFT", "KEMPSTON DOWN", "KEMPSTON UP", "KEMPSTON FIRE"};
-
   private static final Decl DECL = Decl.phase(7)
       .name("moved by keys")
       .says("a cell every step of which, with one key alone pressed and told modulo its stride, went the same"
@@ -62,10 +58,6 @@ public final class MovedByKeys implements Technique {
       .witness("jsw", "the keys of the left move 85D3, the pointer of Willy, by -1 through the state 85D0,"
           + " those of the right by +1")
       .frozenIn("MovedByKeysTest");
-
-  public static String keyName(int key) {
-    return key >= 0 && key < KEYS.length ? KEYS[key] : "?" + key;
-  }
 
   public Decl decl() {
     return DECL;
@@ -103,16 +95,16 @@ public final class MovedByKeys implements Technique {
         boolean oneWay = through == null ? told.first() > 0 || told.last() < 0 : way != 0;
         if (way != 0)
           told.removeIf(step -> Integer.signum(step) != way);
-        String said = (oneWay ? "moved" : "affected") + " by " + keyName(key) + ": " + told + " in " + writes.size()
+        String said = (oneWay ? "moved" : "affected") + " by " + Keys.name(key) + ": " + told + " in " + writes.size()
             + " writes, " + fewest + " stores away" + (stride > 4 ? ", stride " + stride : "")
             + (way != 0 ? String.format(", through %04X & %02X decided at %04X", through.cell, through.mask, through.decision) : "");
         int width = writes.get(0).width();
-        Proof proof = Proof.proven(said).with("key", keyName(key)).with("steps", List.copyOf(told))
+        Proof proof = Proof.proven(said).with("key", Keys.name(key)).with("steps", List.copyOf(told))
             .with("writes", writes.size()).with("stores", fewest).with("stride", stride);
-        facts.add(Fact.of(7, DECL.name(), oneWay ? "moved_by_key" : "affected_by_key", keyName(key) + "@" + cell, cell,
+        facts.add(Fact.of(7, DECL.name(), oneWay ? "moved_by_key" : "affected_by_key", Keys.name(key) + "@" + cell, cell,
             cell + width - 1, way != 0 ? proof.with("through", through.cell).with("decision", through.decision) : proof));
-        data.put(keyName(key) + "@" + cell, said);
-        report.append(String.format("  %-14s %04X  %s%n", keyName(key), cell, said));
+        data.put(Keys.name(key) + "@" + cell, said);
+        report.append(String.format("  %-14s %04X  %s%n", Keys.name(key), cell, said));
       });
     });
     return Result.of(facts, data, report.toString());

@@ -50,6 +50,14 @@ public interface Capture {
     return null;
   }
 
+  /**
+   * The game over time, tick by tick: the keys it read and what memory and the screen held. Null
+   * when this capture carries none, and the techniques that read it answer {@code noData}.
+   */
+  default Timeline timeline() {
+    return null;
+  }
+
   /** one row per address the capture has something to say about (written or read). */
   List<Profile> profiles();
 
@@ -128,6 +136,10 @@ public interface Capture {
 
     public Trace deaths() {
       return base.deaths();
+    }
+
+    public Timeline timeline() {
+      return base.timeline();
     }
 
     public int frames() {
