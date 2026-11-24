@@ -66,7 +66,10 @@ final class LiveMap {
   /** Frames of the game between one map by leaps and the next: each is made from all that was recorded, so it costs more as the game goes. */
   private static final int LEAPS_EVERY = 1500;
   /** The map by the player's leaps made from what was recorded when it was last made, and what it says of itself; null until there is one. */
-  private volatile java.awt.image.BufferedImage leaps;
+  private volatile LeapMap leaps;
+  private volatile com.fpetrola.z80.method.techniques.PlayerPosition.Kept kept;
+  /** Where the player was in each frame since the recording the next map is being made from was written: the new map is brought up to now with them. */
+  private final java.util.List<int[]> sinceWritten = new java.util.ArrayList<>();
   private volatile String leapsTold = "";
   private volatile boolean leaping;
   private int leapedAt;
@@ -88,7 +91,9 @@ final class LiveMap {
     long now = machine.machine.current.frameCount();
     if (now == frame) return;
     frame = now;
-    mapper.frame(Screens.of(machine.memory::peek), inputs.frame());
+    byte[] screen = Screens.of(machine.memory::peek);
+    mapper.frame(screen, inputs.frame());
+    follow(screen);
     Twin again = twin;
     if (again != null && again.caughtUp()) {
       caughtUp = again.rooms;
@@ -96,6 +101,16 @@ final class LiveMap {
     }
     mapAgainIfReady();
     leapAgainIfReady();
+  }
+
+  /** The map by leaps follows the game frame by frame between one making of it and the next: the room in play is shown as it is, and a side left by adds the room beside at once. */
+  private synchronized void follow(byte[] screen) {
+    com.fpetrola.z80.method.techniques.PlayerPosition.Kept where = kept;
+    LeapMap map = leaps;
+    if (where == null || map == null) return;
+    int[] box = where.box(machine.memory.peek(where.xCell()) & 0xff, machine.memory.peek(where.yCell()) & 0xff);
+    map.followed(box[0], box[2], screen);
+    if (leaping) sinceWritten.add(new int[]{box[0], box[2]});
   }
 
   /**
@@ -106,7 +121,10 @@ final class LiveMap {
    */
   private void leapAgainIfReady() {
     if (leaping || !recorder.started() || recorder.frames() - leapedAt < LEAPS_EVERY) return;
-    leaping = true;
+    synchronized (this) {
+      leaping = true;
+      sinceWritten.clear();
+    }
     leapedAt = recorder.frames();
     Path soFar;
     try {
@@ -120,17 +138,23 @@ final class LiveMap {
     Thread making = new Thread(() -> {
       try {
         com.fpetrola.z80.method.Timeline timeline = com.fpetrola.z80.analysis.RecordedTimeline.of(soFar.toFile());
-        com.fpetrola.z80.method.techniques.PlayerPosition.Kept kept = com.fpetrola.z80.method.techniques.PlayerPosition.keptOn(
+        com.fpetrola.z80.method.techniques.PlayerPosition.Kept found = com.fpetrola.z80.method.techniques.PlayerPosition.keptOn(
             com.fpetrola.z80.method.Engine.run(new com.fpetrola.z80.method.techniques.CoordinatesScenario(Deduced.QUIET), com.fpetrola.z80.method.Capture.ofTimeline(timeline)).board());
-        if (kept == null) {
+        if (found == null) {
           leapsTold = "the player is not found yet in what was recorded";
           return;
         }
-        LeapMap map = new LeapMap(timeline, kept);
+        LeapMap map = new LeapMap(timeline, found);
         while (map.advance()) {
         }
-        leaps = map.drawn();
-        leapsTold = String.format("player at %04X and %04X; %s", kept.xCell(), kept.yCell(), map.told());
+        // what was played while this was being made: the new map is brought up to where the game is now
+        synchronized (this) {
+          byte[] screen = Screens.of(machine.memory::peek);
+          for (int[] at : sinceWritten) map.followed(at[0], at[1], screen);
+          kept = found;
+          leaps = map;
+          leaping = false;
+        }
       } catch (Exception | LinkageError failed) {
         leapsTold = "the map by leaps could not be made: " + failed;
       } finally {
@@ -148,14 +172,16 @@ final class LiveMap {
     return leaping;
   }
 
-  /** The map by the player's leaps as last made, or null while there is none. */
-  java.awt.image.BufferedImage leaps() {
+  /** The map by the player's leaps, following the game; null while there is none. */
+  LeapMap leaps() {
     return leaps;
   }
 
   /** What the map by leaps says of itself: where the player is kept, how many rooms and blocks; empty until it was tried. */
   String leapsTold() {
-    return leapsTold;
+    LeapMap map = leaps;
+    com.fpetrola.z80.method.techniques.PlayerPosition.Kept where = kept;
+    return map == null || where == null ? leapsTold : String.format("player at %04X and %04X; %s", where.xCell(), where.yCell(), map.told());
   }
 
   private void mapAgainIfReady() {

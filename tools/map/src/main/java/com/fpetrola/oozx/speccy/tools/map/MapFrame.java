@@ -42,6 +42,7 @@ public class MapFrame extends MachineFrame {
   private static final int REFRESH_MILLIS = 250;
   private final JLabel said = new JLabel(" ");
   private final Drawing drawing = new Drawing();
+  private final javax.swing.JToggleButton follow = new javax.swing.JToggleButton("Follow", true);
   private volatile LiveMap live;
 
   public MapFrame() {
@@ -53,6 +54,8 @@ public class MapFrame extends MachineFrame {
     JButton save = new JButton("Save recording");
     save.addActionListener(e -> saveRecording());
     controls.add(save);
+    follow.setToolTipText("Keeps the room in play in the middle of what is seen");
+    controls.add(follow);
     controls.add(said);
     assemble(drawing);
     setCompact(false);
@@ -173,12 +176,17 @@ public class MapFrame extends MachineFrame {
       pen.fillRect(0, 0, getWidth(), getHeight());
       LiveMap live = MapFrame.this.live;
       if (live == null) return;
+      LeapMap following = follow.isSelected() ? live.leaps() : null;
+      if (following != null) {
+        int[] room = following.nowAt();
+        panX = getWidth() / 2.0 - (room[0] + room[2] / 2.0) * zoom;
+        panY = getHeight() / 2.0 - (room[1] + room[3] / 2.0) * zoom;
+      }
       pen.translate(panX, panY);
       pen.scale(zoom, zoom);
-      BufferedImage leaps = live.leaps();
+      LeapMap leaps = live.leaps();
       if (leaps != null) {
-        double fit = Math.min(1.0, Math.min((double) getWidth() / leaps.getWidth(), (double) getHeight() / leaps.getHeight()));
-        pen.drawImage(leaps, 0, 0, (int) (leaps.getWidth() * fit), (int) (leaps.getHeight() * fit), null);
+        leaps.paint(pen);
         return;
       }
       Screens.draw(pen, live.shown(), getWidth(), getHeight(), screen -> pictures.computeIfAbsent(screen, this::pictureOf));
