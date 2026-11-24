@@ -1,0 +1,226 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.analysis;
+
+import com.fpetrola.z80.method.Blackboard;
+import com.fpetrola.z80.method.Capture;
+import com.fpetrola.z80.method.Fact;
+import com.fpetrola.z80.method.Technique;
+import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.techniques.MovedByKeys;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.function.IntUnaryOperator;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * From the key pressed to the cell it moves, followed and not watched, in the shapes the games
+ * showed: a key masked out of its half row deciding a jump over a 16-bit pointer (Jet Set Willy),
+ * the keys turned into a code by a routine that returns early and the caller choosing what to call
+ * on it (Dynamite Dan), a write that changes nothing, and a key kept in memory before it is used.
+ */
+class MovedByKeysTest {
+  /** the half row Q W E R T, and the keyboard answering one key of it pressed (or none) per frame. */
+  static IntUnaryOperator only(int port, int pressedBit) {
+    return p -> p == port && pressedBit >= 0 ? 0xff & ~(1 << pressedBit) : 0xff;
+  }
+
+  /** both passes over the same frames: the map of the code, then the keys followed through it. */
+  static List<KeyWrite> follow(int[] program, IntUnaryOperator... frames) {
+    TinyZ80 mapping = new TinyZ80(program);
+    CodeMap map = new CodeMap(mapping.state);
+    mapping.listen(map);
+    for (IntUnaryOperator keys : frames)
+      mapping.keys(keys).run();
+    TinyZ80 following = new TinyZ80(program);
+    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame);
+    following.listen(flow);
+    for (IntUnaryOperator keys : frames)
+      following.keys(keys).run();
+    return flow.writes();
+  }
+
+  static List<String> moved(List<KeyWrite> writes, String type) {
+    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes)), Blackboard.EMPTY);
+    return result.facts().stream().filter(f -> f.type().equals(type))
+        .map(f -> f.key() + " " + f.proof().evidence().get("steps")).sorted().toList();
+  }
+
+  static final int[] POINTER = {
+      0x01, 0xFE, 0xFB,         // 8000 LD BC,FBFE   the half row Q W E R T
+      0xED, 0x78,               // 8003 IN A,(C)
+      0x5F,                     // 8005 LD E,A
+      0xE6, 0x01,               // 8006 AND 1        Q
+      0x20, 0x07,               // 8008 JR NZ,8011
+      0x2A, 0x00, 0x90,         // 800A LD HL,(9000)
+      0x2B,                     // 800D DEC HL
+      0x22, 0x00, 0x90,         // 800E LD (9000),HL
+      0x7B,                     // 8011 LD A,E
+      0xE6, 0x02,               // 8012 AND 2        W
+      0x20, 0x07,               // 8014 JR NZ,801D
+      0x2A, 0x00, 0x90,         // 8016 LD HL,(9000)
+      0x23,                     // 8019 INC HL
+      0x22, 0x00, 0x90,         // 801A LD (9000),HL
+      0x3A, 0x00, 0x92,         // 801D LD A,(9200)  a write that changes nothing
+      0x32, 0x00, 0x92,         // 8020 LD (9200),A
+      0x18, 0xDB};              // 8023 JR 8000
+
+  @Test
+  void aKeyMaskedOutOfItsRowDecidesAJumpOverAPointerThatMovesByOne() {
+    List<KeyWrite> writes = follow(POINTER, only(0xFBFE, 0), only(0xFBFE, 1), only(0xFBFE, -1), only(0xFBFE, 0));
+    assertEquals(List.of("Q@36864 [-1]", "W@36864 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void aWriteThatChangesNothingMovesNothing() {
+    List<KeyWrite> writes = follow(POINTER, only(0xFBFE, 0), only(0xFBFE, 1));
+    assertTrue(moved(writes, "moved_by_key").stream().noneMatch(m -> m.contains("@37376")));
+  }
+
+  static final int[] CODED = new int[0x48];
+
+  static {
+    int[] main = {
+        0x3E, 0xEF,             // 8000 LD A,EF       the half row 0 9 8 7 6
+        0xCD, 0x20, 0x80,       // 8002 CALL 8020     the keys as a code in C
+        0x79,                   // 8005 LD A,C
+        0xFE, 0x01,             // 8006 CP 1
+        0x20, 0x03,             // 8008 JR NZ,800D
+        0xCD, 0x30, 0x80,       // 800A CALL 8030     to the right
+        0x79,                   // 800D LD A,C
+        0xFE, 0x02,             // 800E CP 2
+        0x20, 0x03,             // 8010 JR NZ,8015
+        0xCD, 0x40, 0x80,       // 8012 CALL 8040     to the left
+        0x18, 0xE9};            // 8015 JR 8000
+    int[] code = {
+        0xDB, 0xFE,             // 8020 IN A,(FE)
+        0xE6, 0x1F,             // 8022 AND 1F
+        0x0E, 0x00,             // 8024 LD C,0
+        0xFE, 0x1F,             // 8026 CP 1F         nothing
+        0xC8,                   // 8028 RET Z
+        0x0C,                   // 8029 INC C
+        0xFE, 0x17,             // 802A CP 17         7
+        0xC8,                   // 802C RET Z
+        0x0C,                   // 802D INC C         6
+        0xC9};                  // 802E RET
+    int[] right = {0x3A, 0x00, 0x91, 0x3C, 0x32, 0x00, 0x91, 0xC9};   // 8030 LD A,(9100) / INC A / LD (9100),A / RET
+    int[] left = {0x3A, 0x00, 0x91, 0x3D, 0x32, 0x00, 0x91, 0xC9};    // 8040 LD A,(9100) / DEC A / LD (9100),A / RET
+    System.arraycopy(main, 0, CODED, 0, main.length);
+    System.arraycopy(code, 0, CODED, 0x20, code.length);
+    System.arraycopy(right, 0, CODED, 0x30, right.length);
+    System.arraycopy(left, 0, CODED, 0x40, left.length);
+  }
+
+  @Test
+  void theKeysTurnedIntoACodeChooseTheRoutineThatMoves() {
+    List<KeyWrite> writes = follow(CODED, only(0xEFFE, 3), only(0xEFFE, 4), only(0xEFFE, -1), only(0xEFFE, 3));
+    assertEquals(List.of("6@37120 [-1]", "7@37120 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void aKeyKeptInMemoryBeforeItIsUsedMovesThroughOneStore() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0x32, 0x00, 0x93,       // 8005 LD (9300),A   kept
+        0x3A, 0x00, 0x93,       // 8008 LD A,(9300)
+        0xE6, 0x01,             // 800B AND 1         Q
+        0x20, 0x04,             // 800D JR NZ,8013
+        0x21, 0x00, 0x90,       // 800F LD HL,9000
+        0x34,                   // 8012 INC (HL)
+        0x18, 0xEB};            // 8013 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes)), Blackboard.EMPTY);
+    List<Fact> moved = result.facts().stream().filter(f -> f.type().equals("moved_by_key")).toList();
+    assertEquals(1, moved.size(), result.report());
+    assertEquals(0x9000, moved.get(0).lo());
+    assertEquals(1, moved.get(0).proof().evidence().get("stores"));
+  }
+
+  @Test
+  void aCellCarriedThroughThePushAndPopOfItsRegisterAcrossACallIsStillItself() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x3A, 0x00, 0x91,       // 8007 LD A,(9100)   (flags kept)
+        0x6F,                   // 800A LD L,A
+        0x20, 0x01,             // 800B JR NZ,800E
+        0x2C,                   // 800D INC L
+        0xE5,                   // 800E PUSH HL
+        0x26, 0x00,             // 800F LD H,0
+        0x2E, 0x00,             // 8011 LD L,0
+        0xCD, 0x1D, 0x80,       // 8013 CALL 801D     its RET leaves what is above alone
+        0xE1,                   // 8016 POP HL
+        0x7D,                   // 8017 LD A,L
+        0x32, 0x00, 0x91,       // 8018 LD (9100),A
+        0x18, 0xE3,             // 801B JR 8000
+        0xC9};                  // 801D RET
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    assertEquals(List.of("Q@37120 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void aKeyThatPicksAnEntryOfATableOfStatesMovesThroughTheState() {
+    int[] program = new int[0x40];
+    int[] main = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0x0E, 0x00,             // 8005 LD C,0
+        0xE6, 0x01,             // 8007 AND 1         Q
+        0x20, 0x02,             // 8009 JR NZ,800D
+        0x0E, 0x01,             // 800B LD C,1        the entry for Q
+        0x06, 0x00,             // 800D LD B,0
+        0x21, 0x00, 0x95,       // 800F LD HL,9500    the table of states
+        0x09,                   // 8012 ADD HL,BC
+        0x7E,                   // 8013 LD A,(HL)
+        0x32, 0x00, 0x94,       // 8014 LD (9400),A   the state
+        0x3A, 0x00, 0x94,       // 8017 LD A,(9400)
+        0xE6, 0x01,             // 801A AND 1
+        0x28, 0x07,             // 801C JR Z,8025
+        0x2A, 0x00, 0x90,       // 801E LD HL,(9000)
+        0x23,                   // 8021 INC HL
+        0x22, 0x00, 0x90,       // 8022 LD (9000),HL
+        0x18, 0xD6};            // 8025 JR 8000
+    System.arraycopy(main, 0, program, 0, main.length);
+    List<KeyWrite> writes = followOn(program, new int[][]{{0x9500, 0x00, 0x01}}, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    assertEquals(List.of("Q@36864 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  /** both passes, with data loaded beside the program: {address, bytes...}. */
+  static List<KeyWrite> followOn(int[] program, int[][] data, IntUnaryOperator... frames) {
+    TinyZ80 mapping = new TinyZ80(program);
+    TinyZ80 following = new TinyZ80(program);
+    for (int[] block : data) {
+      mapping.load(block[0], java.util.Arrays.copyOfRange(block, 1, block.length));
+      following.load(block[0], java.util.Arrays.copyOfRange(block, 1, block.length));
+    }
+    CodeMap map = new CodeMap(mapping.state);
+    mapping.listen(map);
+    for (IntUnaryOperator keys : frames)
+      mapping.keys(keys).run();
+    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame);
+    following.listen(flow);
+    for (IntUnaryOperator keys : frames)
+      following.keys(keys).run();
+    return flow.writes();
+  }
+}

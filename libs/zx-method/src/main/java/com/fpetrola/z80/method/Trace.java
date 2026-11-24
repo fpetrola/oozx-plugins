@@ -409,6 +409,31 @@ public interface Trace {
   }
 
   /** an edge with its role: VAL (the value went there), ADDR (it became an address), COND. */
+  /**
+   * A write to memory the keyboard reached: which keys its value or the decision it was made under
+   * depended on, which of them were pressed then, how many stores the dependence went through, and
+   * whether it was the cell going from its own value to another ({@code self}, {@code before} to
+   * {@code after}). One per write, in the order they happened.
+   */
+  record KeyWrite(int frame, int pc, int address, int width, int before, int after, boolean self, long keys,
+                  long pressed, int hops) {
+    /** the change, when the cell went from its own value to another: signed, in its width. */
+    public int delta() {
+      int span = width == 2 ? 0x10000 : 0x100, d = Math.floorMod(after - before, span);
+      return d >= span / 2 ? d - span : d;
+    }
+
+    /** the one key pressed among those it depends on, or -1 when none or several were. */
+    public int onlyPressedKey() {
+      return Long.bitCount(pressed) == 1 ? Long.numberOfTrailingZeros(pressed) : -1;
+    }
+  }
+
+  /** the writes the keyboard reached, when the trace followed the keys; none otherwise. */
+  default java.util.List<KeyWrite> keyWrites() {
+    return java.util.List.of();
+  }
+
   record Edge(int src, int dst, String role, long count, String label) {
     /** without a label: the walks that only follow the graph do not need it. */
     public Edge(int src, int dst, String role, long count) {

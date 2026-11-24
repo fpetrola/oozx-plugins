@@ -1,0 +1,728 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.analysis;
+
+import com.fpetrola.z80.cpu.State;
+import com.fpetrola.z80.instructions.impl.*;
+import com.fpetrola.z80.instructions.types.AbstractInstruction;
+import com.fpetrola.z80.instructions.types.ConditionalInstruction;
+import com.fpetrola.z80.instructions.types.Instruction;
+import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.opcodeinfo.Channels;
+import com.fpetrola.z80.opcodeinfo.Z80OpcodeInfo;
+import com.fpetrola.z80.opcodes.references.BNotZeroCondition;
+import com.fpetrola.z80.opcodes.references.ConditionFlag;
+import com.fpetrola.z80.registers.RegisterName;
+import com.fpetrola.z80.spy.ExecutionListener;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.function.IntSupplier;
+
+/**
+ * THE KEYS, FOLLOWED: every bit of every register and every byte of memory carries the keys its
+ * value depends on, and which of them were pressed when they were read. A key enters through the
+ * IN that reads its half row; it travels by data -bit by bit where the instruction lets it be told
+ * (AND, OR, XOR, BIT, the rotations, a load), whole otherwise, the address of a read included- and
+ * by control: a decision taken on a flag that carries keys opens a stretch, and everything written
+ * there takes those keys too, until the decision's two ways meet again ({@link CodeMap}), its
+ * activation is left, or it is taken again. An interrupt suspends the stretches open until it
+ * returns. What a store carries expires once the keys it carries are read again: a key held down is
+ * read anew every frame, and what an old reading left in memory is not this frame's doing.
+ *
+ * <p>What it leaves is every write the keys reached that took a cell from its own value to another
+ * ({@link KeyWrite}): what a key can be said to move. Deciding which ones it does move is a
+ * technique's business, not this one's.
+ */
+public final class KeyFlow implements ExecutionListener {
+  private static final int SLOTS = Channels.REG_SLOTS, F = Channels.R_F, NONE = Integer.MAX_VALUE;
+  private static final RegisterName[] NAMES = {RegisterName.A, RegisterName.F, RegisterName.B, RegisterName.C,
+      RegisterName.D, RegisterName.E, RegisterName.H, RegisterName.L, RegisterName.IXH, RegisterName.IXL,
+      RegisterName.IYH, RegisterName.IYL};
+  /** each 8-bit pair as {high, low}. */
+  private static final int[][] PAIRS = {{Channels.R_B, Channels.R_C}, {Channels.R_D, Channels.R_E},
+      {Channels.R_H, Channels.R_L}, {Channels.R_IXH, Channels.R_IXL}, {Channels.R_IYH, Channels.R_IYL}};
+
+  /** a stretch of code a decision on keys governs. */
+  private record Stretch(int decision, int join, int sp, long keys, long pressed, int hops, long opened) {
+  }
+
+  private final State state;
+  private final CodeMap map;
+  private final IntSupplier frame;
+  private final List<KeyWrite> writes = new ArrayList<>();
+  private final Map<Integer, Z80OpcodeInfo> catalog = new HashMap<>();
+
+  private final long[] regKeys = new long[SLOTS * 8], regPressed = new long[SLOTS * 8];
+  private final int[] regHops = new int[SLOTS], regOrigin = new int[SLOTS];
+  private final long[] regWritten = new long[SLOTS];
+  private final long[] memKeys = new long[0x10000 * 8], memPressed = new long[0x10000 * 8];
+  private final int[] memHops = new int[0x10000];
+  /** where a byte pushed came from, so that what is popped is still the cell it was loaded from. */
+  private final int[] memOrigin = new int[0x10000];
+  private final long[] memWritten = new long[0x10000];
+  private final long[] keyRead = new long[64];
+  private final int[] mirror = new int[0x10000];
+  private long serial;
+
+  private final ArrayDeque<Stretch> stretches = new ArrayDeque<>();
+  private final ArrayDeque<int[]> interrupts = new ArrayDeque<>();
+  private int expected = -1, spAfter = -1;
+
+  private boolean inside;
+  private int pc, sp, length;
+  private final int[] before = new int[SLOTS];
+  private final List<int[]> reads = new ArrayList<>(), stores = new ArrayList<>();
+
+  public KeyFlow(State state, CodeMap map, IntSupplier frame) {
+    this.state = state;
+    this.map = map;
+    this.frame = frame;
+    Arrays.fill(regHops, NONE);
+    Arrays.fill(memHops, NONE);
+    Arrays.fill(regOrigin, -1);
+    Arrays.fill(memOrigin, -1);
+    int[] data = state.getMemory().getData();
+    System.arraycopy(data, 0, mirror, 0, Math.min(data.length, mirror.length));
+    state.getMemory().addMemoryReadListener((address, value, fetching) -> {
+      if (inside && fetching == 0 && address >= 0 && address <= 0xffff)
+        reads.add(new int[]{address, value & 0xff});
+    });
+    state.getMemory().addMemoryWriteListener((address, value) -> {
+      if (address < 0 || address > 0xffff)
+        return;
+      if (inside)
+        stores.add(new int[]{address, value & 0xff, mirror[address]});
+      mirror[address] = value & 0xff;
+    });
+  }
+
+  /** every write the keys reached that took a cell from its own value to another, in the order they happened. */
+  public List<KeyWrite> writes() {
+    return writes;
+  }
+
+  @Override
+  public void beforeExecution(Instruction instruction) {
+    pc = state.getPc().read();
+    sp = state.getRegister(RegisterName.SP).read();
+    if (expected >= 0 && pc != expected && pc != (expected & 0xffff))
+      interrupts.push(new int[]{expected, spAfter});
+    if (!interrupts.isEmpty() && pc == interrupts.peek()[0] && sp == interrupts.peek()[1])
+      interrupts.pop();
+    if (interrupts.isEmpty())
+      closeStretches();
+    for (int slot = 0; slot < NAMES.length; slot++)
+      before[slot] = state.getRegister(NAMES[slot]).read() & 0xff;
+    length = Math.max(1, instruction.getLength());
+    reads.clear();
+    stores.clear();
+    inside = true;
+  }
+
+  private void closeStretches() {
+    for (Iterator<Stretch> it = stretches.iterator(); it.hasNext(); ) {
+      Stretch s = it.next();
+      if (sp > s.sp || pc == s.decision && sp == s.sp || s.join >= 0 && pc == s.join && sp >= s.sp
+          || (s.keys & ~readSince(s.opened)) == 0)
+        it.remove();
+    }
+  }
+
+  @Override
+  public void afterExecution(Instruction instruction) {
+    inside = false;
+    int next = ((AbstractInstruction) instruction).getNextPC();
+    expected = next != -1 ? next & 0xffff : (pc + length) & 0xffff;
+    spAfter = state.getRegister(RegisterName.SP).read();
+    Z80OpcodeInfo info = catalog.computeIfAbsent(pc, k -> Z80OpcodeInfo.of(instruction));
+    for (int slot : info.readSlots)
+      if (slot < SLOTS)
+        expire(slot);
+    if (instruction instanceof ConditionalInstruction<?>)
+      expire(F);
+    if (info.suppressMem || instruction instanceof Push || instruction instanceof Pop
+        || instruction instanceof Call || instruction instanceof RST)
+      stack(instruction, info);
+    else if (instruction instanceof In)
+      in(info);
+    else if (instruction instanceof And || instruction instanceof Or || instruction instanceof Xor)
+      logic(instruction, info);
+    else if (instruction instanceof BIT bit)
+      bit(bit, info);
+    else if (isRotation(instruction))
+      rotation(instruction, info);
+    else if (instruction instanceof Exx)
+      exx();
+    else if (instruction instanceof Ld && !info.bulk && byteLoad(info) && stores.size() < 2)
+      load(info);
+    else if (instruction instanceof Ld && !info.bulk)
+      loadPair(info);
+    else
+      union(instruction, info);
+    if (instruction instanceof ConditionalInstruction<?> conditional && map.decides(pc))
+      decide(conditional);
+  }
+
+  // ---------------- the stretches a decision on keys governs ----------------
+
+  private void decide(ConditionalInstruction<?> conditional) {
+    long keys = 0, pressed = 0;
+    int hops = NONE;
+    if (conditional.getCondition() instanceof ConditionFlag flag) {
+      int bit = Integer.numberOfTrailingZeros(flag.getFlag());
+      keys = regKeys[F * 8 + bit];
+      pressed = regPressed[F * 8 + bit];
+      hops = regHops[F];
+    } else if (conditional.getCondition() instanceof BNotZeroCondition) {
+      for (int b = 0; b < 8; b++) {
+        keys |= regKeys[Channels.R_B * 8 + b];
+        pressed |= regPressed[Channels.R_B * 8 + b];
+      }
+      hops = regHops[Channels.R_B];
+    }
+    if (keys != 0)
+      stretches.push(new Stretch(pc, map.joinOf(pc), sp, keys, pressed, hops, serial));
+  }
+
+  private long stretchKeys() {
+    long keys = 0;
+    if (interrupts.isEmpty())
+      for (Stretch s : stretches)
+        keys |= s.keys;
+    return keys;
+  }
+
+  private long stretchPressed() {
+    long pressed = 0;
+    if (interrupts.isEmpty())
+      for (Stretch s : stretches)
+        pressed |= s.pressed;
+    return pressed;
+  }
+
+  private int stretchHops() {
+    int hops = NONE;
+    if (interrupts.isEmpty())
+      for (Stretch s : stretches)
+        hops = Math.min(hops, s.hops);
+    return hops;
+  }
+
+  // ---------------- the instructions told bit by bit ----------------
+
+  /** the keys enter: one per bit of each half row the port selected, pressed where the bit read 0. */
+  private void in(Z80OpcodeInfo info) {
+    int port = inPort();
+    int target = info.writeSlots.length > 0 && info.writeSlots[0] < SLOTS ? info.writeSlots[0] : Channels.R_A;
+    int value = state.getRegister(NAMES[target]).read() & 0xff;
+    long[] keys = new long[8], pressed = new long[8];
+    serial++;
+    if ((port & 1) == 0)
+      for (int row = 0; row < 8; row++)
+        if ((port >> (8 + row) & 1) == 0)
+          for (int bit = 0; bit < 5; bit++) {
+            int key = row * 5 + bit;
+            keyRead[key] = serial;
+            keys[bit] |= 1L << key;
+            if ((value >> bit & 1) == 0)
+              pressed[bit] |= 1L << key;
+          }
+    if ((port & 0xff) == 0x1f)
+      for (int bit = 0; bit < 5; bit++) {
+        int key = 40 + bit;
+        keyRead[key] = serial;
+        keys[bit] |= 1L << key;
+        if ((value >> bit & 1) == 1)
+          pressed[bit] |= 1L << key;
+      }
+    setReg(target, keys, pressed, 0, -1);
+    if (target != Channels.R_A || info.writeSlots.length > 1)
+      setFlagsFromWhole(keys, pressed, 0);
+  }
+
+  private int inPort() {
+    for (int[] read : reads)
+      if (read[0] >= pc && read[0] < pc + length)
+        return before[Channels.R_A] << 8 | read[1];
+    return before[Channels.R_B] << 8 | before[Channels.R_C];
+  }
+
+  private void logic(Instruction instruction, Z80OpcodeInfo info) {
+    Operand source = besideA(info);
+    int a = before[Channels.R_A];
+    long[] keys = new long[8], pressed = new long[8];
+    for (int b = 0; b < 8; b++) {
+      long ak = regKeys[Channels.R_A * 8 + b], ap = regPressed[Channels.R_A * 8 + b];
+      int av = a >> b & 1, sv = source.value >> b & 1;
+      boolean keepA, keepSource;
+      if (instruction instanceof And) {
+        keepA = sv == 1 || source.keys[b] != 0;
+        keepSource = av == 1 || ak != 0;
+      } else if (instruction instanceof Or) {
+        keepA = sv == 0 || source.keys[b] != 0;
+        keepSource = av == 0 || ak != 0;
+      } else {
+        keepA = keepSource = true;
+      }
+      keys[b] = (keepA ? ak : 0) | (keepSource ? source.keys[b] : 0);
+      pressed[b] = (keepA ? ap : 0) | (keepSource ? source.pressed[b] : 0);
+    }
+    int hops = Math.min(regHops[Channels.R_A], source.hops);
+    setReg(Channels.R_A, keys, pressed, hops, -1);
+    setFlagsFromWhole(keys, pressed, hops);
+  }
+
+  private void bit(BIT bit, Z80OpcodeInfo info) {
+    Operand source = operand(info);
+    int n = bit.getN();
+    long[] keys = flagsNow(), pressed = flagsPressedNow();
+    for (int flag : new int[]{6, 2})
+      keys[flag] = source.keys[n];
+    for (int flag : new int[]{6, 2})
+      pressed[flag] = source.pressed[n];
+    keys[7] = n == 7 ? source.keys[7] : 0;
+    pressed[7] = n == 7 ? source.pressed[7] : 0;
+    keys[4] = keys[1] = 0;
+    pressed[4] = pressed[1] = 0;
+    setReg(F, keys, pressed, source.hops, -1);
+  }
+
+  private static boolean isRotation(Instruction i) {
+    return i instanceof RR || i instanceof RL || i instanceof RRC || i instanceof RLC || i instanceof SRL
+        || i instanceof SRA || i instanceof SLA || i instanceof SLL || i instanceof RRA || i instanceof RLA
+        || i instanceof RRCA || i instanceof RLCA;
+  }
+
+  private void rotation(Instruction i, Z80OpcodeInfo info) {
+    boolean onA = i instanceof RRA || i instanceof RLA || i instanceof RRCA || i instanceof RLCA;
+    Operand source = onA ? register(Channels.R_A) : operand(info);
+    long carryKeys = regKeys[F * 8], carryPressed = regPressed[F * 8];
+    boolean right = i instanceof RR || i instanceof RRC || i instanceof SRL || i instanceof SRA || i instanceof RRA
+        || i instanceof RRCA;
+    long[] keys = new long[8], pressed = new long[8];
+    for (int b = 0; b < 8; b++) {
+      int from = right ? b + 1 : b - 1;
+      if (from >= 0 && from < 8) {
+        keys[b] = source.keys[from];
+        pressed[b] = source.pressed[from];
+      }
+    }
+    int edge = right ? 7 : 0, out = right ? 0 : 7;
+    if (i instanceof RR || i instanceof RL || i instanceof RRA || i instanceof RLA) {
+      keys[edge] = carryKeys;
+      pressed[edge] = carryPressed;
+    } else if (i instanceof RRC || i instanceof RLC || i instanceof RRCA || i instanceof RLCA) {
+      keys[edge] = source.keys[out];
+      pressed[edge] = source.pressed[out];
+    } else if (i instanceof SRA) {
+      keys[7] = source.keys[7];
+      pressed[7] = source.pressed[7];
+    }
+    long[] flags = onA ? flagsNow() : wholeFlags(keys);
+    long[] flagsPressed = onA ? flagsPressedNow() : wholeFlags(pressed);
+    flags[0] = source.keys[out];
+    flagsPressed[0] = source.pressed[out];
+    flags[4] = flags[1] = 0;
+    flagsPressed[4] = flagsPressed[1] = 0;
+    writeTarget(onA ? Channels.R_A : target(info), keys, pressed, source.hops, -1);
+    setReg(F, flags, flagsPressed, source.hops, -1);
+  }
+
+  private void exx() {
+    for (int[] swap : new int[][]{{Channels.R_B, Channels.R_BX}, {Channels.R_C, Channels.R_CX}, {Channels.R_D, Channels.R_DX},
+        {Channels.R_E, Channels.R_EX}, {Channels.R_H, Channels.R_HX}, {Channels.R_L, Channels.R_LX}})
+      swap(swap[0], swap[1]);
+  }
+
+  private void swap(int a, int b) {
+    for (int bit = 0; bit < 8; bit++) {
+      long k = regKeys[a * 8 + bit], p = regPressed[a * 8 + bit];
+      regKeys[a * 8 + bit] = regKeys[b * 8 + bit];
+      regPressed[a * 8 + bit] = regPressed[b * 8 + bit];
+      regKeys[b * 8 + bit] = k;
+      regPressed[b * 8 + bit] = p;
+    }
+    int h = regHops[a], o = regOrigin[a];
+    regHops[a] = regHops[b];
+    regOrigin[a] = regOrigin[b];
+    regHops[b] = h;
+    regOrigin[b] = o;
+  }
+
+  /** a load of one byte: its bits travel as they are. */
+  private static boolean byteLoad(Z80OpcodeInfo info) {
+    int registers = 0;
+    for (int slot : info.writeSlots)
+      if (slot < SLOTS)
+        registers++;
+    return registers <= 1;
+  }
+
+  private void load(Z80OpcodeInfo info) {
+    Operand source = operand(info);
+    writeTarget(target(info), source.keys, source.pressed, source.hops, source.origin);
+  }
+
+  /** a load of a pair: each byte travels to its half, and a pair stored back where it came from is one write of 16 bits. */
+  private void loadPair(Z80OpcodeInfo info) {
+    if (stores.size() == 2) {
+      int[] pair = pairOf(valueSlots(info));
+      int[] low = stores.get(0)[0] <= stores.get(1)[0] ? stores.get(0) : stores.get(1);
+      int[] high = low == stores.get(0) ? stores.get(1) : stores.get(0);
+      int lowSlot = pair == null ? -1 : pair[1], highSlot = pair == null ? -1 : pair[0];
+      Operand lo = lowSlot < 0 ? nothing() : register(lowSlot), hi = highSlot < 0 ? nothing() : register(highSlot);
+      long keys = label(low[0], lo.keys, lo.pressed, lo.hops) | label(high[0], hi.keys, hi.pressed, hi.hops);
+      long pressed = whole(memPressed, low[0]) | whole(memPressed, high[0]);
+      boolean self = lowSlot >= 0 && regOrigin[lowSlot] == low[0] && regOrigin[highSlot] == high[0];
+      if (keys != 0 && self && (high[1] != high[2] || low[1] != low[2]))
+        writes.add(new KeyWrite(frame.getAsInt(), pc, low[0], 2, high[2] << 8 | low[2], high[1] << 8 | low[1], self, keys,
+            pressed, hopsOf(Math.min(lo.hops, hi.hops))));
+      return;
+    }
+    int[] pair = pairOf(info.writeSlots);
+    if (pair == null)
+      return;
+    List<int[]> data = dataReads();
+    if (!data.isEmpty()) {
+      // a word may be told as one read: the high byte is the next address
+      int low = data.stream().mapToInt(read -> read[0]).min().orElseThrow(), high = (low + 1) & 0xffff;
+      setReg(pair[1], memKeysOf(low), memPressedOf(low), memHops[low], low);
+      setReg(pair[0], memKeysOf(high), memPressedOf(high), memHops[high], high);
+    } else {
+      setReg(pair[1], new long[8], new long[8], NONE, -1);
+      setReg(pair[0], new long[8], new long[8], NONE, -1);
+    }
+  }
+
+  private static int[] valueSlots(Z80OpcodeInfo info) {
+    int[] out = new int[info.readSlots.length];
+    int n = 0;
+    for (int i = 0; i < info.readSlots.length; i++)
+      if ((info.valReads >> info.readSlots[i] & 1) == 1)
+        out[n++] = info.readSlots[i];
+    return Arrays.copyOf(out, n);
+  }
+
+  private static Operand nothing() {
+    return new Operand(new long[8], new long[8], NONE, 0, -1);
+  }
+
+  // ---------------- everything else: the union of what it read, to all it wrote ----------------
+
+  private void union(Instruction instruction, Z80OpcodeInfo info) {
+    long keys = 0, pressed = 0;
+    int hops = NONE;
+    for (int slot : info.readSlots)
+      if (slot < SLOTS) {
+        keys |= whole(regKeys, slot);
+        pressed |= whole(regPressed, slot);
+        hops = Math.min(hops, regHops[slot]);
+      }
+    for (int[] read : dataReads()) {
+      keys |= whole(memKeysOf(read[0]), 0);
+      pressed |= whole(memPressedOf(read[0]), 0);
+      hops = Math.min(hops, memHops[read[0]]);
+    }
+    long[] k = new long[8], p = new long[8];
+    Arrays.fill(k, keys);
+    Arrays.fill(p, pressed);
+    boolean keepsOrigin = instruction instanceof Inc || instruction instanceof Dec || instruction instanceof Add
+        || instruction instanceof Sub || instruction instanceof Adc || instruction instanceof Sbc
+        || instruction instanceof Inc16 || instruction instanceof Dec16 || instruction instanceof Add16
+        || instruction instanceof Adc16 || instruction instanceof Sbc16;
+    for (int slot : info.writeSlots)
+      if (slot < SLOTS)
+        setReg(slot, k, p, hops, keepsOrigin ? regOrigin[slot] : -1);
+    int self = -1;
+    for (int[] read : dataReads())
+      self = read[0];
+    for (int[] store : stores)
+      setMem(store, k, p, hops, store[0] == self || originOfValueFor(info, store[0]));
+  }
+
+  // ---------------- the stack: what was pushed is what is popped ----------------
+
+  private void stack(Instruction instruction, Z80OpcodeInfo info) {
+    int spNow = state.getRegister(RegisterName.SP).read();
+    if (instruction instanceof Push push) {
+      int[] pair = pairOf(info.readSlots);
+      for (int half = 0; half < 2; half++)
+        copyToMemory(pair == null ? -1 : pair[1 - half], (spNow + half) & 0xffff);
+    } else if (instruction instanceof Pop) {
+      int[] pair = pairOf(info.writeSlots);
+      for (int half = 0; half < 2; half++)
+        copyFromMemory((sp + half) & 0xffff, pair == null ? -1 : pair[1 - half]);
+    } else if (spNow == (sp - 2 & 0xffff)) {
+      copyToMemory(-1, spNow);
+      copyToMemory(-1, (spNow + 1) & 0xffff);
+    }
+  }
+
+  private static int[] pairOf(int[] slots) {
+    for (int[] pair : PAIRS)
+      for (int slot : slots)
+        if (slot == pair[0])
+          return pair;
+    for (int slot : slots)
+      if (slot == Channels.R_A)
+        return new int[]{Channels.R_A, F};
+    return null;
+  }
+
+  private void copyToMemory(int slot, int address) {
+    for (int b = 0; b < 8; b++) {
+      memKeys[address * 8 + b] = slot < 0 ? 0 : regKeys[slot * 8 + b];
+      memPressed[address * 8 + b] = slot < 0 ? 0 : regPressed[slot * 8 + b];
+    }
+    memHops[address] = slot < 0 ? NONE : regHops[slot];
+    memOrigin[address] = slot < 0 ? -1 : regOrigin[slot];
+    memWritten[address] = serial;
+  }
+
+  private void copyFromMemory(int address, int slot) {
+    if (slot < 0)
+      return;
+    for (int b = 0; b < 8; b++) {
+      regKeys[slot * 8 + b] = memKeys[address * 8 + b];
+      regPressed[slot * 8 + b] = memPressed[address * 8 + b];
+    }
+    regHops[slot] = memHops[address];
+    regOrigin[slot] = memOrigin[address];
+  }
+
+  // ---------------- operands, targets and the stores ----------------
+
+  private record Operand(long[] keys, long[] pressed, int hops, int value, int origin) {
+  }
+
+  private Operand register(int slot) {
+    return new Operand(Arrays.copyOfRange(regKeys, slot * 8, slot * 8 + 8), Arrays.copyOfRange(regPressed, slot * 8, slot * 8 + 8),
+        regHops[slot], slot < NAMES.length ? before[slot] : 0, regOrigin[slot]);
+  }
+
+  /** what the instruction took its value from: a register, a byte of memory, or its own immediate. */
+  private Operand operand(Z80OpcodeInfo info) {
+    List<int[]> data = dataReads();
+    if (!data.isEmpty())
+      return fromMemory(data.get(data.size() - 1), info);
+    for (int i = 0; i < info.readSlots.length; i++) {
+      int slot = info.readSlots[i];
+      if (slot < SLOTS && slot != F && (info.valReads >> info.readSlots[i] & 1) == 1 && !(slot == Channels.R_A && info.readSlots.length > 1
+          && hasOtherValue(info, i)))
+        return register(slot);
+    }
+    for (int[] read : reads)
+      if (read[0] >= pc && read[0] < pc + length)
+        return new Operand(new long[8], new long[8], NONE, read[1], -1);
+    return new Operand(new long[8], new long[8], NONE, 0, -1);
+  }
+
+  /** the operand of an operation on the accumulator: memory, another register, the immediate, or A itself (AND A). */
+  private Operand besideA(Z80OpcodeInfo info) {
+    List<int[]> data = dataReads();
+    if (!data.isEmpty())
+      return fromMemory(data.get(data.size() - 1), info);
+    for (int i = 0; i < info.readSlots.length; i++) {
+      int slot = info.readSlots[i];
+      if (slot < SLOTS && slot != F && slot != Channels.R_A && (info.valReads >> slot & 1) == 1)
+        return register(slot);
+    }
+    for (int[] read : reads)
+      if (read[0] >= pc && read[0] < pc + length)
+        return new Operand(new long[8], new long[8], NONE, read[1], -1);
+    return register(Channels.R_A);
+  }
+
+  /**
+   * A byte read from memory: its own keys, and those of the registers that made its address -a table
+   * indexed by a key gives a value that depends on the key, whatever the table holds.
+   */
+  private Operand fromMemory(int[] read, Z80OpcodeInfo info) {
+    long[] keys = memKeysOf(read[0]), pressed = memPressedOf(read[0]);
+    long indexKeys = 0, indexPressed = 0;
+    int hops = memHops[read[0]];
+    for (int slot : info.readSlots)
+      if (slot < SLOTS && (info.addrReads >> slot & 1) == 1) {
+        indexKeys |= whole(regKeys, slot);
+        indexPressed |= whole(regPressed, slot);
+        if (whole(regKeys, slot) != 0)
+          hops = Math.min(hops, regHops[slot]);
+      }
+    for (int b = 0; b < 8; b++) {
+      keys[b] |= indexKeys;
+      pressed[b] |= indexPressed;
+    }
+    return new Operand(keys, pressed, hops, read[1], read[0]);
+  }
+
+  /** whether a value read other than A's is there: for A op r the operand is r, not A. */
+  private static boolean hasOtherValue(Z80OpcodeInfo info, int aIndex) {
+    for (int i = 0; i < info.readSlots.length; i++)
+      if (i != aIndex && info.readSlots[i] < SLOTS && info.readSlots[i] != F && (info.valReads >> info.readSlots[i] & 1) == 1)
+        return true;
+    return false;
+  }
+
+  private int target(Z80OpcodeInfo info) {
+    for (int slot : info.writeSlots)
+      if (slot < SLOTS && slot != F)
+        return slot;
+    return -1;
+  }
+
+  /** to the register the instruction wrote, or to the byte of memory it stored. */
+  private void writeTarget(int slot, long[] keys, long[] pressed, int hops, int origin) {
+    if (!stores.isEmpty()) {
+      for (int[] store : stores)
+        setMem(store, keys, pressed, hops, origin == store[0]);
+    } else if (slot >= 0)
+      setReg(slot, keys, pressed, hops, origin);
+  }
+
+  private boolean originOfValueFor(Z80OpcodeInfo info, int address) {
+    for (int i = 0; i < info.readSlots.length; i++) {
+      int slot = info.readSlots[i];
+      if (slot < SLOTS && (info.valReads >> info.readSlots[i] & 1) == 1 && regOrigin[slot] == address)
+        return true;
+    }
+    return false;
+  }
+
+  private List<int[]> dataReads() {
+    List<int[]> data = new ArrayList<>();
+    for (int[] read : reads)
+      if (read[0] < pc || read[0] >= pc + length)
+        data.add(read);
+    return data;
+  }
+
+  private void setReg(int slot, long[] keys, long[] pressed, int hops, int origin) {
+    long sk = stretchKeys(), sp = stretchPressed();
+    for (int b = 0; b < 8; b++) {
+      regKeys[slot * 8 + b] = keys[b] | sk;
+      regPressed[slot * 8 + b] = pressed[b] | sp;
+    }
+    regHops[slot] = Math.min(hops, sk != 0 ? stretchHops() : NONE);
+    regOrigin[slot] = origin;
+    regWritten[slot] = serial;
+  }
+
+  private void setMem(int[] store, long[] keys, long[] pressed, int hops, boolean self) {
+    long all = label(store[0], keys, pressed, hops);
+    if (all != 0 && self && store[1] != store[2])
+      writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,
+          whole(memPressed, store[0]), memHops[store[0]] == NONE ? 0 : memHops[store[0]] - 1));
+  }
+
+  /** the byte of memory takes the keys, and those of the stretches open; the keys it now carries. */
+  private long label(int address, long[] keys, long[] pressed, int hops) {
+    long sk = stretchKeys(), sp = stretchPressed(), all = 0;
+    for (int b = 0; b < 8; b++) {
+      memKeys[address * 8 + b] = keys[b] | sk;
+      memPressed[address * 8 + b] = pressed[b] | sp;
+      all |= keys[b] | sk;
+    }
+    int carried = Math.min(hops, sk != 0 ? stretchHops() : NONE);
+    memHops[address] = carried == NONE ? NONE : carried + 1;
+    memWritten[address] = serial;
+    return all;
+  }
+
+  private static int hopsOf(int carried) {
+    return carried == NONE ? 0 : carried;
+  }
+
+  /** what a byte of memory carries now: the keys read again since it was written are gone. */
+  private long[] memKeysOf(int address) {
+    long[] keys = Arrays.copyOfRange(memKeys, address * 8, address * 8 + 8);
+    long stale = stale(address);
+    for (int b = 0; b < 8; b++)
+      keys[b] &= ~stale;
+    return keys;
+  }
+
+  private long[] memPressedOf(int address) {
+    long[] pressed = Arrays.copyOfRange(memPressed, address * 8, address * 8 + 8);
+    long stale = stale(address);
+    for (int b = 0; b < 8; b++)
+      pressed[b] &= ~stale;
+    return pressed;
+  }
+
+  private long stale(int address) {
+    return readSince(memWritten[address]);
+  }
+
+  /** the keys read again after {@code when}: what was carried from before is no longer this reading's doing. */
+  private long readSince(long when) {
+    long stale = 0;
+    for (int key = 0; key < keyRead.length; key++)
+      if (keyRead[key] > when)
+        stale |= 1L << key;
+    return stale;
+  }
+
+  /** a register's keys as they stand: those read again since it was written are gone. */
+  private void expire(int slot) {
+    long stale = readSince(regWritten[slot]);
+    if (stale == 0)
+      return;
+    for (int b = 0; b < 8; b++) {
+      regKeys[slot * 8 + b] &= ~stale;
+      regPressed[slot * 8 + b] &= ~stale;
+    }
+    regWritten[slot] = serial;
+  }
+
+  private static long whole(long[] bits, int slot) {
+    long all = 0;
+    for (int b = 0; b < 8; b++)
+      all |= bits[slot * 8 + b];
+    return all;
+  }
+
+  private long[] flagsNow() {
+    return Arrays.copyOfRange(regKeys, F * 8, F * 8 + 8);
+  }
+
+  private long[] flagsPressedNow() {
+    return Arrays.copyOfRange(regPressed, F * 8, F * 8 + 8);
+  }
+
+  private static long[] wholeFlags(long[] bits) {
+    long all = 0;
+    for (long b : bits)
+      all |= b;
+    long[] flags = new long[8];
+    Arrays.fill(flags, all);
+    return flags;
+  }
+
+  private void setFlagsFromWhole(long[] keys, long[] pressed, int hops) {
+    long[] flags = wholeFlags(keys), flagsPressed = wholeFlags(pressed);
+    flags[0] = flags[1] = flags[4] = 0;
+    flagsPressed[0] = flagsPressed[1] = flagsPressed[4] = 0;
+    setReg(F, flags, flagsPressed, hops, -1);
+  }
+}

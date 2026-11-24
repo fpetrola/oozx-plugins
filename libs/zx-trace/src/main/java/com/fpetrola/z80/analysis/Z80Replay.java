@@ -126,6 +126,30 @@ public final class Z80Replay {
     });
   }
 
+  /** the machine playing the recording, for whoever listens to it. */
+  public State state() {
+    return state;
+  }
+
+  /** the frame of the recording being played. */
+  public int frame() {
+    return io.getCurrentFrameIndex();
+  }
+
+  /** plays the recording to its end, or to the cap, telling {@code listener} each instruction. */
+  public void play(com.fpetrola.z80.spy.ExecutionListener listener) {
+    ooz80.getInstructionExecutor().setExecutionListener(listener);
+    DefaultEmulator emulator = new DefaultEmulator();
+    emulator.setup(ooz80, -1, 1,
+        i -> io.getCurrentFrameIndex() < cap && state.getRunState() != State.RunState.STATE_STOPPED_BREAK,
+        io.getInterruptionCondition()::test);
+    try {
+      emulator.emulate();
+    } catch (RuntimeException e) {
+      System.out.println("Run ended: " + e.getMessage());
+    }
+  }
+
   /** plays the recording to its end, or to the cap. */
   public void run(TraceListener listener) {
     long start = System.currentTimeMillis();

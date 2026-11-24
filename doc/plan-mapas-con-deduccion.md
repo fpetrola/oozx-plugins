@@ -81,7 +81,19 @@ antes de la etapa 5, para achicar lo que se toca: sin base, sin las transformaci
   test (`DynamiteDanIsMappedTest`) apunta a `dynamitedan/dynamitedan.rzx`, que ya no existe, y se saltea.
 
 **Etapa 5 agregada (23 de noviembre de 2026):** de la tecla a la coordenada siguiendo el flujo, sin
-estadística. Diseñada contra las trazas reales de JSW y de Dynamite Dan; sin escribir.
+estadística. Diseñada contra las trazas reales de JSW y de Dynamite Dan.
+
+**Etapa 5, pasadas A y B escritas (24 de noviembre, sin commitear):** `CodeMap` (post-dominadores),
+`KeyFlow` (etiquetas por bit, tramos de control, pila, orígenes), `KeyTrace`, `KeyedTrace` en zx-trace;
+`MovedByKeys` en zx-map-techniques; 10 tests chicos con programas Z80 (`TinyZ80`) y
+`KeysOfTheGamesTest` sobre las grabaciones enteras (JSW 1,5-3 min, DD 4 min, ~400 MB).
+Resultado: en Dynamite Dan, 7 mueve C873 en +1 (589 escrituras) y 6 en −1 (402), sin excepción.
+En JSW el flujo llega a 85D3 (O −1, P +1), pero queda "afectada": los pasos mezclan ±1 con ±32
+(rampas: el puntero es de pantalla) y hay UNA escritura con P sola que va −1 (cuadro 56455, $9035:
+Willy sigue a la izquierda en el salto aunque se apriete P; la dirección la decidió el estado 85D0, y
+la etiqueta de P llega por otras decisiones del mismo tramo). Pendiente de decidir: cómo separar la
+decisión que elige la dirección de las demás del tramo (etiquetar la escritura con el tramo más
+interno que la decide, no con la unión), y si se acepta la fila de 32 como paso de la otra coordenada.
 
 ## Qué se busca
 
@@ -541,7 +553,7 @@ da (y lo que lea de la traza), con el mismo ciclo.
   salen de leer el código, no de correrlo.
 - De dónde toma la ROM el reproductor de zx-lift, y si eso sirve tal cual adentro de la aplicación.
 - Que ese reproductor arranque del snapshot que guarda `RzxRecorder`, el grabador del plugin.
-- El algoritmo de la etapa 5 no está escrito ni corrido: sale de leer las trazas de JSW y de
-  Dynamite Dan. No se miró Dizzy, ni un juego que lea las teclas en la interrupción.
+- La etapa 5 está corrida sobre JSW y Dynamite Dan nada más. No se miró Dizzy, ni un juego que lea
+  las teclas en la interrupción.
 - `valueChangesOf` lee una tabla (`frame_cells`) que hoy solo llena el rastreador viejo de sprites;
   sin ella `Rebuilds` informa el selector sin cuántas veces cambió.
