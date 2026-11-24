@@ -502,3 +502,31 @@ salas) y sin repeticiones, pero partido en 5 bloques que no se sabe cómo unir. 
 Falta: unir bloques, comparar los otros juegos con la referencia, y pasar esto de la prueba del banco a
 técnicas (`RoomChanges`) y al armador del plugin. Dos números puestos a mano en la prueba: una imagen es
 la misma sala si coinciden 4 de cada 5 bytes dibujados, y una estadía de menos de 5 tics no cuenta.
+
+### Tres arreglos que propuso Fernando al mapa por saltos (tabla en `doc/banco/coordenadas-por-saltos-2026-11-24b.tsv`)
+
+1. **Recorte por la zona de juego.** La zona sale de hasta dónde llega el personaje en toda la partida
+   (columna y fila mínimas y máximas, más el tamaño de su dibujo, redondeado a celdas de 8 píxeles). Cada
+   casilla se dibuja recortada a esa zona, y las salas se comparan solo ahí: el puntaje y los tableros ya
+   no hacen distinta a una misma sala. Medido: Equinox filas 48..191, Dizzy 64..167, Bruce Lee 16..183.
+2. **Cambio de nivel.** Si se entra por un lado a una casilla que ya tiene otra sala, se abre un bloque
+   aparte en vez de pisarla. Equinox queda con un bloque por nivel, cada uno continuo por dentro.
+3. **Enganche.** Si entrando por un lado desde un bloque se llega a una sala conocida en otro, el bloque
+   entero se corre para encajar, siempre que no choque con salas distintas.
+
+Para la 2 hizo falta medir cuánto se parecen dos imágenes de la misma sala: entre 0,52 y 0,80 de los bytes
+dibujados (guardianes en otro lugar, objetos juntados), contra 0,00 a 0,28 de salas distintas en JSW y
+Dynamite Dan. El corte quedó en 0,40. En todo el banco hay choques hasta 0,37, así que el margen es fino.
+
+| juego | bloques antes | bloques ahora |
+|---|---|---|
+| Bruce Lee | 9 | 4 |
+| Abu Simbel | 5 | 4 |
+| Monty on the Run | 5 | 7 |
+| Equinox | 17 | 17, ya sin mezclar niveles |
+| Jet Set Willy | 1 | 3 |
+| Dynamite Dan | 2 | 3 |
+| Sir Fred | 1 | 2 |
+
+JSW, Dynamite Dan y Sir Fred pierden un poco: ahí una casilla ocupada por otra sala parte el mapa donde
+antes quedaba unido (JSW tiene salas que no encajan en una grilla). Mirados a ojo: Bruce Lee y Equinox.

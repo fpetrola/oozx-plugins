@@ -186,13 +186,15 @@ class TheCoordinatesOfManyGamesTest {
       if (pixels[tick] > 1024 && pixels[tick - 1] <= 1024 && !aLeapNear)
         left[tick] = true;
     }
+    // where the game is played: as far as the player ever gets, with what is drawn of them; the rest is a panel
+    int[] size = kept.box(xs[0], ys[0]);
+    int[] area = {Math.max(0, least[0]), Math.min(31, most[0] + size[1] - 1), Math.max(0, least[1]) & ~7, Math.min(191, most[1] + size[3] - 1) | 7};
     // one square a room: beside the one left when a side was told; otherwise the square whose picture this one's is, or a new block
     java.util.Map<Long, int[]> screens = new java.util.LinkedHashMap<>();
     int[] display = new int[0x1B00];
     for (int address = 0x4000; address < 0x5B00; address++)
       display[address - 0x4000] = timeline.initial(address);
-    int x = 0, y = 0, block = 0, blocks = 1, sidewaysLeft = 0, upOrDownLeft = 0, backToAKnownRoom = 0, newBlocks = 0, entered = 0;
-    int[] sideOfEntry = {0, 0};
+    int x = 0, y = 0, block = 0, blocks = 1, sidewaysLeft = 0, upOrDownLeft = 0, backToAKnownRoom = 0, newBlocks = 0, joined = 0, clashes = 0, entered = 0;
     boolean bySide = true;
     for (int tick = 1; tick <= ticks; tick++) {
       if (tick == ticks || left[tick]) {
@@ -200,23 +202,37 @@ class TheCoordinatesOfManyGamesTest {
         if (tick - entered >= 5) {
           Long known = null;
           long here = at(block, x, y);
-          if (screens.containsKey(here) && alike(screens.get(here), picture))
+          if (screens.containsKey(here) && alike(screens.get(here), picture, area))
             known = here;
           for (java.util.Map.Entry<Long, int[]> square : screens.entrySet())
-            if (known == null && alike(square.getValue(), picture))
+            if (known == null && alike(square.getValue(), picture, area))
               known = square.getKey();
+          if (known != null && known != here && bySide && known >> 40 != block && joins(screens, block, (int) (known >> 40), xOf(known) - x, yOf(known) - y, area)) {
+            // come by a side into a room known in another block: the two are one space, and this block moves over to fit
+            java.util.Map<Long, int[]> moved = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<Long, int[]> square : screens.entrySet())
+              moved.put(square.getKey() >> 40 == block ? at((int) (known >> 40), xOf(square.getKey()) + xOf(known) - x, yOf(square.getKey()) + yOf(known) - y) : square.getKey(), square.getValue());
+            screens.clear();
+            screens.putAll(moved);
+            joined++;
+          }
           if (known != null) {
             backToAKnownRoom += known == here ? 0 : 1;
             block = (int) (known >> 40);
-            x = (int) (known >> 20 & 0xFFFFF) - 0x80000;
-            y = (int) (known & 0xFFFFF) - 0x80000;
-          } else if (!bySide) {
+            x = xOf(known);
+            y = yOf(known);
+          } else if (!bySide || screens.containsKey(here)) {
+            // no side told, or the square beside holds another room: nothing says where this one lies
+            clashes += bySide ? 1 : 0;
+            if (bySide && Boolean.getBoolean("coordenadas.choques"))
+              System.out.printf("  choque tic %d (estadia %d tics) casilla %d,%d bloque %d: parecido con la que habia %.2f; mejor parecido con cualquier otra %.2f%n", tick, tick - entered, x, y, block,
+                  likeness(screens.get(here), picture, area), screens.values().stream().mapToDouble(other -> likeness(other, picture, area)).max().orElse(0));
             block = blocks++;
             x = y = 0;
             newBlocks++;
           }
         }
-        if (tick - entered >= 5 || bySide)
+        if (tick - entered >= 5 || bySide && !screens.containsKey(at(block, x, y)))
           screens.put(at(block, x, y), picture);
         if (tick == ticks)
           break;
@@ -230,52 +246,86 @@ class TheCoordinatesOfManyGamesTest {
       for (int change = timeline.firstChange(tick); change < timeline.firstChange(tick + 1) && timeline.address(change) < 0x5B00; change++)
         display[timeline.address(change) - 0x4000] = timeline.value(change);
     }
-    // the blocks one under another, each as wide and high as its squares reach
-    int width = 1, height = 0;
+    // the blocks one under another, each as wide and high as its squares reach, each square cut to where the game is played
+    int wide = (area[1] - area[0] + 1) * 8, high = area[3] - area[2] + 1, width = 1, height = 0, drawnBlocks = 0;
     int[] top = new int[blocks], leftmost = new int[blocks];
     for (int one = 0; one < blocks; one++) {
       int which = one, minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
       for (long square : screens.keySet())
         if (square >> 40 == which) {
-          minX = Math.min(minX, (int) (square >> 20 & 0xFFFFF) - 0x80000);
-          maxX = Math.max(maxX, (int) (square >> 20 & 0xFFFFF) - 0x80000);
-          minY = Math.min(minY, (int) (square & 0xFFFFF) - 0x80000);
-          maxY = Math.max(maxY, (int) (square & 0xFFFFF) - 0x80000);
+          minX = Math.min(minX, xOf(square));
+          maxX = Math.max(maxX, xOf(square));
+          minY = Math.min(minY, yOf(square));
+          maxY = Math.max(maxY, yOf(square));
         }
       if (minX > maxX)
         continue;
+      drawnBlocks++;
       leftmost[one] = minX;
       top[one] = height - minY;
       width = Math.max(width, maxX - minX + 1);
-      height += maxY - minY + 1;
+      height += maxY - minY + 2;
     }
-    if (width * height > 600)
+    if (width * height > 900)
       return screens.size() + " casillas, demasiado desparramadas para dibujar";
-    BufferedImage map = new BufferedImage(width * 256, height * 192, BufferedImage.TYPE_INT_RGB);
+    BufferedImage map = new BufferedImage(width * wide, height * high, BufferedImage.TYPE_INT_RGB);
     Graphics2D on = map.createGraphics();
     on.setColor(Color.DARK_GRAY);
     on.fillRect(0, 0, map.getWidth(), map.getHeight());
-    screens.forEach((square, screen) -> paint(map, screen, ((int) (square >> 20 & 0xFFFFF) - 0x80000 - leftmost[(int) (square >> 40)]) * 256,
-        ((int) (square & 0xFFFFF) - 0x80000 + top[(int) (square >> 40)]) * 192));
+    BufferedImage whole = new BufferedImage(256, 192, BufferedImage.TYPE_INT_RGB);
+    for (java.util.Map.Entry<Long, int[]> square : screens.entrySet()) {
+      paint(whole, square.getValue(), 0, 0);
+      on.drawImage(whole.getSubimage(area[0] * 8, area[2], wide, high), (xOf(square.getKey()) - leftmost[(int) (square.getKey() >> 40)]) * wide,
+          (yOf(square.getKey()) + top[(int) (square.getKey() >> 40)]) * high, null);
+    }
     on.dispose();
     javax.imageio.ImageIO.write(map, "png", into);
-    return String.format("por saltos: %d casillas en %d bloques (%d x %d); %d salidas de costado, %d hacia arriba o abajo; %d vueltas a una sala ya conocida por su imagen, %d bloques nuevos por llegar sin lado",
-        screens.size(), blocks, width, height, sidewaysLeft, upOrDownLeft, backToAKnownRoom, newBlocks);
+    return String.format("por saltos: %d casillas en %d bloques (%d x %d); zona de juego columnas %d..%d filas %d..%d; %d salidas de costado, %d hacia arriba o abajo; %d vueltas a una sala conocida, %d bloques enganchados, %d casillas ya ocupadas por otra sala",
+        screens.size(), drawnBlocks, width, height, area[0], area[1], area[2], area[3], sidewaysLeft, upOrDownLeft, backToAKnownRoom, joined, clashes);
   }
 
   private static long at(int block, int x, int y) {
     return (long) block << 40 | (long) (x + 0x80000) << 20 | y + 0x80000;
   }
 
-  /** whether two pictures are one room: of the pixel bytes either has something in, four in five are the same. */
-  private static boolean alike(int[] one, int[] other) {
+  private static int xOf(long square) {
+    return (int) (square >> 20 & 0xFFFFF) - 0x80000;
+  }
+
+  private static int yOf(long square) {
+    return (int) (square & 0xFFFFF) - 0x80000;
+  }
+
+  /** whether a block moved by so much fits another: no square of the one lands on a square of the other that holds another room. */
+  private static boolean joins(java.util.Map<Long, int[]> screens, int moving, int onto, int byX, int byY, int[] area) {
+    for (java.util.Map.Entry<Long, int[]> square : screens.entrySet()) {
+      int[] there = square.getKey() >> 40 == moving ? screens.get(at(onto, xOf(square.getKey()) + byX, yOf(square.getKey()) + byY)) : null;
+      if (there != null && !alike(there, square.getValue(), area))
+        return false;
+    }
+    return true;
+  }
+
+  /**
+   * Whether two pictures are one room: of the pixel bytes of where the game is played that either has
+   * something in, two in five are the same. Measured where a room was come back to by a side: the same
+   * room is 0.52 to 0.80 alike -guardians elsewhere, things picked up-, another room 0.00 to 0.28.
+   */
+  private static boolean alike(int[] one, int[] other, int[] area) {
+    return likeness(one, other, area) >= 0.4;
+  }
+
+  private static double likeness(int[] one, int[] other, int[] area) {
     int drawn = 0, same = 0;
-    for (int at = 0; at < 0x1800; at++)
-      if (one[at] != 0 || other[at] != 0) {
-        drawn++;
-        same += one[at] == other[at] ? 1 : 0;
+    for (int row = area[2]; row <= area[3]; row++)
+      for (int column = area[0]; column <= area[1]; column++) {
+        int at = (row & 0xC0) << 5 | (row & 7) << 8 | (row & 0x38) << 2 | column;
+        if (one[at] != 0 || other[at] != 0) {
+          drawn++;
+          same += one[at] == other[at] ? 1 : 0;
+        }
       }
-    return drawn > 0 && same * 5 >= drawn * 4;
+    return drawn == 0 ? 0 : (double) same / drawn;
   }
 
   /** +1 when the place goes from the far end of its range to the near one -left by the far side-, -1 the other way, 0 otherwise. */
