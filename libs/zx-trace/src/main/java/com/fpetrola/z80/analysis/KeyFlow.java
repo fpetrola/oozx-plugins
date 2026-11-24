@@ -225,7 +225,8 @@ public final class KeyFlow implements ExecutionListener {
     int hops = NONE;
     if (interrupts.isEmpty())
       for (Stretch s : stretches)
-        hops = Math.min(hops, s.hops);
+        if (s.pressed != 0)
+          hops = Math.min(hops, s.hops);
     return hops;
   }
 
@@ -397,7 +398,7 @@ public final class KeyFlow implements ExecutionListener {
       boolean self = lowSlot >= 0 && regOrigin[lowSlot] == low[0] && regOrigin[highSlot] == high[0];
       if (keys != 0 && self && (high[1] != high[2] || low[1] != low[2]))
         writes.add(new KeyWrite(frame.getAsInt(), pc, low[0], 2, high[2] << 8 | low[2], high[1] << 8 | low[1], self, keys,
-            pressed, hopsOf(Math.min(lo.hops, hi.hops))));
+            pressed, Math.min(storesAway(low[0]), storesAway(high[0]))));
       return;
     }
     int[] pair = pairOf(info.writeSlots);
@@ -619,11 +620,12 @@ public final class KeyFlow implements ExecutionListener {
 
   private void setReg(int slot, long[] keys, long[] pressed, int hops, int origin) {
     long sk = stretchKeys(), sp = stretchPressed();
+    hops = whole(pressed, 0) == 0 ? NONE : hops;
     for (int b = 0; b < 8; b++) {
       regKeys[slot * 8 + b] = keys[b] | sk;
       regPressed[slot * 8 + b] = pressed[b] | sp;
     }
-    regHops[slot] = Math.min(hops, sk != 0 ? stretchHops() : NONE);
+    regHops[slot] = Math.min(hops, stretchHops());
     regOrigin[slot] = origin;
     regWritten[slot] = serial;
   }
@@ -632,7 +634,12 @@ public final class KeyFlow implements ExecutionListener {
     long all = label(store[0], keys, pressed, hops);
     if (all != 0 && self && store[1] != store[2])
       writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,
-          whole(memPressed, store[0]), memHops[store[0]] == NONE ? 0 : memHops[store[0]] - 1));
+          whole(memPressed, store[0]), storesAway(store[0])));
+  }
+
+  /** how many stores the keys a byte just written carries went through before this one. */
+  private int storesAway(int address) {
+    return memHops[address] == NONE ? 0 : memHops[address] - 1;
   }
 
   /** the byte of memory takes the keys, and those of the stretches open; the keys it now carries. */
@@ -643,14 +650,10 @@ public final class KeyFlow implements ExecutionListener {
       memPressed[address * 8 + b] = pressed[b] | sp;
       all |= keys[b] | sk;
     }
-    int carried = Math.min(hops, sk != 0 ? stretchHops() : NONE);
+    int carried = Math.min(whole(pressed, 0) == 0 ? NONE : hops, stretchHops());
     memHops[address] = carried == NONE ? NONE : carried + 1;
     memWritten[address] = serial;
     return all;
-  }
-
-  private static int hopsOf(int carried) {
-    return carried == NONE ? 0 : carried;
   }
 
   /** what a byte of memory carries now: the keys read again since it was written are gone. */
