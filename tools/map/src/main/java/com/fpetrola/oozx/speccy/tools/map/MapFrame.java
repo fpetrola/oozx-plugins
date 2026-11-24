@@ -61,6 +61,11 @@ public class MapFrame extends MachineFrame {
       if (live == null) said.setText("not clipped onto a machine");
       else {
         Rooms shown = live.shown();
+        if (!live.leapsTold().isEmpty()) {
+          said.setText(live.leapsTold());
+          drawing.repaint();
+          return;
+        }
         int found = shown.rooms().size();
         String way = shown.lastWayOut();
         Twin twin = live.twin();
@@ -170,6 +175,12 @@ public class MapFrame extends MachineFrame {
       if (live == null) return;
       pen.translate(panX, panY);
       pen.scale(zoom, zoom);
+      BufferedImage leaps = live.leaps();
+      if (leaps != null) {
+        double fit = Math.min(1.0, Math.min((double) getWidth() / leaps.getWidth(), (double) getHeight() / leaps.getHeight()));
+        pen.drawImage(leaps, 0, 0, (int) (leaps.getWidth() * fit), (int) (leaps.getHeight() * fit), null);
+        return;
+      }
       Screens.draw(pen, live.shown(), getWidth(), getHeight(), screen -> pictures.computeIfAbsent(screen, this::pictureOf));
     }
 

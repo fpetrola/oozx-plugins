@@ -38,7 +38,7 @@ import java.util.Map;
  */
 final class Deduced {
   /** Says nothing while it works: the facts are what it leaves. */
-  private static final Store QUIET = new Store() {
+  static final Store QUIET = new Store() {
     public void intermediates(int round, Blackboard board) {
     }
 

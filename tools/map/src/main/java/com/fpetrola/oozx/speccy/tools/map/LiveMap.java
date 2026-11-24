@@ -63,6 +63,13 @@ final class LiveMap {
   /** The map of the last twin that caught up with the game: what is shown while a newer one is still catching up. */
   private volatile Rooms caughtUp;
   private long frame = -1;
+  /** Frames of the game between one map by leaps and the next: each is made from all that was recorded, so it costs more as the game goes. */
+  private static final int LEAPS_EVERY = 1500;
+  /** The map by the player's leaps made from what was recorded when it was last made, and what it says of itself; null until there is one. */
+  private volatile java.awt.image.BufferedImage leaps;
+  private volatile String leapsTold = "";
+  private volatile boolean leaping;
+  private int leapedAt;
 
   LiveMap(Speccy machine, Twins twins) {
     this.machine = machine;
@@ -88,6 +95,67 @@ final class LiveMap {
       if (again.caughtUpAt < 0) again.caughtUpAt = recorder.frames();
     }
     mapAgainIfReady();
+    leapAgainIfReady();
+  }
+
+  /**
+   * The map by the player's leaps, made again from the whole recording so far, on a thread of its own:
+   * the timeline of what was recorded, where the player is kept deduced from it, and the map those two
+   * give. It is a function of what was recorded and of nothing else -not of how fast the game is run,
+   * nor of when this happens to be asked-, so the same game gives the same map.
+   */
+  private void leapAgainIfReady() {
+    if (leaping || !recorder.started() || recorder.frames() - leapedAt < LEAPS_EVERY) return;
+    leaping = true;
+    leapedAt = recorder.frames();
+    Path soFar;
+    try {
+      soFar = java.nio.file.Files.createTempFile("map-so-far", ".rzx");
+      recorder.writeTo(soFar);
+    } catch (IOException failed) {
+      leapsTold = "what was recorded could not be written: " + failed;
+      leaping = false;
+      return;
+    }
+    Thread making = new Thread(() -> {
+      try {
+        com.fpetrola.z80.method.Timeline timeline = com.fpetrola.z80.analysis.RecordedTimeline.of(soFar.toFile());
+        com.fpetrola.z80.method.techniques.PlayerPosition.Kept kept = com.fpetrola.z80.method.techniques.PlayerPosition.keptOn(
+            com.fpetrola.z80.method.Engine.run(new com.fpetrola.z80.method.techniques.CoordinatesScenario(Deduced.QUIET), com.fpetrola.z80.method.Capture.ofTimeline(timeline)).board());
+        if (kept == null) {
+          leapsTold = "the player is not found yet in what was recorded";
+          return;
+        }
+        LeapMap map = new LeapMap(timeline, kept);
+        while (map.advance()) {
+        }
+        leaps = map.drawn();
+        leapsTold = String.format("player at %04X and %04X; %s", kept.xCell(), kept.yCell(), map.told());
+      } catch (Exception | LinkageError failed) {
+        leapsTold = "the map by leaps could not be made: " + failed;
+      } finally {
+        soFar.toFile().delete();
+        leaping = false;
+      }
+    }, "map-by-leaps");
+    making.setDaemon(true);
+    making.setPriority(Thread.MIN_PRIORITY);
+    making.start();
+  }
+
+  /** Whether a map by leaps is being made right now. */
+  boolean leaping() {
+    return leaping;
+  }
+
+  /** The map by the player's leaps as last made, or null while there is none. */
+  java.awt.image.BufferedImage leaps() {
+    return leaps;
+  }
+
+  /** What the map by leaps says of itself: where the player is kept, how many rooms and blocks; empty until it was tried. */
+  String leapsTold() {
+    return leapsTold;
   }
 
   private void mapAgainIfReady() {

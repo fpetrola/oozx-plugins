@@ -50,16 +50,6 @@ import java.util.Map;
  * window in instead of opening it.
  */
 public final class WatchTheMapBeingMade {
-  private static final Store QUIET = new Store() {
-    public void intermediates(int round, Blackboard board) {
-    }
-
-    public void result(String technique, Map<String, Object> data) {
-    }
-
-    public void report(String text) {
-    }
-  };
 
   public static void main(String[] args) throws Exception {
     File recording = new File(args[0]);
@@ -68,7 +58,7 @@ public final class WatchTheMapBeingMade {
     Timeline timeline = RecordedTimeline.kept(recording, Path.of(System.getProperty("user.home"), ".cache/oozx/lineas-de-tiempo"));
     dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", null);
     System.out.println("deduciendo donde esta el personaje...");
-    PlayerPosition.Kept kept = PlayerPosition.keptOn(Engine.run(new CoordinatesScenario(QUIET), Capture.ofTimeline(timeline)).board());
+    PlayerPosition.Kept kept = PlayerPosition.keptOn(Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board());
     if (kept == null) {
       System.out.println("no se encontro al personaje en esta grabacion: no hay con que armar el mapa");
       System.exit(1);

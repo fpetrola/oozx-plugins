@@ -73,7 +73,7 @@ class TheCoordinatesOfManyGamesTest {
         long started = System.currentTimeMillis();
         try {
           Timeline timeline = RecordedTimeline.kept(recording, KEPT);
-          Blackboard board = Engine.run(new CoordinatesScenario(QUIET), Capture.ofTimeline(timeline)).board();
+          Blackboard board = Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board();
           List<Fact> xs = board.ofType("player_x"), ys = board.ofType("player_y"), pairs = board.ofType("on_screen");
           String known = "sin verdad";
           for (JsonNode told : truth.get("juegos"))
@@ -193,14 +193,4 @@ class TheCoordinatesOfManyGamesTest {
     javax.imageio.ImageIO.write(sheet, "png", into);
   }
 
-  private static final Store QUIET = new Store() {
-    public void intermediates(int round, Blackboard board) {
-    }
-
-    public void result(String technique, java.util.Map<String, Object> data) {
-    }
-
-    public void report(String text) {
-    }
-  };
 }
