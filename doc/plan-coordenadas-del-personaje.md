@@ -390,3 +390,26 @@ el banco entero tarda 34 segundos; la primera vez, que las arma, 285.
 
 Ningún hecho probado resultó falso. Lo correcto se comprobó con `verdad.json` (JSW, Dynamite Dan) o
 mirando la hoja de doce momentos de cada juego, y quedó anotado en `verdad.json` con esa fuente.
+
+## Primera vuelta de la etapa D (24 de noviembre, tablero en `doc/banco/coordenadas-2026-11-24b.tsv`)
+
+Lo que se miró: los cinco juegos con las variables correctas y el hecho ambiguo.
+
+- **Las fallas eran pocas y casi todas dibujo que llega tarde.** Manic Miner 1 de 7.063, Abu Simbel 9 de
+  8.505, Monty 4 de 15.593, Exolon 3 de 25.248, Bruce Lee 30 de 2.755. Ahora el par espera al dibujo
+  mientras el lugar no vuelva a moverse (hasta 8 tics), y no solo "ese tic o el siguiente".
+- **Hay celdas hermanas que llevan la misma posición un tic antes o después:** a dónde va el personaje
+  (Sir Fred 8498, Bruce Lee CCAB y CCAC, Abu Simbel 9786) o dónde estaba (Monty FF02). Dos reglas
+  nuevas: entre dos pares que comparten una celda gana el que la pantalla sigue antes, y `DerivedCells`
+  reconoce la celda que solo toma valores que otra ya tenía, para que no cuente como "siguiente par".
+  La hoja a ojo no distingue una hermana de la otra, y `verdad.json` las acepta (`jugador_tambien`).
+
+| resultado | antes | ahora |
+|---|---|---|
+| probado y correcto | JSW, Dynamite Dan, Dizzy, Sir Fred, Equinox | los mismos y Abu Simbel |
+| variables correctas, hecho ambiguo | Manic Miner, Abu Simbel, Bruce Lee, Monty, Exolon | Manic Miner, Bruce Lee, Monty, Exolon |
+| candidato sin comprobar, ambiguo | Wally, Jack the Nipper II | los mismos, Dynamite Dan II y Rex |
+| nada | Dynamite Dan II, Saboteur, Rex, Three Weeks | Saboteur, Three Weeks |
+
+Sigue sin haber un probado falso. Lo que queda en los cuatro correctos y ambiguos son fallas sueltas sin
+explicar (1 en Manic Miner) y, en Exolon, otro par gobernado casi igual que no es copia.

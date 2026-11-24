@@ -87,9 +87,9 @@ final class Screen {
     return rows[tick * 3 + word] | rows[tick * 3 + 3 + word];
   }
 
-  /** whether a pixel byte changed inside the box, in this tick or the next. */
-  boolean changedIn(int tick, int column, int columnsWide, int row, int rowsHigh) {
-    for (int change = timeline.firstChange(tick), end = timeline.firstChange(Math.min(timeline.ticks(), tick + 2)); change < end; change++) {
+  /** whether a pixel byte changed inside the box, from this tick up to, and not counting, that other one. */
+  boolean changedIn(int tick, int before, int column, int columnsWide, int row, int rowsHigh) {
+    for (int change = timeline.firstChange(tick), end = timeline.firstChange(Math.min(timeline.ticks(), before)); change < end; change++) {
       int address = timeline.address(change);
       if (address < ATTRIBUTES && columnOf(address) - column >= 0 && columnOf(address) - column < columnsWide
           && rowOf(address) - row >= 0 && rowOf(address) - row < rowsHigh)

@@ -79,8 +79,11 @@ class TheCoordinatesOfManyGamesTest {
           String known = "sin verdad";
           for (JsonNode told : truth.get("juegos"))
             if (told.get("grabacion").asText().equals(game.get("grabacion").asText()) && told.get("jugador").size() > 0) {
-              boolean right = !xs.isEmpty() && xs.get(0).lo() == Integer.decode(told.get("jugador").get(0).asText())
-                  && (told.get("jugador").size() < 2 || ys.get(0).lo() == Integer.decode(told.get("jugador").get(1).asText()));
+              List<Integer> acceptable = new ArrayList<>();
+              for (String field : new String[]{"jugador", "jugador_tambien"})
+                if (told.has(field))
+                  told.get(field).forEach(cell -> acceptable.add(Integer.decode(cell.asText())));
+              boolean right = !xs.isEmpty() && acceptable.contains(xs.get(0).lo()) && (told.get("jugador").size() < 2 || acceptable.contains(ys.get(0).lo()));
               known = right ? "coincide" : "NO COINCIDE";
               if (!right)
                 missed.add(name);

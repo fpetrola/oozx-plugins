@@ -1,5 +1,5 @@
 {
-  "_nota": "Lo comprobado de cada juego, con su fuente. Lo lee el banco (TheTraceAndTheMapAgreeTest). Una direccion entra aca solo con la fuente que la comprobo. Un juego sin \"sala\" solo tiene comprobado el jugador.",
+  "_nota": "Lo comprobado de cada juego, con su fuente. Lo lee el banco (TheTraceAndTheMapAgreeTest). Una direccion entra aca solo con la fuente que la comprobo. Un juego sin \"sala\" solo tiene comprobado el jugador. \"jugador_tambien\" son celdas que llevan la misma posicion un tic antes o despues y que mirando la pantalla no se distinguen de las de \"jugador\".",
   "juegos": [
     {
       "juego": "Jet Set Willy",
@@ -74,7 +74,10 @@
         "0x97BA",
         "0x97B8"
       ],
-      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos. 9786 lleva la misma altura un tic antes que 97B8: la hoja no las distingue",
+      "jugador_tambien": [
+        "0x9786"
+      ]
     },
     {
       "juego": "Bruce Lee",
@@ -83,7 +86,11 @@
         "0xCCAD",
         "0xCCAE"
       ],
-      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos. CCAB y CCAC llevan la columna y la fila unos tics antes que CCAD y CCAE: la hoja no las distingue",
+      "jugador_tambien": [
+        "0xCCAC",
+        "0xCCAB"
+      ]
     },
     {
       "juego": "Exolon",

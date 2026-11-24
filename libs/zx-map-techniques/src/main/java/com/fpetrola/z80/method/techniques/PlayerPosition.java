@@ -35,7 +35,7 @@ import java.util.Map;
 /**
  * WHERE THE PLAYER IS KEPT: of the pairs the screen follows, the one the keys govern. Its column
  * cell is the X and its row cell the Y, each with how it is read; the Y comes with the pair even
- * when nobody jumped in the recording. Two pairs governed alike are two players, or something that
+ * when nobody jumped in the recording. Of two pairs where one only repeats the other a tick behind -where it means to go and where it is- the one the screen follows soonest is the player's, and the other is not a second thing. Two pairs governed alike are two players, or something that
  * follows the player, and then nothing is said for sure.
  */
 public final class PlayerPosition implements Technique {
@@ -63,6 +63,25 @@ public final class PlayerPosition implements Technique {
     return new int[]{column.at(x), column.size(), row.at(y), row.size()};
   }
 
+  /** whether the two pairs are one thing: the same pair, or the cells of one only repeat the other's a tick or two behind. */
+  private static boolean repeats(Blackboard board, Fact one, Fact other) {
+    if (one == other)
+      return true;
+    for (Fact copy : board.ofType("copy_of")) {
+      Object source = copy.proof().evidence().get("source");
+      for (Fact[] way : new Fact[][]{{one, other}, {other, one}})
+        for (String role : new String[]{"x", "y"})
+          if (way[0].proof().evidence().get(role).equals(copy.lo()) && way[1].proof().evidence().get(role).equals(source))
+            return true;
+    }
+    return false;
+  }
+
+  /** the share of its changes the screen follows the pair in. */
+  private static double followed(Fact pair) {
+    return (double) (Integer) pair.proof().evidence().get("hits") / (Integer) pair.proof().evidence().get("samples");
+  }
+
   private static Line lineOf(Blackboard board, String type, int cell) {
     return Line.of(board.ofType(type).stream().filter(f -> f.lo() == cell).findFirst().orElseThrow());
   }
@@ -82,8 +101,10 @@ public final class PlayerPosition implements Technique {
     scored.sort(Comparator.comparingDouble(Scored::governed).reversed());
     if (scored.isEmpty() || scored.get(0).governed <= 0)
       return Result.of(List.of(), Map.of(), "===== PLAYER POSITION =====\n  no pair on the screen is governed by the keys\n");
-    Scored player = scored.get(0);
-    double next = scored.size() > 1 ? scored.get(1).governed : 0;
+    List<Scored> same = scored.stream().filter(other -> repeats(board, other.pair, scored.get(0).pair)).toList();
+    Scored player = same.stream().min(Comparator.comparingDouble((Scored one) -> (Double) one.pair.proof().evidence().get("waited"))
+        .thenComparingDouble(one -> -followed(one.pair))).orElseThrow();
+    double next = scored.stream().filter(other -> !same.contains(other)).mapToDouble(Scored::governed).max().orElse(0);
     int x = (Integer) player.pair.proof().evidence().get("x"), y = (Integer) player.pair.proof().evidence().get("y");
     String how = String.format("governed %.2f, the next pair %.2f", player.governed, next);
     Proof proof = !player.pair.proof().holds() ? Proof.ambiguous("the screen does not follow the pair in every change; " + how)
