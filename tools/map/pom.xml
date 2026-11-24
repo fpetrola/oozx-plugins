@@ -31,5 +31,12 @@
             <artifactId>zx-map-techniques</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the generated core, so the bench makes a whole recording's timeline in seconds -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>generated-core</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

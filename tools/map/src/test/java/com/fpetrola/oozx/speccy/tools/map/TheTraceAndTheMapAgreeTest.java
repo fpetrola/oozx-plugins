@@ -48,6 +48,8 @@ class TheTraceAndTheMapAgreeTest {
     List<String> missed = new ArrayList<>();
     for (JsonNode game : truth.get("juegos")) {
       File recording = new File(System.getenv("HOME"), game.get("grabacion").asText());
+      if (!game.has("sala"))
+        continue;
       if (!recording.isFile()) {
         rows.add(game.get("juego").asText() + "\tsin grabacion: " + recording);
         continue;

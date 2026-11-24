@@ -1,0 +1,21 @@
+{
+  "_nota": "Las grabaciones del banco de coordenadas (TheCoordinatesOfManyGamesTest): plataformas de pantalla fija. La verdad de cada una, cuando se comprobo, esta en verdad.json y se busca por la grabacion.",
+  "juegos": [
+    {"juego": "Jet Set Willy", "grabacion": "detodo/spectrum/jsw/jsw-full.rzx"},
+    {"juego": "Dynamite Dan", "grabacion": "detodo/spectrum/rzx/dynamitedan.rzx"},
+    {"juego": "Dizzy", "grabacion": "detodo/spectrum/dizzy_r1-ext2.rzx"},
+    {"juego": "Manic Miner", "grabacion": "detodo/spectrum/rzx-top/3012/manic.rzx"},
+    {"juego": "Dynamite Dan II", "grabacion": "detodo/spectrum/rzx-top/1553/dynamitedan2.rzx"},
+    {"juego": "Everyone's a Wally", "grabacion": "detodo/spectrum/eawally/eawallyCsabaComplete.rzx"},
+    {"juego": "Monty on the Run", "grabacion": "detodo/spectrum/montyontherun.rzx"},
+    {"juego": "Abu Simbel Profanation", "grabacion": "detodo/spectrum/rzx-top/48/abusimbel.rzx"},
+    {"juego": "Sir Fred", "grabacion": "detodo/spectrum/rzx-top/4518/sirfred.rzx"},
+    {"juego": "Saboteur", "grabacion": "detodo/spectrum/rzx-top/4293/saboteur_level8.rzx"},
+    {"juego": "Bruce Lee", "grabacion": "detodo/spectrum/rzx-top/718/bruce.rzx"},
+    {"juego": "Exolon", "grabacion": "detodo/spectrum/rzx-top/1686/exolon.rzx"},
+    {"juego": "Equinox", "grabacion": "detodo/spectrum/equinox/equinox.rzx"},
+    {"juego": "Jack the Nipper II", "grabacion": "detodo/spectrum/rzx-top/2566/jacknipper2.rzx"},
+    {"juego": "Three Weeks in Paradise", "grabacion": "detodo/spectrum/rzx-top/5239/threeweeks.rzx"},
+    {"juego": "Rex", "grabacion": "detodo/spectrum/rzx-top/4129/rex1.rzx"}
+  ]
+}

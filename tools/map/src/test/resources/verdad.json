@@ -1,26 +1,98 @@
 {
-  "_nota": "Lo comprobado de cada juego, con su fuente. Lo lee el banco (TheTraceAndTheMapAgreeTest). Una direccion entra aca solo con la fuente que la comprobo.",
+  "_nota": "Lo comprobado de cada juego, con su fuente. Lo lee el banco (TheTraceAndTheMapAgreeTest). Una direccion entra aca solo con la fuente que la comprobo. Un juego sin \"sala\" solo tiene comprobado el jugador.",
   "juegos": [
     {
       "juego": "Jet Set Willy",
       "grabacion": "detodo/spectrum/jsw/jsw-full.rzx",
       "sala": "0x8420",
-      "jugador": ["0x85D3", "0x85CF"],
+      "jugador": [
+        "0x85D3",
+        "0x85CF"
+      ],
       "fuente": "desensamblado de la comunidad (skoolkit) y el oraculo de zx-lift; el plugin la encontro el 2026-10-02"
     },
     {
       "juego": "Dynamite Dan",
       "grabacion": "detodo/spectrum/rzx/dynamitedan.rzx",
       "sala": "0xCFCA",
-      "jugador": ["0xC873", "0xC872"],
+      "jugador": [
+        "0xC873",
+        "0xC872"
+      ],
       "fuente": "comprobado a mano el 2026-10-02 (memoria tool-map-prototype); en la traza, la sala se reescribe en X = 29 e Y = 132 (2026-11-23)"
     },
     {
       "juego": "Dizzy",
       "grabacion": "detodo/spectrum/dizzy_r1-ext2.rzx",
       "sala": "0xD1EC",
-      "jugador": ["0xE76D"],
-      "fuente": "comprobado a mano el 2026-10-02 (memoria tool-map-prototype): +1 por pantalla a la derecha; X del huevo en unidades de 4 pixeles"
+      "jugador": [
+        "0xE76D",
+        "0xE76F"
+      ],
+      "fuente": "comprobado a mano el 2026-10-02 (memoria tool-map-prototype): +1 por pantalla a la derecha; X del huevo en unidades de 4 pixeles; la Y (altura contada desde abajo: fila = 174 - v) sale de la prueba de pantalla y se comprobo en la hoja a ojo del banco de coordenadas el 2026-11-24"
+    },
+    {
+      "juego": "Sir Fred",
+      "grabacion": "detodo/spectrum/rzx-top/4518/sirfred.rzx",
+      "jugador": [
+        "0x8496",
+        "0x8497"
+      ],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+    },
+    {
+      "juego": "Equinox",
+      "grabacion": "detodo/spectrum/equinox/equinox.rzx",
+      "jugador": [
+        "0x94C5",
+        "0x94C4"
+      ],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+    },
+    {
+      "juego": "Manic Miner",
+      "grabacion": "detodo/spectrum/rzx-top/3012/manic.rzx",
+      "jugador": [
+        "0x806C",
+        "0x8068"
+      ],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+    },
+    {
+      "juego": "Monty on the Run",
+      "grabacion": "detodo/spectrum/montyontherun.rzx",
+      "jugador": [
+        "0xFF08",
+        "0xFF09"
+      ],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+    },
+    {
+      "juego": "Abu Simbel Profanation",
+      "grabacion": "detodo/spectrum/rzx-top/48/abusimbel.rzx",
+      "jugador": [
+        "0x97BA",
+        "0x97B8"
+      ],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+    },
+    {
+      "juego": "Bruce Lee",
+      "grabacion": "detodo/spectrum/rzx-top/718/bruce.rzx",
+      "jugador": [
+        "0xCCAD",
+        "0xCCAE"
+      ],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
+    },
+    {
+      "juego": "Exolon",
+      "grabacion": "detodo/spectrum/rzx-top/1686/exolon.rzx",
+      "jugador": [
+        "0x82F5",
+        "0x82F6"
+      ],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos"
     }
   ]
 }

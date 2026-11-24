@@ -51,6 +51,22 @@ public final class PlayerPosition implements Technique {
     return DECL;
   }
 
+  /**
+   * The box of the screen the player is drawn in when the two cells hold these values, as column,
+   * columns wide, row and rows high; null while the board does not say where the player is kept.
+   */
+  public static int[] boxOf(Blackboard board, int x, int y) {
+    List<Fact> xs = board.ofType("player_x"), ys = board.ofType("player_y");
+    if (xs.isEmpty() || ys.isEmpty())
+      return null;
+    Line column = lineOf(board, "screen_column", xs.get(0).lo()), row = lineOf(board, "screen_row", ys.get(0).lo());
+    return new int[]{column.at(x), column.size(), row.at(y), row.size()};
+  }
+
+  private static Line lineOf(Blackboard board, String type, int cell) {
+    return Line.of(board.ofType(type).stream().filter(f -> f.lo() == cell).findFirst().orElseThrow());
+  }
+
   public Result run(Capture capture, Blackboard board) {
     if (capture.timeline() == null)
       return Result.noData("this run has no timeline");
@@ -77,10 +93,10 @@ public final class PlayerPosition implements Technique {
     StringBuilder report = new StringBuilder("===== PLAYER POSITION =====\n");
     for (boolean row : new boolean[]{false, true}) {
       int cell = row ? y : x;
-      Fact line = board.ofType(row ? "screen_row" : "screen_column").stream().filter(f -> f.lo() == cell).findFirst().orElseThrow();
+      Line line = lineOf(board, row ? "screen_row" : "screen_column", cell);
       facts.add(Fact.of(7, DECL.name(), row ? "player_y" : "player_x", String.format("%04X", cell), cell, cell,
-          proof.with("read", Line.of(line).said()).with("governed", player.governed).with("next", next)));
-      report.append(String.format("  %s %04X, %s: %s (%s)%n", row ? "Y" : "X", cell, Line.of(line).said(), proof.verdict(), proof.reason()));
+          proof.with("read", line.said()).with("governed", player.governed).with("next", next)));
+      report.append(String.format("  %s %04X, %s: %s (%s)%n", row ? "Y" : "X", cell, line.said(), proof.verdict(), proof.reason()));
     }
     Map<String, Object> data = new LinkedHashMap<>();
     data.put("x", x);

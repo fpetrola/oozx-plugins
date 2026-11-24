@@ -373,3 +373,20 @@ informa con cada commit.
 - Juegos con scroll, isométricos o de otra vista.
 - Saber qué gráfico es cada dibujo. Eso es el taint de zx-lift, que sigue allá.
 - Extender el flujo de datos de teclas a más juegos.
+
+## Tablero del banco, 24 de noviembre de 2026 (etapas A, B y C hechas)
+
+Dieciséis plataformas de pantalla fija, con las seis técnicas del núcleo y sin tocar nada por juego.
+La tabla completa está en `doc/banco/coordenadas-2026-11-24.tsv`. Con las líneas de tiempo guardadas
+el banco entero tarda 34 segundos; la primera vez, que las arma, 285.
+
+| resultado | juegos | qué falta |
+|---|---|---|
+| probado y correcto | Jet Set Willy, Dynamite Dan, Dizzy, Sir Fred, Equinox | nada |
+| variables correctas, hecho ambiguo | Manic Miner, Abu Simbel, Bruce Lee | la pantalla no sigue al par en algunos cambios: hay que explicar esas fallas |
+| variables correctas, hecho ambiguo | Monty on the Run, Exolon | otro par está gobernado casi igual: seguramente una copia de la posición (`DerivedCells`) |
+| candidato equivocado, marcado ambiguo | Everyone's a Wally, Jack the Nipper II | Wally tiene cinco personajes y un minijuego; en Jack la caja cae fuera de la pantalla |
+| nada | Dynamite Dan II, Saboteur, Rex, Three Weeks in Paradise | sin mirar. Three Weeks no lee el teclado desde RAM y quedó con el cuadro como reloj |
+
+Ningún hecho probado resultó falso. Lo correcto se comprobó con `verdad.json` (JSW, Dynamite Dan) o
+mirando la hoja de doce momentos de cada juego, y quedó anotado en `verdad.json` con esa fuente.

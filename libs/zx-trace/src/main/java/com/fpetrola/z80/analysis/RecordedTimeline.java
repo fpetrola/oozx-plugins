@@ -67,6 +67,33 @@ public final class RecordedTimeline {
     return builder.build();
   }
 
+  /**
+   * The timeline of a recording, read from where it was kept the last time and made and kept when it
+   * was not -or was kept in a format since changed-. Kept under the recording's own digest, so the
+   * same file under another name is the same timeline.
+   */
+  public static Timeline kept(File recording, java.nio.file.Path among) throws java.io.IOException {
+    String digest;
+    try {
+      digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(recording.toPath())));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+    java.nio.file.Path file = among.resolve(digest.substring(0, 16) + ".timeline");
+    if (java.nio.file.Files.isRegularFile(file))
+      try (java.io.InputStream in = new java.io.BufferedInputStream(java.nio.file.Files.newInputStream(file))) {
+        return Timeline.read(in);
+      } catch (java.io.IOException anotherFormat) {
+        java.nio.file.Files.delete(file);
+      }
+    Timeline timeline = of(recording);
+    java.nio.file.Files.createDirectories(among);
+    try (java.io.OutputStream out = new java.io.BufferedOutputStream(java.nio.file.Files.newOutputStream(file))) {
+      timeline.write(out);
+    }
+    return timeline;
+  }
+
   /** The keyboard read in RAM seen in the most frames, the lowest of them when several tie; -1 when there is none. */
   static int clockOf(File recording) {
     RzxSession session = RzxSession.open(recording).quiet();
