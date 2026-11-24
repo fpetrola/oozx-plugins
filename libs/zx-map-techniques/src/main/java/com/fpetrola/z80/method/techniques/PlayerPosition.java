@@ -35,7 +35,9 @@ import java.util.Map;
 /**
  * WHERE THE PLAYER IS KEPT: of the pairs the screen follows, the one the keys govern. Its column
  * cell is the X and its row cell the Y, each with how it is read; the Y comes with the pair even
- * when nobody jumped in the recording. Of two pairs where one only repeats the other a tick behind -where it means to go and where it is- the one the screen follows soonest is the player's, and the other is not a second thing. Two pairs governed alike are two players, or something that
+ * when nobody jumped in the recording. Governed means walked: a column one key sends one way and another the
+ * other. What a key only sets going is something the player throws -Exolon's shots start with fire-,
+ * and counts only where nothing on the screen is walked. Of two pairs where one only repeats the other a tick behind -where it means to go and where it is- the one the screen follows soonest is the player's, and the other is not a second thing. Two pairs governed alike are two players, or something that
  * follows the player, and then nothing is said for sure.
  */
 public final class PlayerPosition implements Technique {
@@ -89,15 +91,18 @@ public final class PlayerPosition implements Technique {
   public Result run(Capture capture, Blackboard board) {
     if (capture.timeline() == null)
       return Result.noData("this run has no timeline");
-    Map<Integer, Double> governed = new LinkedHashMap<>();
-    for (Fact fact : board.ofType("governed_by_keys"))
+    Map<Integer, Double> governed = new LinkedHashMap<>(), steered = new LinkedHashMap<>();
+    for (Fact fact : board.ofType("governed_by_keys")) {
+      steered.put(fact.lo(), (Double) fact.proof().evidence().get("steered"));
       governed.put(fact.lo(), Math.max((Double) fact.proof().evidence().get("steered"), (Double) fact.proof().evidence().get("set_going")));
+    }
+    boolean walked = board.ofType("on_screen").stream().anyMatch(pair -> steered.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0) > 0);
     record Scored(Fact pair, double governed) {
     }
     List<Scored> scored = new ArrayList<>();
     for (Fact pair : board.ofType("on_screen"))
-      scored.add(new Scored(pair, Math.max(governed.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0),
-          governed.getOrDefault((Integer) pair.proof().evidence().get("y"), 0.0))));
+      scored.add(new Scored(pair, walked ? steered.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0)
+          : Math.max(governed.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0), governed.getOrDefault((Integer) pair.proof().evidence().get("y"), 0.0))));
     scored.sort(Comparator.comparingDouble(Scored::governed).reversed());
     if (scored.isEmpty() || scored.get(0).governed <= 0)
       return Result.of(List.of(), Map.of(), "===== PLAYER POSITION =====\n  no pair on the screen is governed by the keys\n");

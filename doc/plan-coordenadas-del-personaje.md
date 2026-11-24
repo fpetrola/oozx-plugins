@@ -413,3 +413,26 @@ Lo que se miró: los cinco juegos con las variables correctas y el hecho ambiguo
 
 Sigue sin haber un probado falso. Lo que queda en los cuatro correctos y ambiguos son fallas sueltas sin
 explicar (1 en Manic Miner) y, en Exolon, otro par gobernado casi igual que no es copia.
+
+## Segunda vuelta de la etapa D (24 de noviembre, tablero en `doc/banco/coordenadas-2026-11-24c.tsv`)
+
+- **Lo que un personaje tira no es el personaje.** En Exolon el otro par gobernado eran las balas: la
+  tecla de disparo las pone en marcha. El personaje es el par cuya columna una tecla manda para un lado
+  y otra para el otro; "la pone en marcha" solo cuenta donde nada en pantalla se camina.
+- **El paso que nunca se dibujó.** Un cambio que la pantalla no muestra y después del cual el lugar
+  salta más lejos que el tamaño del dibujo no se cuenta contra el par, y se informa aparte.
+- **Dynamite Dan II** da ahora las variables correctas (5BE9 y 5BEA, comprobadas en la hoja). **Rex** da
+  un candidato que en la hoja parece correcto (A019 y A0B0), sin anotar todavía como verdad.
+  **Everyone's a Wally** sigue mal: la caja sigue un objeto de un minijuego.
+
+Fallas que quedan sin explicar en los pares correctos: Manic Miner 1 de 7.063, Exolon 3 de 25.248,
+Monty 4 de 15.593, Bruce Lee 5 de 2.834, Dynamite Dan II 49 de 8.028. En la de Manic Miner, Willy camina
+normalmente y durante cuatro tics no cambia ningún pixel en su caja; no se sabe por qué.
+
+| resultado | juegos |
+|---|---|
+| probado y correcto (6) | JSW, Dynamite Dan, Dizzy, Sir Fred, Equinox, Abu Simbel |
+| variables correctas, hecho ambiguo (5) | Manic Miner, Bruce Lee, Monty, Exolon, Dynamite Dan II |
+| candidato que parece correcto, sin anotar (1) | Rex |
+| candidato equivocado, marcado ambiguo (2) | Everyone's a Wally, Jack the Nipper II |
+| nada (2) | Saboteur, Three Weeks in Paradise |

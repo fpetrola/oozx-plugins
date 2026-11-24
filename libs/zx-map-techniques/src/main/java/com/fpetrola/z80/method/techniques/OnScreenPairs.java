@@ -36,7 +36,9 @@ import java.util.Map;
 /**
  * WHAT MOVES ON THE SCREEN, as a column cell and a row cell that name ONE place: whenever either
  * changes, a pixel changes inside the box the two name together -in that tick, or in one after while
- * they stay there: the drawing has to show before the place moves again-. A column of one thing and a row of
+ * they stay there: the drawing has to show before the place moves again-. A change the screen never
+ * shows, after which the place leaps further than the thing is big, is not held against the pair: it
+ * is the step that killed, undone before it was drawn, and it is counted apart. A column of one thing and a row of
  * another do not: Willy's column with a guardian's row names a box where nothing is. Against it, the
  * same box moved to another column the first took, and to another row the second took, each on its own:
  * cells that only change when half the screen does are answered there just as well, and so is a "row"
@@ -66,7 +68,7 @@ public final class OnScreenPairs implements Technique {
   }
 
   /** a pair that stood the test: the two cells, how each is read, and the numbers. */
-  private record Pair(Fact x, Fact y, int hits, int samples, double far, double waited) {
+  private record Pair(Fact x, Fact y, int hits, int samples, double far, double waited, int undrawn) {
     double margin() {
       return (double) hits / samples - far;
     }
@@ -112,7 +114,7 @@ public final class OnScreenPairs implements Technique {
       Proof proof = pair.hits == pair.samples ? Proof.proven("the screen changes in their box in every one of " + pair.samples + " changes")
           : Proof.ambiguous("the screen changes in their box in " + pair.hits + " of " + pair.samples + " changes");
       facts.add(Fact.of(5, DECL.name(), "on_screen", String.format("%04X@%04X", pair.x.lo(), pair.y.lo()), pair.x.lo(), pair.x.lo(),
-          proof.with("x", pair.x.lo()).with("y", pair.y.lo()).with("hits", pair.hits).with("samples", pair.samples).with("far", pair.far).with("waited", pair.waited)));
+          proof.with("x", pair.x.lo()).with("y", pair.y.lo()).with("hits", pair.hits).with("samples", pair.samples).with("far", pair.far).with("waited", pair.waited).with("undrawn", pair.undrawn)));
       report.append(String.format("  %s: %s, %.2f ticks after on average, the far box in %.0f%%%n", said, proof.reason(), pair.waited, pair.far * 100));
     }
     Map<String, Object> data = new LinkedHashMap<>();
@@ -122,7 +124,7 @@ public final class OnScreenPairs implements Technique {
 
   private static Pair together(Fact x, Fact y, int[] xs, int[] ys, boolean[] redrawn, Screen screen) {
     Line column = Line.of(x), row = Line.of(y);
-    int ticks = xs.length, hits = 0, samples = 0, misses = 0, waited = 0;
+    int ticks = xs.length, hits = 0, samples = 0, misses = 0, waited = 0, undrawn = 0;
     int[] far = new int[2], farHits = new int[2];
     for (int tick = 1; tick < ticks; tick++) {
       if (xs[tick] == xs[tick - 1] && ys[tick] == ys[tick - 1] || redrawn[tick] || redrawn[tick + 1])
@@ -137,7 +139,11 @@ public final class OnScreenPairs implements Technique {
         for (int at = tick; !screen.changedIn(at, at + 1, atColumn, column.size(), atRow, row.size()); at++)
           waited++;
       }
-      else if (++misses > samples * (1 - DECL.knob("support.worth.keeping").value()) + 4)
+      else if (stays < ticks && (Math.abs(column.at(xs[stays]) - atColumn) >= column.size() || Math.abs(row.at(ys[stays]) - atRow) >= row.size())) {
+        samples--;
+        undrawn++;
+        continue;
+      } else if (++misses > samples * (1 - DECL.knob("support.worth.keeping").value()) + 4)
         return null;
       int other = (int) ((tick * 7919L + 13) % ticks), farColumn = column.at(xs[other]), farRow = row.at(ys[other]);
       if (Math.abs(farColumn - atColumn) >= 2 * column.size()) {
@@ -153,6 +159,6 @@ public final class OnScreenPairs implements Technique {
     if (samples < minimum || far[0] < minimum || far[1] < minimum || hits < samples * DECL.knob("support.worth.keeping").value()
         || farHits[0] > far[0] * most || farHits[1] > far[1] * most)
       return null;
-    return new Pair(x, y, hits, samples, Math.max((double) farHits[0] / far[0], (double) farHits[1] / far[1]), (double) waited / hits);
+    return new Pair(x, y, hits, samples, Math.max((double) farHits[0] / far[0], (double) farHits[1] / far[1]), (double) waited / hits, undrawn);
   }
 }
