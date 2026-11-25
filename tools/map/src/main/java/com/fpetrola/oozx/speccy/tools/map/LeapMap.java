@@ -41,8 +41,7 @@ import java.util.Map;
  * <p>A room is known by what stood still while it was stayed in, inside where the game is played:
  * as far as the player ever gets, with what is drawn of them. The rest of the screen is a panel.
  *
- * <p>It goes a tick at a time, so the map can be watched being made, and beyond the recording it was
- * made from it follows the game as it is played.
+ * <p>It goes a tick at a time, so the map can be watched being made.
  */
 public final class LeapMap {
   /** A room's place: which block, and where in it. */
@@ -70,9 +69,6 @@ public final class LeapMap {
   private int tick = 1, blocks = 1, entered, changes;
   private boolean bySide = true;
   private int bySides, joined, clashes, wentRound, backToKnown;
-  /** What following the game live goes on from: the ends of the player's range, where they were last and which way they last stepped. */
-  private final int[] least, most;
-  private int lastColumn, lastRow, goingAcross, goingDown;
   /** By the screen itself: a room's picture is painted once, and a room seen again has another screen. */
   private final Map<byte[], BufferedImage> painted = new java.util.IdentityHashMap<>();
 
@@ -86,8 +82,7 @@ public final class LeapMap {
     down = new int[ticks];
     left = new boolean[ticks];
     int[] xs = timeline.trail(kept.xCell()), ys = timeline.trail(kept.yCell()), pixels = new int[ticks];
-    least = new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE};
-    most = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE};
+    int[] least = {Integer.MAX_VALUE, Integer.MAX_VALUE}, most = {Integer.MIN_VALUE, Integer.MIN_VALUE};
     for (int at = 0; at < ticks; at++) {
       int[] box = kept.box(xs[at], ys[at]);
       column[at] = box[0];
@@ -103,6 +98,7 @@ public final class LeapMap {
     }
     int[] size = kept.box(xs[0], ys[0]);
     area = new int[]{Math.max(0, least[0]), Math.min(31, most[0] + size[1] - 1), Math.max(0, least[1]) & ~7, Math.min(191, most[1] + size[3] - 1) | 7};
+    int goingAcross = 0, goingDown = 0;
     for (int at = 1; at < ticks; at++) {
       int sideways = leap(column[at - 1], column[at], least[0], most[0]), upOrDown = leap(row[at - 1], row[at], least[1], most[1]);
       // a way out is walked out by: the last step taken along it went towards the side left by
@@ -127,35 +123,7 @@ public final class LeapMap {
     }
     for (int address = Timeline.FROM; address < Timeline.FROM + Screens.SCREEN; address++)
       display[address - Timeline.FROM] = (byte) timeline.initial(address);
-    lastColumn = ticks == 0 ? 0 : column[ticks - 1];
-    lastRow = ticks == 0 ? 0 : row[ticks - 1];
   }
-
-  /**
-   * The game goes on beyond what was recorded when this was made: the player is at this column and
-   * row and the screen is this one. A side left by puts the room beside on the map at once, with the
-   * screen as it is; what only the whole recording tells -a room come back to, two blocks that are
-   * one- waits for the map made again from it.
-   */
-  public synchronized void followed(int nowColumn, int nowRow, byte[] screen) {
-    int sideways = leap(lastColumn, nowColumn, least[0], most[0]), upOrDown = leap(lastRow, nowRow, least[1], most[1]);
-    if (sideways != 0 && sideways != goingAcross || upOrDown != 0 && upOrDown != goingDown)
-      sideways = upOrDown = 0;
-    if (Math.abs(nowColumn - lastColumn) <= 2 && nowColumn != lastColumn)
-      goingAcross = Integer.signum(nowColumn - lastColumn);
-    if (Math.abs(nowRow - lastRow) < 16 && nowRow != lastRow)
-      goingDown = Integer.signum(nowRow - lastRow);
-    if (sideways != 0 ^ upOrDown != 0) {
-      shown.put(now, display.clone());
-      now = new Square(now.block, now.x + sideways, now.y + upOrDown);
-      bySides++;
-      changes++;
-    }
-    lastColumn = nowColumn;
-    lastRow = nowRow;
-    System.arraycopy(screen, 0, display, 0, display.length);
-  }
-
 
   private boolean stepped(int at) {
     return Math.abs(column[at] - column[at - 1]) <= 2 && Math.abs(row[at] - row[at - 1]) < 16 && (column[at] != column[at - 1] || row[at] != row[at - 1]);

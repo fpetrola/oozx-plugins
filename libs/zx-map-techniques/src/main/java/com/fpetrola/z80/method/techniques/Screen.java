@@ -20,9 +20,7 @@ package com.fpetrola.z80.method.techniques;
 import com.fpetrola.z80.method.Fact;
 import com.fpetrola.z80.method.Timeline;
 
-import java.util.Collections;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * WHERE THE SCREEN CHANGED, tick by tick, in the screen's own terms: which of its 32 columns and
@@ -31,14 +29,17 @@ import java.util.WeakHashMap;
  */
 final class Screen {
   static final int ATTRIBUTES = 0x5800, END = 0x5B00, COLUMNS = 32, ROWS = 192;
-  private static final Map<Timeline, Screen> SEEN = Collections.synchronizedMap(new WeakHashMap<>());
+  /** The last timeline's screen: the techniques of a run all ask of the same one, and one kept by timeline would keep every timeline, as each screen holds its own. */
+  private static Screen last;
 
   private final Timeline timeline;
   private final int[] columns, pixels;
   private final long[] rows;
 
-  static Screen of(Timeline timeline) {
-    return SEEN.computeIfAbsent(timeline, Screen::new);
+  static synchronized Screen of(Timeline timeline) {
+    if (last == null || last.timeline != timeline)
+      last = new Screen(timeline);
+    return last;
   }
 
   private Screen(Timeline timeline) {

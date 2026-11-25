@@ -36,11 +36,22 @@ public final class InputsSeen {
   private final PcTraps.Watch before, after;
   private int portOfInA;
   private long held;
+  private Heard heard = (pc, port, value) -> {
+  };
+
+  /** Told of every port the game reads: from where, which, and what it was told. */
+  public interface Heard {
+    void heard(int pc, int port, int value);
+  }
 
   public InputsSeen(Speccy machine) {
     this.machine = machine;
     before = machine.cpu.beforeFetch().watch(0x0000, 0xffff, this::aboutToExecute);
     after = machine.cpu.afterInstruction().watch(0x0000, 0xffff, this::executed);
+  }
+
+  public void hearing(Heard heard) {
+    this.heard = heard;
   }
 
   /** The keys seen held since the last time this was asked, and a clean slate for the next frame. */
@@ -63,15 +74,16 @@ public final class InputsSeen {
   private void executed(int pc) {
     int opcode = peek(pc);
     if (opcode == IN_A) {
-      saw(portOfInA, register(RegisterName.A));
+      saw(pc, portOfInA, register(RegisterName.A));
     } else if (opcode == PREFIX && (peek(pc + 1) & 0xC7) == 0x40) {
       RegisterName into = IN_R[peek(pc + 1) >> 3 & 7];
-      if (into != null) saw(register(RegisterName.BC), register(into));
+      if (into != null) saw(pc, register(RegisterName.BC), register(into));
     }
   }
 
-  private void saw(int port, int value) {
+  private void saw(int pc, int port, int value) {
     held |= Keys.seen(port, value);
+    heard.heard(pc, port, value);
   }
 
   private int peek(int address) {

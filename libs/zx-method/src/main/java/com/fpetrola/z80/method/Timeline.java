@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.function.IntUnaryOperator;
 
 /**
@@ -224,6 +225,166 @@ public final class Timeline {
       starts[ticks] = changes;
       return new Timeline(clock, initial, Arrays.copyOf(keys, ticks), Arrays.copyOf(frames, ticks), starts,
           Arrays.copyOf(cells, changes), Arrays.copyOf(values, changes));
+    }
+  }
+
+  /**
+   * The timeline of a game as it is played, ticking each time the game comes back to the keyboard read
+   * of its main loop: of the places in RAM that read the keyboard, the one that does so in the most
+   * frames -a menu polls far more often, but only while it shows-, the lowest when several tie. A game
+   * that only reads the keyboard from the ROM has no such place, and its tick is the video frame.
+   *
+   * <p>Which place wins can change while the game is played, so every place sampled keeps its ticks,
+   * all of them counted from memory as it was when this began. They share one record of what memory did -each sample writes what
+   * differs from the one before, whichever place took it-, and a place's timeline is drawn from it when
+   * asked: between two of its ticks, the last value each cell took, when it differs from what the place
+   * last saw.
+   */
+  public static final class Clocks {
+    private final IntUnaryOperator memory;
+    private final java.util.function.IntPredicate sampled;
+    private final byte[] initial = new byte[CELLS], held = new byte[CELLS];
+    private char[] cells = new char[1 << 16];
+    private byte[] values = new byte[1 << 16];
+    private int changes;
+    private final java.util.TreeMap<Integer, Clock> bySite = new java.util.TreeMap<>();
+    private Clock everyFrame;
+
+    private final class Clock {
+      final String name;
+      final byte[] seen = initial.clone();
+      int frames, lastFrame = -1, tickedAt = -1, ticks;
+      long keys;
+      long[] keysOf = new long[256];
+      int[] frameOf = new int[256], at = new int[256];
+
+      Clock(String name) {
+        this.name = name;
+      }
+
+      /** A sample at this clock's moment: a tick when memory differs from what it last saw. */
+      boolean sample(int frame) {
+        record();
+        if (Arrays.equals(seen, held))
+          return false;
+        System.arraycopy(held, 0, seen, 0, CELLS);
+        if (ticks == at.length) {
+          keysOf = Arrays.copyOf(keysOf, ticks * 2);
+          frameOf = Arrays.copyOf(frameOf, ticks * 2);
+          at = Arrays.copyOf(at, ticks * 2);
+        }
+        keysOf[ticks] = keys;
+        frameOf[ticks] = frame;
+        at[ticks++] = changes;
+        keys = 0;
+        tickedAt = frame;
+        return true;
+      }
+
+      Timeline timeline() {
+        byte[] last = initial.clone(), pending = new byte[CELLS];
+        boolean[] touched = new boolean[CELLS];
+        int[] touchedCells = new int[CELLS], from = new int[ticks + 1];
+        java.io.ByteArrayOutputStream ownValues = new java.io.ByteArrayOutputStream();
+        StringBuilder ownCells = new StringBuilder();
+        int change = 0;
+        for (int tick = 0; tick < ticks; tick++) {
+          int count = 0;
+          for (; change < at[tick]; change++) {
+            int cell = cells[change];
+            if (!touched[cell]) {
+              touched[cell] = true;
+              touchedCells[count++] = cell;
+            }
+            pending[cell] = values[change];
+          }
+          Arrays.sort(touchedCells, 0, count);
+          from[tick] = ownCells.length();
+          for (int i = 0; i < count; i++) {
+            int cell = touchedCells[i];
+            touched[cell] = false;
+            if (pending[cell] != last[cell]) {
+              last[cell] = pending[cell];
+              ownCells.append((char) cell);
+              ownValues.write(pending[cell]);
+            }
+          }
+        }
+        from[ticks] = ownCells.length();
+        char[] tickCells = new char[ownCells.length()];
+        ownCells.getChars(0, tickCells.length, tickCells, 0);
+        return new Timeline(name, initial, Arrays.copyOf(keysOf, ticks), Arrays.copyOf(frameOf, ticks), from, tickCells, ownValues.toByteArray());
+      }
+    }
+
+    /**
+     * Sampling only the places said -all, or the one a first play found to win, which is far cheaper-
+     * and by the video frame too while no keyboard read of the game's own is seen, when asked.
+     */
+    public Clocks(IntUnaryOperator memory, boolean byFrameMeanwhile, java.util.function.IntPredicate sampled) {
+      this.memory = memory;
+      this.sampled = sampled;
+      for (int cell = 0; cell < CELLS; cell++)
+        initial[cell] = held[cell] = (byte) memory.applyAsInt(FROM + cell);
+      everyFrame = byFrameMeanwhile ? new Clock("every video frame") : null;
+    }
+
+    /** What memory did since the last sample, whichever place took it. */
+    private void record() {
+      for (int cell = 0; cell < CELLS; cell++) {
+        byte now = (byte) memory.applyAsInt(FROM + cell);
+        if (now == held[cell])
+          continue;
+        held[cell] = now;
+        if (changes == cells.length) {
+          cells = Arrays.copyOf(cells, changes * 2);
+          values = Arrays.copyOf(values, changes * 2);
+        }
+        cells[changes] = (char) cell;
+        values[changes++] = now;
+      }
+    }
+
+    /** The game read a port, in a frame, and was told a value; where it read it from is asked only when it matters, as asking can cost. */
+    public synchronized void heard(java.util.function.IntSupplier from, int port, int value, int frame) {
+      int pc;
+      if (Keys.ofTheKeyboard(port) && (pc = from.getAsInt()) >= FROM) {
+        Clock clock = bySite.computeIfAbsent(pc, site -> new Clock(String.format("the keyboard read at %04X, once a frame at most", site)));
+        everyFrame = null;
+        if (clock.lastFrame != frame) {
+          clock.lastFrame = frame;
+          clock.frames++;
+        }
+        if (clock.tickedAt != frame && sampled.test(pc))
+          clock.sample(frame);
+      }
+      long seen = Keys.seen(port, value);
+      if (everyFrame != null)
+        everyFrame.keys |= seen;
+      for (Clock clock : bySite.values())
+        clock.keys |= seen;
+    }
+
+    /** A video frame ended: a game with no keyboard read of its own ticks with it. */
+    public synchronized void frameEnded(int frame) {
+      if (everyFrame != null)
+        everyFrame.sample(frame);
+    }
+
+    /** The place that wins so far: the one read in the most frames, the lowest when several tie; -1 when there is none. */
+    public synchronized int winner() {
+      int best = -1;
+      for (Map.Entry<Integer, Clock> site : bySite.entrySet())
+        if (best < 0 || site.getValue().frames > bySite.get(best).frames)
+          best = site.getKey();
+      return best;
+    }
+
+    /** The timeline by the clock that wins so far; null when there is none -no keyboard read of the game's own, and no frames asked for-. */
+    public synchronized Timeline build() {
+      int best = winner();
+      Clock clock = best >= 0 ? bySite.get(best) : everyFrame;
+      return clock == null ? null : clock.timeline();
     }
   }
 }

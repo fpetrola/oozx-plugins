@@ -39,9 +39,8 @@ class TheMapByLeapsIsTheSameAtAnySpeedTest {
   }
 
   /**
-   * What the map by leaps says of the first 12001 frames of the recording, played with so many
-   * milliseconds of pause every 200 frames: the maps made on the way are let finish, and one more
-   * frame asks for the one made from all of it.
+   * What the map by leaps says of the first 12000 frames of the recording, played with so many
+   * milliseconds of pause every 200 frames while maps are made on the way, and made once more at the end.
    */
   private static String told(int pause) throws Exception {
     RzxSession session = Mapping.open(new File(System.getenv("HOME"), "detodo/spectrum/jsw/jsw-full.rzx"));
@@ -53,10 +52,7 @@ class TheMapByLeapsIsTheSameAtAnySpeedTest {
     try {
       for (int frame = 0; frame < 12000 && session.playFrame(); frame++)
         if (pause > 0 && frame % 200 == 0) Thread.sleep(pause);
-      while (live.leaping()) Thread.sleep(100);
-      session.playFrame();
-      Thread.sleep(200);
-      while (live.leaping()) Thread.sleep(100);
+      live.leapAgain();
       assertNotNull(live.leaps(), "no map by leaps was made: " + live.leapsTold());
       System.out.println("pause " + pause + ": " + live.leapsTold());
       return live.leapsTold();
