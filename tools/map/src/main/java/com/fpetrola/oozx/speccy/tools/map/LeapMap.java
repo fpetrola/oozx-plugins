@@ -23,20 +23,33 @@ import com.fpetrola.z80.method.techniques.PlayerPosition;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * THE MAP BY THE PLAYER'S LEAPS, with no memory of the room: when the column or the row goes from one
- * end of its range to the other, having last stepped towards that end, a room was left by that side,
- * and the next one is the square beside it -unless it is the room just left, which is a world that
- * goes round inside one screen-. When the whole screen is drawn again with no such leap -a death, a
- * door, a teleport- nothing says where the room lies: it is the square whose picture this one's is,
- * or the first of a new block. A room come into by a side that is a known room elsewhere is that
- * room, and when it was known in another block the two blocks are one space and are put together.
- * A side that leads onto a square holding another room starts a new block too: the game's rooms do
- * not lie on one grid there.
+ * THE MAP BY THE PLAYER'S LEAPS, with no memory of the room. What is kept is rooms and the doors
+ * walked through: when the column or the row goes from one end of its range to the other, having last
+ * stepped towards that end, a room was left by that side, and the room come into lies beside it. That
+ * is the surest thing known, so where rooms lie is not kept at all: it is worked out from the doors
+ * each time.
+ *
+ * <p>When the whole screen is drawn again with no such leap -a death, a lift, a teleport- nothing says
+ * where the room lies: it is the room whose picture this one's is, or a new one that hangs loose, a
+ * block of its own, until a door walked through ties it to the rest -and then it lies where the door
+ * says, with all that hangs from it-. A door walked through before leads to the room it led to, even
+ * if the room looks different now; one that leads back into the room just left is a world that goes
+ * round inside one screen, and no door. The doors are taken in the order they were walked, and what
+ * they have placed is not moved: a later door that would put a room on a square already taken is told
+ * as one that does not fit, and its room hangs loose -the game's rooms do not lie on one grid there,
+ * or it was a door of another kind, a cabin that takes the player elsewhere-.
+ *
+ * <p>A room come into without walking that looks like a known one is taken for it, but only by its
+ * looks: when a door of it leads to another room than that one's does, it was another room that looks
+ * the same. And a room that looks like one that cannot lie there is that one after all when what lies
+ * beyond a door of it is what lies beyond that one's.
  *
  * <p>A room is known by what stood still while it was stayed in, inside where the game is played:
  * as far as the player ever gets, with what is drawn of them. The rest of the screen is a panel.
@@ -44,9 +57,30 @@ import java.util.Map;
  * <p>It goes a tick at a time, so the map can be watched being made.
  */
 public final class LeapMap {
-  /** A room's place: which block, and where in it. */
-  public record Square(int block, int x, int y) {
+  /** A room: what stood still in it, how it looked last, and the room each door walked through leads to -right, left, down, up-. */
+  private static final class Room {
+    int[] picture;
+    byte[] screen;
+    final Room[] beyond = new Room[4];
+    /** A room this one looks like but could not be, by where it lies: it is that room after all if what lies beyond a door of this one is what lies beyond that one's. */
+    Room looksLike;
   }
+
+  /** A door walked through, in the order they were: from a room, by a side, into another. */
+  private static final class Door {
+    Room from, to;
+    final int side;
+
+    Door(Room from, int side, Room to) {
+      this.from = from;
+      this.side = side;
+      this.to = to;
+    }
+  }
+
+  private final List<Door> doors = new ArrayList<>();
+
+  private static final int[] ACROSS = {1, -1, 0, 0}, DOWN = {0, 0, 1, -1};
 
   /** Ticks a room has to be stayed in to be known by its picture: fewer, and it is still being drawn. */
   private static final int SETTLED = 5;
@@ -61,14 +95,24 @@ public final class LeapMap {
   private final int[] column, row, across, down;
   private final boolean[] left;
   private final int[] area;
-  private final Map<Square, int[]> known = new LinkedHashMap<>();
-  private final Map<Square, byte[]> shown = new LinkedHashMap<>();
+  private final List<Room> rooms = new ArrayList<>();
   private final byte[] display = new byte[Screens.SCREEN];
   private final boolean[] moved = new boolean[Screens.BITMAP];
-  private Square now = new Square(0, 0, 0), cameFrom = now;
-  private int tick = 1, blocks = 1, entered, changes;
-  private boolean bySide = true;
-  private int bySides, joined, clashes, wentRound, backToKnown;
+  private Room now = new Room(), cameFrom = now;
+
+  {
+    rooms.add(now);
+  }
+
+  /** The side the room in play was come into by, as a door of the one before; -1 when it was not walked into. */
+  private int way = -1;
+  private int tick = 1, entered, changes;
+  private int bySides, wentRound, backToKnown, confirmed, onlyAlike;
+  /** Whether the room in play, and the one before, are known only by their looks: come into without walking, and taken for a room that looks the same. */
+  private boolean byLooks, cameByLooks;
+  /** Where each room lies -block, column and row of squares, the blocks one under another-, worked out from the doors; and for which {@link #changes}. */
+  private Map<Room, int[]> places;
+  private int placesOf = -1, blocks, wide, high, unfitting;
   /** By the screen itself: a room's picture is painted once, and a room seen again has another screen. */
   private final Map<byte[], BufferedImage> painted = new java.util.IdentityHashMap<>();
 
@@ -144,11 +188,17 @@ public final class LeapMap {
     if (tick == ticks || left[tick]) {
       settle();
       if (tick < ticks) {
-        bySide = across[tick] != 0 || down[tick] != 0;
-        bySides += bySide ? 1 : 0;
         cameFrom = now;
-        now = new Square(now.block, now.x + across[tick], now.y + down[tick]);
+        cameByLooks = byLooks;
+        byLooks = false;
+        way = across[tick] > 0 ? 0 : across[tick] < 0 ? 1 : down[tick] > 0 ? 2 : down[tick] < 0 ? 3 : -1;
+        bySides += way >= 0 ? 1 : 0;
+        Room known = way >= 0 ? cameFrom.beyond[way] : null;
+        now = known != null ? known : new Room();
+        if (known == null)
+          rooms.add(now);
         entered = tick;
+        changes++;
       }
     }
     if (tick < ticks) {
@@ -166,62 +216,178 @@ public final class LeapMap {
     return true;
   }
 
-  /** The stay that ends here is given its square, by the picture it leaves. */
+  /** The stay that ends here says which room it was, by the picture it leaves, and the door walked through to come into it is kept. */
   private void settle() {
-    if (tick - entered < SETTLED) {
-      if (bySide && !shown.containsKey(now))
-        keep();
+    boolean stayed = tick - entered >= SETTLED, known = now.picture != null || now.screen != null;
+    if (!stayed && way < 0 && !known && tick < ticks) {
+      // drawn again and gone before it could be known: a flash between two rooms, not a room
+      rooms.remove(now);
+      now = cameFrom;
+      byLooks = cameByLooks;
       return;
     }
     int[] picture = new int[Screens.BITMAP];
     for (int offset = 0; offset < picture.length; offset++)
       picture[offset] = moved[offset] ? -1 : display[offset] & 0xff;
-    if (bySide && known.containsKey(cameFrom) && alike(known.get(cameFrom), picture)) {
-      now = cameFrom;
-      wentRound++;
+    if (cameByLooks && way >= 0 && now != cameFrom && stayed && now.picture != null && !alike(now.picture, picture)) {
+      // the room before was not walked into, it was taken for one that looks the same; this door of that one leads elsewhere, so it was another room, with doors of its own
+      Room other = new Room();
+      other.picture = cameFrom.picture;
+      other.screen = cameFrom.screen;
+      other.looksLike = cameFrom;
+      rooms.add(other);
+      cameFrom = other;
+      now = new Room();
+      rooms.add(now);
+      known = false;
+      onlyAlike++;
     }
-    Square here = now, same = known.containsKey(here) && alike(known.get(here), picture) ? here : null;
-    for (Map.Entry<Square, int[]> square : known.entrySet())
-      if (same == null && alike(square.getValue(), picture))
-        same = square.getKey();
-    if (same != null && bySide && same.block != here.block && fits(here.block, same.block, same.x - here.x, same.y - here.y)) {
-      move(here.block, same.block, same.x - here.x, same.y - here.y);
-      joined++;
+    if (stayed) {
+      if (way >= 0 && now != cameFrom && cameFrom.picture != null && alike(cameFrom.picture, picture)) {
+        if (!known)
+          rooms.remove(now);
+        now = cameFrom;
+        byLooks = cameByLooks;
+        wentRound++;
+      } else if (now.picture == null || !alike(now.picture, picture)) {
+        Room coming = now, twin = way >= 0 && cameFrom.looksLike != null ? cameFrom.looksLike.beyond[way] : null;
+        List<Room> alike = rooms.stream().filter(room -> room != coming && room.picture != null && alike(room.picture, picture)).toList();
+        Room same = alike.contains(twin) ? twin : alike.stream().filter(this::mayLieBeside).findFirst().orElse(null);
+        if (same == twin && twin != null) {
+          // the room before looked like one that could not lie there, and this is what lies beyond that one: it was that one, by a door that does not fit
+          become(cameFrom, cameFrom.looksLike);
+          confirmed++;
+        }
+        if (same != null) {
+          if (now.picture == null)
+            become(now, same);
+          now = same;
+          byLooks = way < 0;
+          backToKnown++;
+        } else if (!alike.isEmpty())
+          now.looksLike = alike.get(0);
+      }
+      now.picture = picture;
     }
-    if (same != null) {
-      backToKnown += same.equals(here) ? 0 : 1;
-      now = same;
-    } else if (!bySide || known.containsKey(here)) {
-      clashes += bySide ? 1 : 0;
-      now = new Square(blocks++, 0, 0);
+    if (stayed || now.screen == null)
+      now.screen = display.clone();
+    if (way >= 0 && now != cameFrom) {
+      Room from = cameFrom, to = now;
+      if (doors.stream().noneMatch(door -> door.from == from && door.side == way && door.to == to))
+        doors.add(new Door(from, way, to));
+      cameFrom.beyond[way] = now;
+      if (now.beyond[way ^ 1] == null)
+        now.beyond[way ^ 1] = cameFrom;
     }
-    known.put(now, picture);
-    keep();
     changes++;
   }
 
-  private void keep() {
-    shown.put(now, display.clone());
-    changes++;
-  }
-
-  /** whether a block moved by so much fits another: no square of the one lands on a square of the other that holds another room. */
-  private boolean fits(int moving, int onto, int byX, int byY) {
-    for (Map.Entry<Square, int[]> square : known.entrySet()) {
-      int[] there = square.getKey().block == moving ? known.get(new Square(onto, square.getKey().x + byX, square.getKey().y + byY)) : null;
-      if (there != null && !alike(there, square.getValue()))
-        return false;
-    }
+  /**
+   * Whether a room that looks like the one in play may be it, by where it lies: walked into, the room
+   * in play lies beside the one before, so a room that already lies elsewhere in the same block only
+   * looks like it. One in another block may be it when that whole block fits beside this one with no
+   * room of it landing on a room of this one, and so may any when the room was not walked into.
+   */
+  private boolean mayLieBeside(Room room) {
+    if (way < 0)
+      return true;
+    Map<Room, int[]> placed = places();
+    int[] before = placed.get(cameFrom), there = placed.get(room);
+    if (before == null || there == null)
+      return true;
+    int byX = before[1] + ACROSS[way] - there[1], byY = before[2] + DOWN[way] - there[2];
+    if (there[0] == before[0])
+      return byX == 0 && byY == 0;
+    // its whole block comes with it: no room of that block may land on a square of this one
+    for (int[] moving : placed.values())
+      if (moving[0] == there[0])
+        for (int[] standing : placed.values())
+          if (standing[0] == before[0] && standing[1] == moving[1] + byX && standing[2] == moving[2] + byY)
+            return false;
     return true;
   }
 
-  private void move(int moving, int onto, int byX, int byY) {
-    for (Map<Square, ?> rooms : new Map[]{known, shown}) {
-      Map<Square, Object> placed = new LinkedHashMap<>();
-      rooms.forEach((square, room) -> placed.put(square.block == moving ? new Square(onto, square.x + byX, square.y + byY) : square, room));
-      ((Map<Square, Object>) rooms).clear();
-      ((Map<Square, Object>) rooms).putAll(placed);
+  /** A room not yet known by its picture turns out to be one that is: its doors are that one's, where that one had none. */
+  private void become(Room unknown, Room known) {
+    rooms.remove(unknown);
+    for (int side = 0; side < 4; side++)
+      if (known.beyond[side] == null && unknown.beyond[side] != unknown)
+        known.beyond[side] = unknown.beyond[side];
+    for (Room room : rooms)
+      for (int side = 0; side < 4; side++)
+        if (room.beyond[side] == unknown)
+          room.beyond[side] = known;
+    for (Room room : rooms)
+      if (room.looksLike == unknown)
+        room.looksLike = known;
+    for (Door door : doors) {
+      door.from = door.from == unknown ? known : door.from;
+      door.to = door.to == unknown ? known : door.to;
     }
+    if (cameFrom == unknown)
+      cameFrom = known;
+  }
+
+  /**
+   * Where each room lies, from the doors alone, taken in the order they were walked: every room starts
+   * as a block of its own, and a door puts the block of the room it leads to beside the room it leaves,
+   * whole. What walking has already placed is not moved: a door that would put a room on a square taken
+   * by another, or a room that already lies elsewhere in the same block, is one that does not fit, and
+   * leaves both where they were. The blocks go one under another.
+   */
+  private Map<Room, int[]> places() {
+    if (placesOf == changes)
+      return places;
+    Map<Room, int[]> placed = new LinkedHashMap<>();
+    for (Room room : rooms)
+      placed.put(room, new int[]{placed.size(), 0, 0});
+    unfitting = 0;
+    for (Door door : doors) {
+      int[] from = placed.get(door.from), to = placed.get(door.to);
+      if (from == null || to == null)
+        continue;
+      int byX = from[1] + ACROSS[door.side] - to[1], byY = from[2] + DOWN[door.side] - to[2], standing = from[0], moving = to[0];
+      boolean fits = standing == moving ? byX == 0 && byY == 0
+          : placed.values().stream().filter(at -> at[0] == moving).noneMatch(one -> placed.values().stream().anyMatch(at -> at[0] == standing && at[1] == one[1] + byX && at[2] == one[2] + byY));
+      if (!fits)
+        unfitting++;
+      else if (standing != moving)
+        for (int[] at : placed.values())
+          if (at[0] == moving) {
+            at[0] = standing;
+            at[1] += byX;
+            at[2] += byY;
+          }
+    }
+    Map<Integer, Integer> numbered = new LinkedHashMap<>();
+    List<int[]> bounds = new ArrayList<>();
+    for (int[] at : placed.values()) {
+      at[0] = numbered.computeIfAbsent(at[0], block -> numbered.size());
+      if (at[0] == bounds.size())
+        bounds.add(new int[]{at[1], at[1], at[2], at[2]});
+      int[] bound = bounds.get(at[0]);
+      bound[0] = Math.min(bound[0], at[1]);
+      bound[1] = Math.max(bound[1], at[1]);
+      bound[2] = Math.min(bound[2], at[2]);
+      bound[3] = Math.max(bound[3], at[2]);
+    }
+    wide = 1;
+    high = 0;
+    int[] top = new int[bounds.size()];
+    for (int block = 0; block < top.length; block++) {
+      top[block] = high - bounds.get(block)[2];
+      wide = Math.max(wide, bounds.get(block)[1] - bounds.get(block)[0] + 1);
+      high += bounds.get(block)[3] - bounds.get(block)[2] + 2;
+    }
+    high = Math.max(1, high - 1);
+    placed.values().forEach(at -> {
+      at[1] -= bounds.get(at[0])[0];
+      at[2] += top[at[0]];
+    });
+    blocks = bounds.size();
+    places = placed;
+    placesOf = changes;
+    return placed;
   }
 
   /** whether two pictures are one room: of what stood still in both and either has something in, inside where the game is played. */
@@ -262,42 +428,24 @@ public final class LeapMap {
     return kept.box(timeline.trail(kept.xCell())[at], timeline.trail(kept.yCell())[at]);
   }
 
-  /** the square the player is taken to be in; until the stay ends it is where the way in said. */
-  public synchronized Square now() {
-    return now;
-  }
-
   /** a number that goes up whenever the map changes, for whoever draws it. */
   public int changes() {
     return changes;
   }
 
-  public int rooms() {
-    return shown.size();
+  public synchronized int rooms() {
+    return rooms.size();
   }
 
-  public int blocks() {
-    return (int) shown.keySet().stream().map(Square::block).distinct().count();
+  public synchronized int blocks() {
+    places();
+    return blocks;
   }
 
   public synchronized String told() {
-    return String.format("%d salas en %d bloques; %d salidas por un lado, %d vueltas a una sala conocida, %d bloques enganchados, %d casillas ya ocupadas por otra sala, %d vueltas dentro de la misma pantalla",
-        rooms(), blocks(), bySides, backToKnown, joined, clashes, wentRound);
-  }
-
-  /** Where each block's squares start, and how many squares the whole map is wide and high: the blocks go one under another. */
-  private int[] laidOut(Map<Integer, int[]> placed) {
-    int width = 1, height = 0;
-    java.util.Set<Square> squares = new java.util.LinkedHashSet<>(shown.keySet());
-    squares.add(now);
-    for (int block : squares.stream().map(Square::block).distinct().sorted().toList()) {
-      int minX = squares.stream().filter(s -> s.block == block).mapToInt(Square::x).min().orElse(0), maxX = squares.stream().filter(s -> s.block == block).mapToInt(Square::x).max().orElse(0);
-      int minY = squares.stream().filter(s -> s.block == block).mapToInt(Square::y).min().orElse(0), maxY = squares.stream().filter(s -> s.block == block).mapToInt(Square::y).max().orElse(0);
-      placed.put(block, new int[]{minX, height - minY});
-      width = Math.max(width, maxX - minX + 1);
-      height += maxY - minY + 2;
-    }
-    return new int[]{width, Math.max(1, height - 1)};
+    places();
+    return String.format("%d salas en %d bloques; %d salidas por un lado, %d vueltas a una sala conocida, %d puertas que no cierran, %d salas reconocidas por sus vecinas, %d salas iguales que eran otra, %d vueltas dentro de la misma pantalla",
+        rooms.size(), blocks, bySides, backToKnown, unfitting, confirmed, onlyAlike, wentRound);
   }
 
   private int wide() {
@@ -310,15 +458,14 @@ public final class LeapMap {
 
   /** how wide and high the map is, in pixels of the game's screen. */
   public synchronized int[] size() {
-    int[] squares = laidOut(new LinkedHashMap<>());
-    return new int[]{squares[0] * wide(), squares[1] * high()};
+    places();
+    return new int[]{wide * wide(), high * high()};
   }
 
   /** where the room the player is in is drawn: left, top, width and height, in the map's own pixels. */
   public synchronized int[] nowAt() {
-    Map<Integer, int[]> placed = new LinkedHashMap<>();
-    laidOut(placed);
-    return new int[]{(now.x - placed.get(now.block)[0]) * wide(), (now.y + placed.get(now.block)[1]) * high(), wide(), high()};
+    int[] at = places().get(now);
+    return new int[]{at[1] * wide(), at[2] * high(), wide(), high()};
   }
 
   /**
@@ -326,17 +473,16 @@ public final class LeapMap {
    * cut to where the game is played, the room the player is in framed and showing the screen as it is.
    */
   public synchronized void paint(Graphics2D pen) {
-    Map<Integer, int[]> placed = new LinkedHashMap<>();
-    laidOut(placed);
-    Map<Square, byte[]> rooms = new LinkedHashMap<>(shown);
-    rooms.remove(now);
-    painted.keySet().removeIf(screen -> rooms.values().stream().noneMatch(kept -> kept == screen));
-    rooms.forEach((square, screen) -> pen.drawImage(painted.computeIfAbsent(screen, this::cut), (square.x - placed.get(square.block)[0]) * wide(), (square.y + placed.get(square.block)[1]) * high(), null));
-    int x = (now.x - placed.get(now.block)[0]) * wide(), y = (now.y + placed.get(now.block)[1]) * high();
-    pen.drawImage(cut(display), x, y, null);
+    Map<Room, int[]> placed = places();
+    painted.keySet().removeIf(screen -> rooms.stream().noneMatch(room -> room.screen == screen));
+    for (Room room : rooms)
+      if (room != now && room.screen != null)
+        pen.drawImage(painted.computeIfAbsent(room.screen, this::cut), placed.get(room)[1] * wide(), placed.get(room)[2] * high(), null);
+    int[] at = nowAt();
+    pen.drawImage(cut(display), at[0], at[1], null);
     pen.setColor(Color.RED);
-    pen.drawRect(x, y, wide() - 1, high() - 1);
-    pen.drawRect(x + 1, y + 1, wide() - 3, high() - 3);
+    pen.drawRect(at[0], at[1], wide() - 1, high() - 1);
+    pen.drawRect(at[0] + 1, at[1] + 1, wide() - 3, high() - 3);
   }
 
   private BufferedImage cut(byte[] screen) {
