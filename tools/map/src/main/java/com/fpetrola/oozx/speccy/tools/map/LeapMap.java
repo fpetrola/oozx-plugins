@@ -549,12 +549,25 @@ public final class LeapMap {
     painted.keySet().removeIf(screen -> rooms.stream().noneMatch(room -> room.screen == screen));
     for (Room room : rooms)
       if (room != now && room.screen != null)
-        pen.drawImage(painted.computeIfAbsent(room.screen, this::cut), placed.get(room)[1] * wide(), placed.get(room)[2] * high(), null);
+        square(pen, painted.computeIfAbsent(room.screen, this::cut), placed.get(room)[1] * wide(), placed.get(room)[2] * high());
     int[] at = nowAt();
-    pen.drawImage(cut(display), at[0], at[1], null);
+    square(pen, cut(display), at[0], at[1]);
     pen.setColor(Color.RED);
     pen.drawRect(at[0], at[1], wide() - 1, high() - 1);
     pen.drawRect(at[0] + 1, at[1] + 1, wide() - 3, high() - 3);
+  }
+
+  /**
+   * A room's picture on its square, edge to edge with its neighbours at any zoom: the square's corners
+   * are worked out in the screen's own pixels, so where one room ends is exactly where the next begins.
+   * Left to the pen, each picture is rounded on its own and a line of the background shows between two.
+   */
+  private void square(Graphics2D pen, BufferedImage picture, int x, int y) {
+    java.awt.geom.AffineTransform zoomed = pen.getTransform();
+    java.awt.geom.Point2D from = zoomed.transform(new java.awt.geom.Point2D.Double(x, y), null), to = zoomed.transform(new java.awt.geom.Point2D.Double(x + wide(), y + high()), null);
+    pen.setTransform(new java.awt.geom.AffineTransform());
+    pen.drawImage(picture, (int) Math.round(from.getX()), (int) Math.round(from.getY()), (int) Math.round(to.getX()), (int) Math.round(to.getY()), 0, 0, picture.getWidth(), picture.getHeight(), null);
+    pen.setTransform(zoomed);
   }
 
   private BufferedImage cut(byte[] screen) {
