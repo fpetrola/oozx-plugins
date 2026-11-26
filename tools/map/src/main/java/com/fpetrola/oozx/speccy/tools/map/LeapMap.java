@@ -65,6 +65,9 @@ public final class LeapMap {
     final Room[] beyond = new Room[4];
     /** What the room cell held while the room was stayed in, when the game is known to keep one; -1 otherwise. */
     int number = -1;
+    /** Whether the picture kept is of a stay walked into, and how long the longest stay it was taken from lasted. */
+    boolean walkedInto;
+    int longest;
     /** A room this one looks like but could not be, by where it lies: it is that room after all if what lies beyond a door of this one is what lies beyond that one's. */
     Room looksLike;
   }
@@ -196,8 +199,15 @@ public final class LeapMap {
       byItsNumber(stay);
     else
       byItsPicture(stay.picture(), known);
-    if (stayed || now.screen == null)
+    // By its number a room is the same room whatever the screen shows, and what shows is not always the room: a terminal opened in it,
+    // a death. Its picture is that of a stay walked into, when there was one; of the longest stay otherwise.
+    int lasted = stay.to() - stay.from();
+    boolean itsPicture = roomTrail == null || way >= 0 ? stayed || now.screen == null : !now.walkedInto && (now.screen == null || lasted >= now.longest);
+    if (itsPicture) {
       now.screen = display.clone();
+      now.walkedInto |= way >= 0 && stayed;
+      now.longest = Math.max(now.longest, lasted);
+    }
     if (way >= 0 && now != cameFrom) {
       Room from = cameFrom, to = now;
       if (doors.stream().noneMatch(door -> door.from == from && door.side == way && door.to == to))
