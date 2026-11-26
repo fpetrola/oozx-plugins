@@ -28,33 +28,39 @@ import com.fpetrola.z80.method.Timeline;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * WHERE THE ROOM IS KEPT: the cell that says which room the player is in. Once it is known when the
- * player walks out of a room, such a cell is told by three things: it changes at nearly every way
- * out, it does not change while a room is stayed in, and it behaves as doors do -from one value, out
- * by one side, it always comes to the same value-. Rooms that look the same have different values in
- * it, which their pictures cannot tell.
+ * WHERE THE ROOM IS KEPT: the cell that says which room the player is in. Once it is known when a
+ * room is left, hundreds of cells change only then -the room's own data, what moves in it-. The one
+ * that says the room is told by what it holds: whenever it holds a value again the screen shows the
+ * same room again, and its values fill their range -rooms are counted, the rest is scattered over the
+ * byte-. Rooms that look the same have different values in it, which their pictures cannot tell.
+ *
+ * <p>A recording that comes back to few rooms cannot tell: nothing is proven from it, and nothing
+ * is refuted either.
  */
 public final class RoomCell implements Technique {
   private static final Decl DECL = Decl.phase(8)
       .name("room cell")
-      .says("the cell that changes when the player walks out of a room, keeps still while they stay, and leads from a value by a side always to the same value")
-      .witness("jsw", "8420 changes at 100% of 119 ways out and the same door leads to the same room 95% of 21 times; Dynamite Dan CFCA 100% and 94%; Equinox 9EC1 100% and 98% of 184")
-      .knob(Knob.of("near.a.way.out", 8, "ticks either side of the player's leap the cell may change in: games"
+      .says("of the cells that change only when a room is left, the one that shows the same room whenever it holds the same value, and whose values fill their range")
+      .witness("jsw", "8420: the same room 61 of 62 times it holds a value again, 59 values in 0..60; the next cell 59 of 70 and 85%."
+          + " Dynamite Dan CFCA 44 of 44 and 83% against 27 of 46 and 13%; Dynamite Dan II 5BD9 153 of 153; Equinox 9EC1 279 of 297 and 98% against 234 of 323 and 39%")
+      .knob(Knob.of("near.a.way.out", 8, "ticks either side of a change of room the cell may change in: games"
           + " write the room before or after they move the player, measured up to a few ticks"))
       .knob(Knob.of("changes.elsewhere.most", 0.05, "the share of the cell's changes that may fall away from"
           + " every change of room: the known cells have one stray change in eighty or more"))
-      .knob(Knob.of("ways.out.it.changes.at", 0.9, "the share of the ways out the cell has to change at:"
-          + " the known cells do at all of them, a few leaps are a room that goes round into itself"))
-      .knob(Knob.of("same.door.same.room", 0.9, "how often a door walked again has to lead to the same value:"
-          + " the known cells do 94% and more, the cells that only follow the screen 75% and less"))
-      .knob(Knob.of("doors.walked.again", 3, "doors walked more than once the door test needs to say anything:"
-          + " with one or two, any cell that changes at every way out passes it"))
+      .knob(Knob.of("ways.out.it.changes.at", 0.5, "the share of the ways out walked a cell has to change at to be"
+          + " looked at: the room cells do at 80% and more, and some leaps found are no way out"))
+      .knob(Knob.of("same.value.same.room", 0.9, "how often the screen has to show the same room when the cell"
+          + " holds a value again: the room cells of the games walked well give 94% to 100%"))
+      .knob(Knob.of("values.fill.their.range", 0.5, "the share of the range between its least and greatest value"
+          + " the cell's values fill: the room cells give 65% to 100%, the other cells 20% and less"))
+      .knob(Knob.of("times.come.back", 10, "times a room has to be come back to in the recording for the cell"
+          + " to be proven: a short recording walks through a few rooms once and tells nothing either way"))
       .frozenIn("CoordinatesTest");
 
   public Decl decl() {
@@ -66,13 +72,17 @@ public final class RoomCell implements Technique {
     return board.ofType("room_cell").stream().filter(fact -> fact.proof().holds()).mapToInt(Fact::lo).findFirst().orElse(-1);
   }
 
-  private record Candidate(int cell, double changesAtWaysOut, int elsewhere, int changes, int values, int doorsAgain, int doorsAgreeing) {
-    double sameDoor() {
-      return doorsAgain == 0 ? 0.5 : (double) doorsAgreeing / doorsAgain;
+  private record Candidate(int cell, double changesAtWaysOut, int values, int least, int greatest, int cameBack, int sameRoom) {
+    double fills() {
+      return (double) values / (greatest - least + 1);
+    }
+
+    double sameRoomShare() {
+      return cameBack == 0 ? 0.5 : (double) sameRoom / cameBack;
     }
 
     double worth() {
-      return changesAtWaysOut * sameDoor() * Math.min(values, 8);
+      return sameRoomShare() * fills() * changesAtWaysOut;
     }
   }
 
@@ -82,66 +92,67 @@ public final class RoomCell implements Technique {
     if (kept == null)
       return Result.of(List.of(), Map.of(), "===== ROOM CELL =====\n  nothing says where the player is, so nothing says when a room is left\n");
     int ticks = timeline.ticks(), near = (int) DECL.knob("near.a.way.out").value();
-    WaysOut out = new WaysOut(timeline, kept);
-    List<Integer> walked = new ArrayList<>();
-    boolean[] byAWayOut = new boolean[ticks + 1];
-    int left = 0;
-    for (int at = 1; at < ticks; at++)
-      if (out.left(at)) {
-        left++;
-        if (out.side(at) >= 0)
-          walked.add(at);
-        for (int around = Math.max(0, at - near); around <= Math.min(ticks, at + near); around++)
-          byAWayOut[around] = true;
-      }
+    Stays stays = new Stays(timeline, new WaysOut(timeline, kept));
+    List<Stays.Stay> all = stays.all();
+    boolean[] byAChange = new boolean[ticks + 1];
+    int walked = 0;
+    for (Stays.Stay stay : all) {
+      walked += stay.side() >= 0 ? 1 : 0;
+      for (int around = Math.max(0, stay.from() - near); around <= Math.min(ticks, stay.from() + near); around++)
+        byAChange[around] = true;
+    }
+    Map<Long, Boolean> alike = new HashMap<>();
     List<Candidate> candidates = new ArrayList<>();
-    for (int cell = Screen.END; cell < 0x10000 && !walked.isEmpty(); cell++) {
+    for (int cell = Screen.END; cell < 0x10000 && walked > 0; cell++) {
       int[] changes = timeline.changesOf(cell);
-      if (changes.length < 3 || changes.length > 4 * left + 10)
+      if (changes.length < 3 || changes.length > 4 * all.size() + 10)
         continue;
       int elsewhere = 0;
-      boolean[] changedAt = new boolean[ticks + 1];
-      for (int change : changes) {
-        changedAt[change >>> 8] = true;
-        elsewhere += byAWayOut[change >>> 8] ? 0 : 1;
-      }
+      for (int change : changes)
+        elsewhere += byAChange[change >>> 8] ? 0 : 1;
       if (elsewhere > DECL.knob("changes.elsewhere.most").value() * changes.length)
         continue;
-      int[] trail = timeline.trail(cell);
-      int at = 0, again = 0, agreeing = 0;
-      Map<Integer, Integer> leadsTo = new LinkedHashMap<>();
+      int[] trail = timeline.trail(cell), held = new int[all.size()];
+      int changedAt = 0;
       TreeSet<Integer> values = new TreeSet<>();
-      for (int wayOut : walked) {
-        boolean changed = false;
-        for (int around = Math.max(1, wayOut - near); around <= Math.min(ticks - 1, wayOut + near); around++)
-          changed |= changedAt[around];
-        at += changed ? 1 : 0;
-        int from = trail[Math.max(0, wayOut - near - 1)], to = trail[Math.min(ticks - 1, wayOut + near)];
-        values.add(to);
-        Integer led = leadsTo.putIfAbsent(from << 2 | out.side(wayOut), to);
-        if (led != null) {
-          again++;
-          agreeing += led == to ? 1 : 0;
+      for (int at = 0; at < held.length; at++) {
+        held[at] = trail[Math.min(ticks - 1, (all.get(at).from() + all.get(at).to()) / 2)];
+        values.add(held[at]);
+        changedAt += at > 0 && all.get(at).side() >= 0 && held[at] != held[at - 1] ? 1 : 0;
+      }
+      if (changedAt < DECL.knob("ways.out.it.changes.at").value() * walked)
+        continue;
+      int cameBack = 0, sameRoom = 0;
+      Map<Integer, Integer> firstStayOf = new HashMap<>();
+      for (int at = 0; at < held.length; at++) {
+        if (all.get(at).picture() == null)
+          continue;
+        Integer first = firstStayOf.putIfAbsent(held[at], at);
+        if (first != null) {
+          int now = at;
+          cameBack++;
+          sameRoom += alike.computeIfAbsent((long) first << 32 | at, pair -> stays.alike(all.get(first).picture(), all.get(now).picture())) ? 1 : 0;
         }
       }
-      candidates.add(new Candidate(cell, (double) at / walked.size(), elsewhere, changes.length, values.size(), again, agreeing));
+      candidates.add(new Candidate(cell, (double) changedAt / walked, values.size(), values.first(), values.last(), cameBack, sameRoom));
     }
     candidates.sort(Comparator.comparingDouble(Candidate::worth).reversed().thenComparingInt(Candidate::cell));
-    StringBuilder report = new StringBuilder(String.format("===== ROOM CELL =====%n  %d ways out walked, %d changes of room, %d cells change only by them%n", walked.size(), left, candidates.size()));
+    StringBuilder report = new StringBuilder(String.format("===== ROOM CELL =====%n  %d stays, %d of them walked into; %d cells change only when a room is left%n", all.size(), walked, candidates.size()));
     for (Candidate one : candidates.subList(0, Math.min(5, candidates.size())))
-      report.append(String.format("  %04X changes at %.0f%% of the ways out, %d of its %d changes elsewhere, %d values, the same door the same room %d of %d times%n",
-          one.cell, one.changesAtWaysOut * 100, one.elsewhere, one.changes, one.values, one.doorsAgreeing, one.doorsAgain));
+      report.append(String.format("  %04X the same room %d of the %d times it holds a value again, %d values in %d..%d (%.0f%%), changes at %.0f%% of the ways out%n",
+          one.cell, one.sameRoom, one.cameBack, one.values, one.least, one.greatest, one.fills() * 100, one.changesAtWaysOut * 100));
     if (candidates.isEmpty())
       return Result.of(List.of(), Map.of(), report.append("  no cell changes only when a room is left\n").toString());
     Candidate best = candidates.get(0);
-    String how = String.format("changes at %.0f%% of %d ways out, the same door leads to the same value %d of %d times", best.changesAtWaysOut * 100, walked.size(), best.doorsAgreeing, best.doorsAgain);
-    Proof proof = best.changesAtWaysOut < DECL.knob("ways.out.it.changes.at").value() ? Proof.ambiguous("it does not change at every way out; " + how)
-        : best.doorsAgain < DECL.knob("doors.walked.again").value() ? Proof.ambiguous("too few doors were walked twice to tell it from a cell that follows the screen; " + how)
-        : best.sameDoor() < DECL.knob("same.door.same.room").value() ? Proof.ambiguous("the same door does not always lead to the same value; " + how)
-        : Proof.proven("it changes when a room is walked out of, keeps still in between, and the same door leads to the same value; " + how);
+    String how = String.format("the same room %d of the %d times it holds a value again, %d values in %d..%d, changes at %.0f%% of %d ways out",
+        best.sameRoom, best.cameBack, best.values, best.least, best.greatest, best.changesAtWaysOut * 100, walked);
+    Proof proof = best.cameBack < DECL.knob("times.come.back").value() ? Proof.ambiguous("the recording comes back to too few rooms to tell; " + how)
+        : best.sameRoomShare() < DECL.knob("same.value.same.room").value() ? Proof.ambiguous("the same value does not always show the same room; " + how)
+        : best.fills() < DECL.knob("values.fill.their.range").value() ? Proof.ambiguous("its values are scattered over their range; " + how)
+        : Proof.proven("it changes only when a room is left, the same value shows the same room, and its values fill their range; " + how);
     report.append(String.format("  %04X: %s (%s)%n", best.cell, proof.verdict(), proof.reason()));
     Fact fact = Fact.of(8, DECL.name(), "room_cell", String.format("%04X", best.cell), best.cell, best.cell,
-        proof.with("ways_out", walked.size()).with("changes_at", best.changesAtWaysOut).with("same_door", best.sameDoor()).with("values", best.values));
+        proof.with("came_back", best.cameBack).with("same_room", best.sameRoomShare()).with("fills", best.fills()).with("changes_at", best.changesAtWaysOut));
     return Result.of(List.of(fact), Map.of("cell", best.cell), report.toString());
   }
 }

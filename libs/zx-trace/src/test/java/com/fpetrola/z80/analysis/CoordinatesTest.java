@@ -52,8 +52,8 @@ class CoordinatesTest {
 
   @Test
   void dizzyKeepsItsHeightFromTheBottom() {
-    // six ways out and one door walked twice: the cell is the right one, and too little was walked to prove it
-    thePlayerOf("detodo/spectrum/dizzy_r1-ext2.rzx", 0xE76D, 0xE76F, "D1EC AMBIGUOUS");
+    // a short recording, six ways out: too little is walked to say where the room is kept, and nothing is proven from it
+    thePlayerOf("detodo/spectrum/dizzy_r1-ext2.rzx", 0xE76D, 0xE76F, "not proven");
   }
 
   private static void thePlayerOf(String path, int x, int y, String room) {
@@ -73,6 +73,6 @@ class CoordinatesTest {
     assertEquals(String.format("%04X proven", x), String.format("%04X %s", xs.get(0).lo(), xs.get(0).proof().holds() ? "proven" : xs.get(0).proof().reason()));
     assertEquals(String.format("%04X proven", y), String.format("%04X %s", ys.get(0).lo(), ys.get(0).proof().holds() ? "proven" : ys.get(0).proof().reason()));
     List<Fact> rooms = run.board().ofType("room_cell");
-    assertEquals(room, rooms.isEmpty() ? "none" : String.format("%04X %s", rooms.get(0).lo(), rooms.get(0).proof().holds() ? "proven" : rooms.get(0).proof().verdict()), "the room cell");
+    assertEquals(room, rooms.isEmpty() || !rooms.get(0).proof().holds() ? "not proven" : String.format("%04X proven", rooms.get(0).lo()), "the room cell");
   }
 }
