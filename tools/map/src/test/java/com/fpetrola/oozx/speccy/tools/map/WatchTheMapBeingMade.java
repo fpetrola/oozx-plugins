@@ -58,13 +58,14 @@ public final class WatchTheMapBeingMade {
     Timeline timeline = RecordedTimeline.kept(recording, Path.of(System.getProperty("user.home"), ".cache/oozx/lineas-de-tiempo"));
     dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", null);
     System.out.println("deduciendo donde esta el personaje...");
-    PlayerPosition.Kept kept = PlayerPosition.keptOn(Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board());
+    com.fpetrola.z80.method.Blackboard board = Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board();
+    PlayerPosition.Kept kept = PlayerPosition.keptOn(board);
     if (kept == null) {
       System.out.println("no se encontro al personaje en esta grabacion: no hay con que armar el mapa");
       System.exit(1);
     }
     System.out.printf("personaje en %04X y %04X%n", kept.xCell(), kept.yCell());
-    LeapMap map = new LeapMap(timeline, kept);
+    LeapMap map = new LeapMap(timeline, kept, com.fpetrola.z80.method.techniques.RoomCell.on(board));
     if (args.length > 1) {
       for (int shot = 1; shot <= 4; shot++) {
         while (map.tick() < map.ticks() * shot / 4 && map.advance()) {

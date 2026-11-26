@@ -86,8 +86,9 @@ class TheLiveMapIsTheRecordedMapTest {
   }
 
   private static String told(Timeline timeline) {
-    PlayerPosition.Kept kept = PlayerPosition.keptOn(Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board());
-    LeapMap map = new LeapMap(timeline, kept);
+    com.fpetrola.z80.method.Blackboard board = Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board();
+    PlayerPosition.Kept kept = PlayerPosition.keptOn(board);
+    LeapMap map = new LeapMap(timeline, kept, com.fpetrola.z80.method.techniques.RoomCell.on(board));
     while (map.advance()) {
     }
     return String.format("player at %04X and %04X; %s", kept.xCell(), kept.yCell(), map.told());

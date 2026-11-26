@@ -24,7 +24,7 @@ import com.fpetrola.z80.method.Store;
 /**
  * Where the player is, asked of the game over time: what is a copy of the screen and when all of it
  * is drawn again, which cells the screen follows, which two of them name one place, which of those
- * the keys govern.
+ * the keys govern, and, from when that one leaves a room, which cell says the room.
  */
 public final class CoordinatesScenario implements Scenario {
   private final Store results;
@@ -45,7 +45,8 @@ public final class CoordinatesScenario implements Scenario {
         .phase(5, "what moves on the screen").with(new OnScreenPairs()).with(new DerivedCells()).and()
         .phase(6, "what the keys govern").with(new GovernedByKeys()).and()
         .phase(7, "the player").with(new PlayerPosition()).and()
-        .fixedPoint(8, "each phase reads the one before off the previous round's board: five rounds fill it and one more says nothing moved")
+        .phase(8, "the room").with(new RoomCell()).and()
+        .fixedPoint(9, "each phase reads the one before off the previous round's board: six rounds fill it and one more says nothing moved")
         .results(results)
         .intermediates(results);
   }

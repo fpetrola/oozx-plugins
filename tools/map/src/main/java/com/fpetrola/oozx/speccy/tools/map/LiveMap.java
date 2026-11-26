@@ -28,6 +28,8 @@ import com.fpetrola.z80.method.Engine;
 import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.CoordinatesScenario;
 import com.fpetrola.z80.method.techniques.PlayerPosition;
+import com.fpetrola.z80.method.techniques.RoomCell;
+import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.oozx.speccy.modules.z80.PcTraps;
 
 /**
@@ -132,12 +134,13 @@ final class LiveMap {
   synchronized void leapAgain() {
     Timeline timeline = clocks.build();
     if (timeline == null || timeline.ticks() < 2) return;
-    PlayerPosition.Kept found = PlayerPosition.keptOn(Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board());
+    Blackboard board = Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board();
+    PlayerPosition.Kept found = PlayerPosition.keptOn(board);
     if (found == null) {
       leapsTold = "the player is not found yet in the " + timeline.ticks() + " ticks played";
       return;
     }
-    LeapMap map = new LeapMap(timeline, found);
+    LeapMap map = new LeapMap(timeline, found, RoomCell.on(board));
     while (map.advance()) {
     }
     kept = found;

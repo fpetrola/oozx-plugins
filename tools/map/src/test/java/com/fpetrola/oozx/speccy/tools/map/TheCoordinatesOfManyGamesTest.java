@@ -95,7 +95,7 @@ class TheCoordinatesOfManyGamesTest {
             rows.set(rows.size() - 1, rows.get(rows.size() - 1) + "\t" + mapped(recording, PlayerPosition.keptOn(board), xs.get(0).key() + " " + ys.get(0).key(),
                 OUT.resolve("mapa-" + name.replaceAll("[^A-Za-z0-9]+", "-") + ".png").toFile()));
           if (!xs.isEmpty())
-            rows.set(rows.size() - 1, rows.get(rows.size() - 1) + "\t" + byLeaps(timeline, PlayerPosition.keptOn(board),
+            rows.set(rows.size() - 1, rows.get(rows.size() - 1) + "\t" + byLeaps(timeline, PlayerPosition.keptOn(board), com.fpetrola.z80.method.techniques.RoomCell.on(board),
                 OUT.resolve("saltos-" + name.replaceAll("[^A-Za-z0-9]+", "-") + ".png").toFile()));
           if (!xs.isEmpty())
             sheet(timeline, board, xs.get(0).lo(), ys.get(0).lo(), OUT.resolve(name.replaceAll("[^A-Za-z0-9]+", "-") + ".png").toFile());
@@ -138,8 +138,8 @@ class TheCoordinatesOfManyGamesTest {
   }
 
   /** The map by the player's leaps, made a tick at a time to the end of the recording and drawn. */
-  private static String byLeaps(Timeline timeline, PlayerPosition.Kept kept, File into) throws Exception {
-    LeapMap map = new LeapMap(timeline, kept);
+  private static String byLeaps(Timeline timeline, PlayerPosition.Kept kept, int roomCell, File into) throws Exception {
+    LeapMap map = new LeapMap(timeline, kept, roomCell);
     while (map.advance()) {
     }
     BufferedImage drawn = map.drawn();
