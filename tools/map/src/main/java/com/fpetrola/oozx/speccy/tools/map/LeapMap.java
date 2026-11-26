@@ -339,9 +339,9 @@ public final class LeapMap {
   /**
    * Where each room lies, from the doors alone, taken in the order they were walked: every room starts
    * as a block of its own, and a door puts the block of the room it leads to beside the room it leaves,
-   * whole. What walking has already placed is not moved: a door that would put a room on a square taken
-   * by another, or a room that already lies elsewhere in the same block, is one that does not fit, and
-   * leaves both where they were. The blocks go one under another.
+   * whole. What walking has already placed is not moved: a door through a side of a room that already
+   * has another room beside it, one that would put a room on a square taken by another, or a room that
+   * already lies elsewhere in the same block, is one that does not fit, and leaves both where they were. The blocks go one under another.
    */
   private Map<Room, int[]> places() {
     if (placesOf == changes)
@@ -353,16 +353,24 @@ public final class LeapMap {
     // a door walked both ways is surer than one walked one way only, which may be one of the game's that lead where nothing lies
     List<Door> surestFirst = new ArrayList<>(doors);
     surestFirst.sort(java.util.Comparator.comparing(door -> doors.stream().noneMatch(back -> back.from == door.to && back.to == door.from && back.side == (door.side ^ 1))));
+    // A side of a room has one room beside it: the first door through it says which, and no other door through that side
+    // -out of the room or into it- places anything. What was walked and placed is not moved by what is found later.
+    Map<Room, Room[]> beside = new java.util.IdentityHashMap<>();
     for (Door door : surestFirst) {
       int[] from = placed.get(door.from), to = placed.get(door.to);
       if (from == null || to == null)
         continue;
-      int byX = from[1] + ACROSS[door.side] - to[1], byY = from[2] + DOWN[door.side] - to[2], standing = from[0], moving = to[0];
-      boolean fits = standing == moving ? byX == 0 && byY == 0
-          : placed.values().stream().filter(at -> at[0] == moving).noneMatch(one -> placed.values().stream().anyMatch(at -> at[0] == standing && at[1] == one[1] + byX && at[2] == one[2] + byY));
-      if (!fits)
+      Room[] ofFrom = beside.computeIfAbsent(door.from, room -> new Room[4]), ofTo = beside.computeIfAbsent(door.to, room -> new Room[4]);
+      int byX = from[1] + ACROSS[door.side] - to[1], byY = from[2] + DOWN[door.side] - to[2], standing = from[0], moving = to[0], back = door.side ^ 1;
+      boolean fits = (ofFrom[door.side] == null || ofFrom[door.side] == door.to) && (ofTo[back] == null || ofTo[back] == door.from) && (standing == moving ? byX == 0 && byY == 0
+          : placed.values().stream().filter(at -> at[0] == moving).noneMatch(one -> placed.values().stream().anyMatch(at -> at[0] == standing && at[1] == one[1] + byX && at[2] == one[2] + byY)));
+      if (!fits) {
         unfitting++;
-      else if (standing != moving)
+        continue;
+      }
+      ofFrom[door.side] = door.to;
+      ofTo[back] = door.from;
+      if (standing != moving)
         for (int[] at : placed.values())
           if (at[0] == moving) {
             at[0] = standing;

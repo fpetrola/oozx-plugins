@@ -37,8 +37,10 @@ import java.util.TreeSet;
  * WHERE THE ROOM IS KEPT: the cell that says which room the player is in. Once it is known when a
  * room is left, hundreds of cells change only then -the room's own data, what moves in it-. The one
  * that says the room is told by what it holds: whenever it holds a value again the screen shows the
- * same room again, and its values fill their range -rooms are counted, the rest is scattered over the
- * byte-. Rooms that look the same have different values in it, which their pictures cannot tell.
+ * same room again. Of the cells that do -any of them tells the rooms apart- the one whose values fill
+ * their range best: rooms are counted, the rest is scattered over the byte. That is no condition,
+ * since a game half walked has only seen some of its rooms. Rooms that look the same have different
+ * values in the cell, which their pictures cannot tell.
  *
  * <p>A recording that comes back to few rooms cannot tell: nothing is proven from it, and nothing
  * is refuted either.
@@ -57,8 +59,6 @@ public final class RoomCell implements Technique {
           + " looked at: the room cells do at 80% and more, and some leaps found are no way out"))
       .knob(Knob.of("same.value.same.room", 0.9, "how often the screen has to show the same room when the cell"
           + " holds a value again: the room cells of the games walked well give 94% to 100%"))
-      .knob(Knob.of("values.fill.their.range", 0.5, "the share of the range between its least and greatest value"
-          + " the cell's values fill: the room cells give 65% to 100%, the other cells 20% and less"))
       .knob(Knob.of("times.come.back", 10, "times a room has to be come back to in the recording for the cell"
           + " to be proven: a short recording walks through a few rooms once and tells nothing either way"))
       .knob(Knob.of("rooms.one.door.leads.to", 3, "rooms one door of a number has to lead to for the number to be several"
@@ -210,7 +210,10 @@ public final class RoomCell implements Technique {
       }
       candidates.add(new Candidate(cell, (double) changedAt / walked, values.size(), values.first(), values.last(), cameBack, sameRoom));
     }
-    candidates.sort(Comparator.comparingDouble(Candidate::worth).reversed().thenComparingInt(Candidate::cell));
+    double sameRoomAtLeast = DECL.knob("same.value.same.room").value(), comeBackAtLeast = DECL.knob("times.come.back").value();
+    // those that show the same room whenever they hold a value again come first: any of them tells the rooms apart, and the best of them is the one that fills its range
+    candidates.sort(Comparator.comparing((Candidate one) -> one.cameBack < comeBackAtLeast || one.sameRoomShare() < sameRoomAtLeast)
+        .thenComparing(Comparator.comparingDouble(Candidate::worth).reversed()).thenComparingInt(Candidate::cell));
     StringBuilder report = new StringBuilder(String.format("===== ROOM CELL =====%n  %d stays, %d of them walked into; %d cells change only when a room is left%n", all.size(), walked, candidates.size()));
     for (Candidate one : candidates.subList(0, Math.min(5, candidates.size())))
       report.append(String.format("  %04X the same room %d of the %d times it holds a value again, %d values in %d..%d (%.0f%%), changes at %.0f%% of the ways out%n",
@@ -220,10 +223,9 @@ public final class RoomCell implements Technique {
     Candidate best = candidates.get(0);
     String how = String.format("the same room %d of the %d times it holds a value again, %d values in %d..%d, changes at %.0f%% of %d ways out",
         best.sameRoom, best.cameBack, best.values, best.least, best.greatest, best.changesAtWaysOut * 100, walked);
-    Proof proof = best.cameBack < DECL.knob("times.come.back").value() ? Proof.ambiguous("the recording comes back to too few rooms to tell; " + how)
-        : best.sameRoomShare() < DECL.knob("same.value.same.room").value() ? Proof.ambiguous("the same value does not always show the same room; " + how)
-        : best.fills() < DECL.knob("values.fill.their.range").value() ? Proof.ambiguous("its values are scattered over their range; " + how)
-        : Proof.proven("it changes only when a room is left, the same value shows the same room, and its values fill their range; " + how);
+    Proof proof = best.cameBack < comeBackAtLeast ? Proof.ambiguous("the recording comes back to too few rooms to tell; " + how)
+        : best.sameRoomShare() < sameRoomAtLeast ? Proof.ambiguous("the same value does not always show the same room; " + how)
+        : Proof.proven("it changes only when a room is left and the same value shows the same room; " + how);
     report.append(String.format("  %04X: %s (%s)%n", best.cell, proof.verdict(), proof.reason()));
     Fact fact = Fact.of(8, DECL.name(), "room_cell", String.format("%04X", best.cell), best.cell, best.cell,
         proof.with("came_back", best.cameBack).with("same_room", best.sameRoomShare()).with("fills", best.fills()).with("changes_at", best.changesAtWaysOut));

@@ -60,6 +60,12 @@ public final class Timeline {
   }
 
   /** what marks a tick, in words: the report says it, since everything timed hangs off it. */
+  /** The timeline as it was when only so many ticks had been played: what a map made while the game was going on was made from. */
+  public Timeline first(int ticks) {
+    int kept = Math.min(ticks, ticks());
+    return new Timeline(clock, initial, Arrays.copyOf(keys, kept), Arrays.copyOf(frames, kept), Arrays.copyOf(from, kept + 1), Arrays.copyOf(cells, from[kept]), Arrays.copyOf(values, from[kept]));
+  }
+
   public String clock() {
     return clock;
   }
