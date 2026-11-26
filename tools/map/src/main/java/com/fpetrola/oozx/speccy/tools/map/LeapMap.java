@@ -26,6 +26,7 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -414,11 +415,11 @@ public final class LeapMap {
     return placed;
   }
 
-  /** the change of the room's number most doors along an axis make -across or down-, when nine in ten make it and enough were walked; 0 otherwise. */
-  private int stepAlong(boolean down) {
+  /** the change of the room's number most of some doors along an axis make -across or down-, when nine in ten make it and enough were walked; 0 otherwise. */
+  private int stepAlong(boolean down, java.util.function.Predicate<Door> among) {
     Map<Integer, Integer> steps = new HashMap<>();
     for (Door door : doors)
-      if (door.side >= 2 == down && door.from.number >> 8 == door.to.number >> 8)
+      if (door.side >= 2 == down && among.test(door))
         steps.merge((door.to.number - door.from.number) * ((door.side & 1) == 0 ? 1 : -1), 1, Integer::sum);
     int walked = steps.values().stream().mapToInt(Integer::intValue).sum();
     var most = steps.entrySet().stream().max(Map.Entry.comparingByValue()).orElse(null);
@@ -429,47 +430,81 @@ public final class LeapMap {
    * BLOCKS THAT THE ROOMS' NUMBERS PUT TOGETHER: where the game numbers its rooms as a grid -a room to
    * the right is one more or one less, a room below is a row's width more or less, as the doors walked
    * say- a room's number says where it lies, and a block no door ties to another -come into by a secret
-   * passage, a fall, a teleport- lies where its numbers say. Only when everything agrees: every room of
-   * the block it joins lies where its number says, the block's own rooms lie by their numbers among
-   * themselves, and none of them lands on a room already placed. How many blocks were joined.
+   * passage, a fall, a teleport- lies where its numbers say. The grid is that of the two blocks, told by
+   * their own doors: a game may number each of its levels with a width of its own. Only when everything
+   * agrees: the numbers of one block fall among the other's -levels take ranges of their own-, every
+   * room of both lies by its number, none lands on a room already placed, and there is one way only of
+   * laying the two within the grid's width -or, of several, the one where the two take the whole width
+   * and their lowest number begins a row-. How many blocks were joined.
    */
   private int fitByNumber(Map<Room, int[]> placed) {
-    int across = stepAlong(false), down = stepAlong(true), width = Math.abs(down);
-    if (Math.abs(across) != 1 || width < 2)
+    int across = stepAlong(false, door -> true);
+    if (Math.abs(across) != 1)
       return 0;
     int joined = 0;
-    List<Integer> bySize = placed.values().stream().collect(java.util.stream.Collectors.groupingBy(at -> at[0], LinkedHashMap::new, java.util.stream.Collectors.counting()))
-        .entrySet().stream().sorted(Map.Entry.<Integer, Long>comparingByValue().reversed()).map(Map.Entry::getKey).toList();
-    for (int standing : bySize)
-      for (int moving : bySize) {
-        List<Room> onto = rooms.stream().filter(room -> placed.get(room)[0] == standing).toList(), block = rooms.stream().filter(room -> placed.get(room)[0] == moving).toList();
-        if (moving == standing || onto.size() < block.size() || onto.isEmpty() || block.isEmpty() || onto.get(0).number >> 8 != block.get(0).number >> 8)
-          continue;
-        // the column a number says: the numbers of one column differ by whole rows, and the block spans the grid's whole width or nothing says which column is which
-        int least = onto.stream().mapToInt(room -> placed.get(room)[1]).min().orElse(0), most = onto.stream().mapToInt(room -> placed.get(room)[1]).max().orElse(0);
-        Room anchor = onto.get(0);
-        java.util.function.Function<Room, int[]> byNumber = room -> {
-          int column = least + Math.floorMod(placed.get(anchor)[1] - least + (room.number - anchor.number) * across, width);
-          int rest = room.number - anchor.number - (column - placed.get(anchor)[1]) * across;
-          return rest % down != 0 ? null : new int[]{column, placed.get(anchor)[2] + rest / down};
-        };
-        if (most - least + 1 != width || !onto.stream().allMatch(room -> java.util.Arrays.equals(byNumber.apply(room), new int[]{placed.get(room)[1], placed.get(room)[2]})))
-          continue;
-        int[] first = byNumber.apply(block.get(0));
-        if (first == null)
-          continue;
-        int byX = first[0] - placed.get(block.get(0))[1], byY = first[1] - placed.get(block.get(0))[2];
-        if (!block.stream().allMatch(room -> java.util.Arrays.equals(byNumber.apply(room), new int[]{placed.get(room)[1] + byX, placed.get(room)[2] + byY}))
-            || block.stream().anyMatch(room -> onto.stream().anyMatch(there -> placed.get(there)[1] == placed.get(room)[1] + byX && placed.get(there)[2] == placed.get(room)[2] + byY)))
-          continue;
-        for (Room room : block) {
-          placed.get(room)[0] = standing;
-          placed.get(room)[1] += byX;
-          placed.get(room)[2] += byY;
+    for (boolean again = true; again; ) {
+      again = false;
+      List<Integer> bySize = placed.values().stream().collect(java.util.stream.Collectors.groupingBy(at -> at[0], LinkedHashMap::new, java.util.stream.Collectors.counting()))
+          .entrySet().stream().sorted(Map.Entry.<Integer, Long>comparingByValue().reversed()).map(Map.Entry::getKey).toList();
+      for (int standing : bySize)
+        for (int moving : bySize) {
+          int[] by = again || moving == standing ? null : whereItFits(placed, standing, moving, across);
+          if (by == null)
+            continue;
+          for (int[] at : placed.values())
+            if (at[0] == moving) {
+              at[0] = standing;
+              at[1] += by[0];
+              at[2] += by[1];
+            }
+          joined++;
+          again = true;
         }
-        joined++;
-      }
+    }
     return joined;
+  }
+
+  /** By how much a block has to be moved to lie where the rooms' numbers say, beside another; null when they do not say, or not in one way only. */
+  private int[] whereItFits(Map<Room, int[]> placed, int standing, int moving, int across) {
+    List<Room> onto = rooms.stream().filter(room -> placed.get(room)[0] == standing).toList(), block = rooms.stream().filter(room -> placed.get(room)[0] == moving).toList();
+    if (onto.size() < block.size() || block.isEmpty() || onto.get(0).number >> 8 != block.get(0).number >> 8)
+      return null;
+    java.util.IntSummaryStatistics there = onto.stream().mapToInt(room -> room.number).summaryStatistics(), here = block.stream().mapToInt(room -> room.number).summaryStatistics();
+    if (here.getMax() < there.getMin() || here.getMin() > there.getMax())
+      return null;
+    int down = stepAlong(true, door -> placed.get(door.from)[0] == standing || placed.get(door.from)[0] == moving), width = Math.abs(down);
+    int ofItsOwn = stepAlong(true, door -> placed.get(door.from)[0] == moving && placed.get(door.to)[0] == moving);
+    if (width < 2 || ofItsOwn != 0 && ofItsOwn != down)
+      return null;
+    int least = onto.stream().mapToInt(room -> placed.get(room)[1]).min().orElse(0), most = onto.stream().mapToInt(room -> placed.get(room)[1]).max().orElse(0);
+    Room anchor = onto.get(0), first = block.get(0);
+    Room lowest = java.util.stream.Stream.concat(onto.stream(), block.stream()).min(java.util.Comparator.comparingInt(room -> room.number)).orElseThrow();
+    int[] found = null, startsARow = null;
+    int ways = 0;
+    // the grid's first column may be any that leaves the block it joins inside the grid's width: each is tried, and one only may do
+    for (int firstColumn = most - width + 1; firstColumn <= least; firstColumn++) {
+      int from = firstColumn;
+      java.util.function.Function<Room, int[]> byNumber = room -> {
+        int column = from + Math.floorMod(placed.get(anchor)[1] - from + (room.number - anchor.number) * across, width);
+        int rest = room.number - anchor.number - (column - placed.get(anchor)[1]) * across;
+        return rest % down != 0 ? null : new int[]{column, placed.get(anchor)[2] + rest / down};
+      };
+      int[] lies = byNumber.apply(first);
+      if (lies == null || !onto.stream().allMatch(room -> Arrays.equals(byNumber.apply(room), new int[]{placed.get(room)[1], placed.get(room)[2]})))
+        continue;
+      int byX = lies[0] - placed.get(first)[1], byY = lies[1] - placed.get(first)[2];
+      if (!block.stream().allMatch(room -> Arrays.equals(byNumber.apply(room), new int[]{placed.get(room)[1] + byX, placed.get(room)[2] + byY}))
+          || block.stream().anyMatch(room -> onto.stream().anyMatch(at -> placed.get(at)[1] == placed.get(room)[1] + byX && placed.get(at)[2] == placed.get(room)[2] + byY)))
+        continue;
+      if (found == null || found[0] != byX || found[1] != byY)
+        ways++;
+      found = new int[]{byX, byY};
+      // the lowest number of the two blocks begins a row, when the two together take the grid's whole width
+      int[] columns = java.util.stream.IntStream.concat(onto.stream().mapToInt(room -> placed.get(room)[1]), block.stream().mapToInt(room -> placed.get(room)[1] + byX)).distinct().toArray();
+      if (columns.length == width && byNumber.apply(lowest)[0] == from)
+        startsARow = found;
+    }
+    return ways == 1 ? found : startsARow;
   }
 
   private boolean alike(int[] one, int[] other) {
