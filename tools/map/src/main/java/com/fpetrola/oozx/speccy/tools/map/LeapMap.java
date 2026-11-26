@@ -110,7 +110,11 @@ public final class LeapMap {
   private boolean byLooks, cameByLooks;
   /** Where each room lies -block, column and row of squares, the blocks one under another-, worked out from the doors; and for which {@link #changes}. */
   private Map<Room, int[]> places;
-  private int placesOf = -1, blocks, wide, high, unfitting;
+  private int placesOf = -1, blocks, wide, high, unfitting, fitted;
+  /** The share of the doors walked along an axis that have to change the room's number by the same amount for the numbers to be a grid. */
+  private static final double GRID = 0.9;
+  /** Doors walked along an axis the grid needs to be told from: fewer, and any numbers look like one. */
+  private static final int GRID_DOORS = 5;
   /** By the screen itself: a room's picture is painted once, and a room seen again has another screen. */
   private final Map<byte[], BufferedImage> painted = new java.util.IdentityHashMap<>();
 
@@ -378,6 +382,7 @@ public final class LeapMap {
             at[2] += byY;
           }
     }
+    fitted = roomTrail == null ? 0 : fitByNumber(placed);
     Map<Integer, Integer> numbered = new LinkedHashMap<>();
     List<int[]> bounds = new ArrayList<>();
     for (int[] at : placed.values()) {
@@ -407,6 +412,64 @@ public final class LeapMap {
     places = placed;
     placesOf = changes;
     return placed;
+  }
+
+  /** the change of the room's number most doors along an axis make -across or down-, when nine in ten make it and enough were walked; 0 otherwise. */
+  private int stepAlong(boolean down) {
+    Map<Integer, Integer> steps = new HashMap<>();
+    for (Door door : doors)
+      if (door.side >= 2 == down && door.from.number >> 8 == door.to.number >> 8)
+        steps.merge((door.to.number - door.from.number) * ((door.side & 1) == 0 ? 1 : -1), 1, Integer::sum);
+    int walked = steps.values().stream().mapToInt(Integer::intValue).sum();
+    var most = steps.entrySet().stream().max(Map.Entry.comparingByValue()).orElse(null);
+    return most == null || walked < GRID_DOORS || most.getValue() < GRID * walked ? 0 : most.getKey();
+  }
+
+  /**
+   * BLOCKS THAT THE ROOMS' NUMBERS PUT TOGETHER: where the game numbers its rooms as a grid -a room to
+   * the right is one more or one less, a room below is a row's width more or less, as the doors walked
+   * say- a room's number says where it lies, and a block no door ties to another -come into by a secret
+   * passage, a fall, a teleport- lies where its numbers say. Only when everything agrees: every room of
+   * the block it joins lies where its number says, the block's own rooms lie by their numbers among
+   * themselves, and none of them lands on a room already placed. How many blocks were joined.
+   */
+  private int fitByNumber(Map<Room, int[]> placed) {
+    int across = stepAlong(false), down = stepAlong(true), width = Math.abs(down);
+    if (Math.abs(across) != 1 || width < 2)
+      return 0;
+    int joined = 0;
+    List<Integer> bySize = placed.values().stream().collect(java.util.stream.Collectors.groupingBy(at -> at[0], LinkedHashMap::new, java.util.stream.Collectors.counting()))
+        .entrySet().stream().sorted(Map.Entry.<Integer, Long>comparingByValue().reversed()).map(Map.Entry::getKey).toList();
+    for (int standing : bySize)
+      for (int moving : bySize) {
+        List<Room> onto = rooms.stream().filter(room -> placed.get(room)[0] == standing).toList(), block = rooms.stream().filter(room -> placed.get(room)[0] == moving).toList();
+        if (moving == standing || onto.size() < block.size() || onto.isEmpty() || block.isEmpty() || onto.get(0).number >> 8 != block.get(0).number >> 8)
+          continue;
+        // the column a number says: the numbers of one column differ by whole rows, and the block spans the grid's whole width or nothing says which column is which
+        int least = onto.stream().mapToInt(room -> placed.get(room)[1]).min().orElse(0), most = onto.stream().mapToInt(room -> placed.get(room)[1]).max().orElse(0);
+        Room anchor = onto.get(0);
+        java.util.function.Function<Room, int[]> byNumber = room -> {
+          int column = least + Math.floorMod(placed.get(anchor)[1] - least + (room.number - anchor.number) * across, width);
+          int rest = room.number - anchor.number - (column - placed.get(anchor)[1]) * across;
+          return rest % down != 0 ? null : new int[]{column, placed.get(anchor)[2] + rest / down};
+        };
+        if (most - least + 1 != width || !onto.stream().allMatch(room -> java.util.Arrays.equals(byNumber.apply(room), new int[]{placed.get(room)[1], placed.get(room)[2]})))
+          continue;
+        int[] first = byNumber.apply(block.get(0));
+        if (first == null)
+          continue;
+        int byX = first[0] - placed.get(block.get(0))[1], byY = first[1] - placed.get(block.get(0))[2];
+        if (!block.stream().allMatch(room -> java.util.Arrays.equals(byNumber.apply(room), new int[]{placed.get(room)[1] + byX, placed.get(room)[2] + byY}))
+            || block.stream().anyMatch(room -> onto.stream().anyMatch(there -> placed.get(there)[1] == placed.get(room)[1] + byX && placed.get(there)[2] == placed.get(room)[2] + byY)))
+          continue;
+        for (Room room : block) {
+          placed.get(room)[0] = standing;
+          placed.get(room)[1] += byX;
+          placed.get(room)[2] += byY;
+        }
+        joined++;
+      }
+    return joined;
   }
 
   private boolean alike(int[] one, int[] other) {
@@ -453,8 +516,8 @@ public final class LeapMap {
 
   public synchronized String told() {
     places();
-    return (roomCells.length == 0 ? "salas por parecido; " : "salas por la celda " + java.util.Arrays.stream(roomCells).mapToObj(cell -> String.format("%04X", cell)).collect(java.util.stream.Collectors.joining(" con ")) + "; ") + String.format("%d salas en %d bloques; %d salidas por un lado, %d vueltas a una sala conocida, %d puertas que no cierran, %d salas reconocidas por sus vecinas, %d salas iguales que eran otra, %d vueltas dentro de la misma pantalla",
-        rooms.size(), blocks, bySides, backToKnown, unfitting, confirmed, onlyAlike, wentRound);
+    return (roomCells.length == 0 ? "salas por parecido; " : "salas por la celda " + java.util.Arrays.stream(roomCells).mapToObj(cell -> String.format("%04X", cell)).collect(java.util.stream.Collectors.joining(" con ")) + "; ") + String.format("%d salas en %d bloques (%d encajados por su número); %d salidas por un lado, %d vueltas a una sala conocida, %d puertas que no cierran, %d salas reconocidas por sus vecinas, %d salas iguales que eran otra, %d vueltas dentro de la misma pantalla",
+        rooms.size(), blocks, fitted, bySides, backToKnown, unfitting, confirmed, onlyAlike, wentRound);
   }
 
   private int wide() {
