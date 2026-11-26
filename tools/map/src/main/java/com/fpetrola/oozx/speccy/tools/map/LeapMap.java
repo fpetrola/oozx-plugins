@@ -32,7 +32,8 @@ import java.util.Map;
 /**
  * THE MAP BY THE PLAYER'S LEAPS, with no memory of the room. What is kept is rooms and the doors
  * walked through: when the column or the row goes from one end of its range to the other, having last
- * stepped towards that end, a room was left by that side, and the room come into lies beside it. That
+ * stepped towards that end and coming in where they went out -no further along that side than a step-,
+ * a room was left by that side, and the room come into lies beside it. That
  * is the surest thing known, so where rooms lie is not kept at all: it is worked out from the doors
  * each time.
  *
@@ -86,8 +87,12 @@ public final class LeapMap {
   private static final int SETTLED = 5;
   /** Pixel bytes changed in a tick from which the whole screen was drawn again. */
   private static final int REDRAWN = 1024;
-  /** The share of what stood still in two stays that has to be the same for them to be one room. */
-  private static final double ALIKE = 0.7;
+  /**
+   * The share of what stood still in two stays that has to be the same for them to be one room.
+   * Measured on sixteen games, at rooms come back into through a door walked before: the same room
+   * gives 0.9 or more -nearly always 1-, and different rooms of one game go up to 0.8 and over.
+   */
+  private static final double ALIKE = 0.9;
 
   private final Timeline timeline;
   private final PlayerPosition.Kept kept;
@@ -144,9 +149,12 @@ public final class LeapMap {
     area = new int[]{Math.max(0, least[0]), Math.min(31, most[0] + size[1] - 1), Math.max(0, least[1]) & ~7, Math.min(191, most[1] + size[3] - 1) | 7};
     int goingAcross = 0, goingDown = 0;
     for (int at = 1; at < ticks; at++) {
-      int sideways = leap(column[at - 1], column[at], least[0], most[0]), upOrDown = leap(row[at - 1], row[at], least[1], most[1]);
+      int sideways = leap(column[at - 1], column[at], least[0], most[0], 2), upOrDown = leap(row[at - 1], row[at], least[1], most[1], 15);
       // a way out is walked out by: the last step taken along it went towards the side left by
       if (sideways != 0 && sideways != goingAcross || upOrDown != 0 && upOrDown != goingDown)
+        sideways = upOrDown = 0;
+      // and the player comes in where they went out: along the side left by they are no further than a step away
+      if (sideways != 0 && Math.abs(row[at] - row[at - 1]) >= 16 || upOrDown != 0 && Math.abs(column[at] - column[at - 1]) > 2)
         sideways = upOrDown = 0;
       if (Math.abs(column[at] - column[at - 1]) <= 2 && column[at] != column[at - 1])
         goingAcross = Integer.signum(column[at] - column[at - 1]);
@@ -167,18 +175,26 @@ public final class LeapMap {
     }
     for (int address = Timeline.FROM; address < Timeline.FROM + Screens.SCREEN; address++)
       display[address - Timeline.FROM] = (byte) timeline.initial(address);
+    // the first tick holds all that was drawn before the game's clock began to run: a menu gone, the first room drawn
+    if (ticks > 0)
+      draw(0);
   }
 
   private boolean stepped(int at) {
     return Math.abs(column[at] - column[at - 1]) <= 2 && Math.abs(row[at] - row[at - 1]) < 16 && (column[at] != column[at - 1] || row[at] != row[at - 1]);
   }
 
-  /** +1 when the place goes from the far end of its range to the near one -left by the far side-, -1 the other way, 0 otherwise, and when the player never went that way at all. */
-  private static int leap(int from, int to, int least, int most) {
-    if (most <= least)
+  /**
+   * +1 when the place goes from the far end of its range to the near one -left by the far side-, -1 the
+   * other way, 0 otherwise, and when the player never went that way at all. A room is left where the
+   * screen ends, no further from the end than a step -a cabin that takes the player away stands inside
+   * the room-; where the player comes in is looser, as games put them some way into the next room.
+   */
+  private static int leap(int from, int to, int least, int most, int step) {
+    int into = (most - least) / 4;
+    if (into <= step)
       return 0;
-    int margin = (most - least) / 4;
-    return from >= most - margin && to <= least + margin ? 1 : from <= least + margin && to >= most - margin ? -1 : 0;
+    return from >= most - step && to <= least + into ? 1 : from <= least + step && to >= most - into ? -1 : 0;
   }
 
   /** One more tick of the game; false when there are none left. */
@@ -205,15 +221,20 @@ public final class LeapMap {
       // the room is drawn in the first ticks of the stay; what changes after that is something moving in it
       if (tick - entered == SETTLED - 1)
         Arrays.fill(moved, false);
-      for (int change = timeline.firstChange(tick); change < timeline.firstChange(tick + 1) && timeline.address(change) < Timeline.FROM + Screens.SCREEN; change++) {
-        int offset = timeline.address(change) - Timeline.FROM;
-        display[offset] = (byte) timeline.value(change);
-        if (offset < Screens.BITMAP)
-          moved[offset] = true;
-      }
+      draw(tick);
     }
     tick++;
     return true;
+  }
+
+  /** What a tick did to the screen. */
+  private void draw(int tick) {
+    for (int change = timeline.firstChange(tick); change < timeline.firstChange(tick + 1) && timeline.address(change) < Timeline.FROM + Screens.SCREEN; change++) {
+      int offset = timeline.address(change) - Timeline.FROM;
+      display[offset] = (byte) timeline.value(change);
+      if (offset < Screens.BITMAP)
+        moved[offset] = true;
+    }
   }
 
   /** The stay that ends here says which room it was, by the picture it leaves, and the door walked through to come into it is kept. */
@@ -271,6 +292,18 @@ public final class LeapMap {
     }
     if (stayed || now.screen == null)
       now.screen = display.clone();
+    for (int end = 0; end < 2 && way >= 0 && now != cameFrom; end++) {
+      // One end of this door looks like a room that could not lie there, and beyond the same door of that room lies one that looks like
+      // the other end: two rooms side by side twice over are the same two, and the world goes round -or the door is one that does not fit-.
+      Room doubted = end == 0 ? cameFrom : now, other = end == 0 ? now : cameFrom, like = doubted.looksLike;
+      Room beyond = like == null || like == other ? null : like.beyond[end == 0 ? way : way ^ 1];
+      if (beyond != null && beyond != doubted && (beyond == other || beyond.picture != null && other.picture != null && alike(beyond.picture, other.picture))) {
+        become(doubted, like);
+        if (beyond != other)
+          become(other, beyond);
+        confirmed++;
+      }
+    }
     if (way >= 0 && now != cameFrom) {
       Room from = cameFrom, to = now;
       if (doors.stream().noneMatch(door -> door.from == from && door.side == way && door.to == to))
@@ -319,13 +352,16 @@ public final class LeapMap {
           room.beyond[side] = known;
     for (Room room : rooms)
       if (room.looksLike == unknown)
-        room.looksLike = known;
+        room.looksLike = room == known ? null : known;
     for (Door door : doors) {
       door.from = door.from == unknown ? known : door.from;
       door.to = door.to == unknown ? known : door.to;
     }
+    doors.removeIf(door -> door.from == door.to);
     if (cameFrom == unknown)
       cameFrom = known;
+    if (now == unknown)
+      now = known;
   }
 
   /**
