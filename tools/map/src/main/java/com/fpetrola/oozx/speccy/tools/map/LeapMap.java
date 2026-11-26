@@ -90,7 +90,7 @@ public final class LeapMap {
   private final int ticks;
   private final WaysOut out;
   private final Stays stays;
-  private final int roomCell;
+  private final int[] roomCells;
   private final int[] roomTrail;
   private final Map<Integer, Room> numbered = new HashMap<>();
   private final int[] area;
@@ -114,15 +114,20 @@ public final class LeapMap {
   /** By the screen itself: a room's picture is painted once, and a room seen again has another screen. */
   private final Map<byte[], BufferedImage> painted = new java.util.IdentityHashMap<>();
 
-  /** With the cell the game keeps the room in, when that is known -a room is then the value it holds-, or -1: a room is then what its picture looks like. */
-  public LeapMap(Timeline timeline, PlayerPosition.Kept kept, int roomCell) {
+  /** With the cells the game keeps the room in, when they are known -a room is then what they hold-, or none: a room is then what its picture looks like. */
+  public LeapMap(Timeline timeline, PlayerPosition.Kept kept, int... roomCells) {
     this.timeline = timeline;
     this.kept = kept;
-    this.roomCell = roomCell;
-    roomTrail = roomCell < 0 ? null : timeline.trail(roomCell);
+    this.roomCells = roomCells;
+    roomTrail = roomCells.length == 0 ? null : new int[timeline.ticks()];
+    for (int cell = 0; cell < roomCells.length; cell++) {
+      int[] trail = timeline.trail(roomCells[cell]);
+      for (int at = 0; at < roomTrail.length; at++)
+        roomTrail[at] |= trail[at] << 8 * cell;
+    }
     ticks = timeline.ticks();
     out = new WaysOut(timeline, kept);
-    stays = new Stays(timeline, out);
+    stays = new Stays(timeline, out, this::left);
     area = out.area();
     for (int address = Timeline.FROM; address < Timeline.FROM + Screens.SCREEN; address++)
       display[address - Timeline.FROM] = (byte) timeline.initial(address);
@@ -131,11 +136,19 @@ public final class LeapMap {
       draw(0);
   }
 
+  /**
+   * Whether a room is left at a tick: by a way out, or because a cell that tells apart rooms of one
+   * number changes -the player is carried to another room with nothing on the screen to show it-.
+   */
+  private boolean left(int tick) {
+    return out.left(tick) || roomTrail != null && roomTrail[tick] >> 8 != roomTrail[tick - 1] >> 8;
+  }
+
   /** One more tick of the game; false when there are none left. */
   public synchronized boolean advance() {
     if (tick > ticks)
       return false;
-    if (tick == ticks || out.left(tick)) {
+    if (tick == ticks || left(tick)) {
       settle();
       if (tick < ticks) {
         cameFrom = now;
@@ -432,7 +445,7 @@ public final class LeapMap {
 
   public synchronized String told() {
     places();
-    return (roomCell < 0 ? "salas por parecido; " : String.format("salas por la celda %04X; ", roomCell)) + String.format("%d salas en %d bloques; %d salidas por un lado, %d vueltas a una sala conocida, %d puertas que no cierran, %d salas reconocidas por sus vecinas, %d salas iguales que eran otra, %d vueltas dentro de la misma pantalla",
+    return (roomCells.length == 0 ? "salas por parecido; " : "salas por la celda " + java.util.Arrays.stream(roomCells).mapToObj(cell -> String.format("%04X", cell)).collect(java.util.stream.Collectors.joining(" con ")) + "; ") + String.format("%d salas en %d bloques; %d salidas por un lado, %d vueltas a una sala conocida, %d puertas que no cierran, %d salas reconocidas por sus vecinas, %d salas iguales que eran otra, %d vueltas dentro de la misma pantalla",
         rooms.size(), blocks, bySides, backToKnown, unfitting, confirmed, onlyAlike, wentRound);
   }
 

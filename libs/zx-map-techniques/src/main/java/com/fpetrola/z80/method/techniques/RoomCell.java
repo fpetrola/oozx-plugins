@@ -61,15 +61,88 @@ public final class RoomCell implements Technique {
           + " the cell's values fill: the room cells give 65% to 100%, the other cells 20% and less"))
       .knob(Knob.of("times.come.back", 10, "times a room has to be come back to in the recording for the cell"
           + " to be proven: a short recording walks through a few rooms once and tells nothing either way"))
+      .knob(Knob.of("rooms.one.door.leads.to", 3, "rooms one door of a number has to lead to for the number to be several"
+          + " rooms: two may be one of the game's doors that lead elsewhere now and then"))
       .frozenIn("CoordinatesTest");
 
   public Decl decl() {
     return DECL;
   }
 
-  /** The cell the board says the room is kept in, when it is proven; -1 while it is not. */
-  public static int on(Blackboard board) {
-    return board.ofType("room_cell").stream().filter(fact -> fact.proof().holds()).mapToInt(Fact::lo).findFirst().orElse(-1);
+  /**
+   * The cells the board says the room is kept in, when that is proven: the one that numbers the rooms
+   * and, where the game uses a number for several rooms, the one that tells those apart. None while
+   * nothing is proven.
+   */
+  public static int[] on(Blackboard board) {
+    return java.util.stream.Stream.of("room_cell", "room_apart").flatMap(type -> board.ofType(type).stream()).filter(fact -> fact.proof().holds()).mapToInt(Fact::lo).toArray();
+  }
+
+  /** what a cell held in the middle of each stay. */
+  private static int[] heldIn(Timeline timeline, List<Stays.Stay> stays, int cell) {
+    int[] trail = timeline.trail(cell), held = new int[stays.size()];
+    for (int at = 0; at < held.length; at++)
+      held[at] = trail[Math.min(timeline.ticks() - 1, (stays.get(at).from() + stays.get(at).to()) / 2)];
+    return held;
+  }
+
+  /** for each door -a room walked out of by a side- the rooms it was seen to lead to, with the room left and the room come into told by what they are given as. */
+  private static Map<Long, TreeSet<Long>> doors(List<Stays.Stay> stays, long[] left, long[] cameInto) {
+    Map<Long, TreeSet<Long>> leadsTo = new HashMap<>();
+    for (int at = 1; at < left.length; at++)
+      if (stays.get(at).side() >= 0 && cameInto[at] != left[at - 1])
+        leadsTo.computeIfAbsent(left[at - 1] << 2 | stays.get(at).side(), door -> new TreeSet<>()).add(cameInto[at]);
+    return leadsTo;
+  }
+
+  /**
+   * A NUMBER THAT IS SEVERAL ROOMS: a room one door of which leads to three rooms or more is not one
+   * room -the game uses the number again: the room the player is carried in from one level to the
+   * next-. The cell that tells those apart changes only while the player is in such a room, never
+   * anywhere else, and with what it holds when the room is left every door of the number leads to one
+   * room. Of the cells that do, the one with the fewest values, and the lowest; -1 when no number is
+   * several rooms or no cell tells them apart.
+   */
+  private int tellingApart(Timeline timeline, List<Stays.Stay> stays, int roomCell, StringBuilder report) {
+    int ticks = timeline.ticks();
+    int[] room = heldIn(timeline, stays, roomCell), roomAt = timeline.trail(roomCell);
+    long[] alone = java.util.Arrays.stream(room).asLongStream().toArray();
+    TreeSet<Integer> several = new TreeSet<>();
+    doors(stays, alone, alone).forEach((door, rooms) -> {
+      if (rooms.size() >= DECL.knob("rooms.one.door.leads.to").value())
+        several.add((int) (door >> 2));
+    });
+    if (several.isEmpty())
+      return -1;
+    int best = -1, fewest = Integer.MAX_VALUE;
+    for (int cell = Screen.END; cell < 0x10000; cell++) {
+      int[] changes = timeline.changesOf(cell);
+      if (cell == roomCell || changes.length < 2 || changes.length > stays.size())
+        continue;
+      boolean onlyInThem = true;
+      TreeSet<Integer> values = new TreeSet<>();
+      for (int change : changes) {
+        int at = Math.min(ticks - 1, change >>> 8);
+        values.add(change & 0xff);
+        // what happens before the first room is left is the game starting, not the player being carried
+        onlyInThem &= at <= stays.get(0).to() || several.contains(roomAt[at]) && several.contains(roomAt[Math.max(0, at - 1)]);
+      }
+      if (!onlyInThem || values.size() >= fewest)
+        continue;
+      int[] trail = timeline.trail(cell);
+      long[] left = new long[room.length], cameInto = new long[room.length];
+      for (int at = 0; at < room.length; at++) {
+        left[at] = (long) trail[Math.min(ticks - 1, stays.get(at).to() - 1)] << 8 | room[at];
+        cameInto[at] = (long) trail[stays.get(at).from()] << 8 | room[at];
+      }
+      if (doors(stays, left, cameInto).entrySet().stream().allMatch(door -> door.getValue().size() == 1 || !several.contains((int) (door.getKey() >> 2 & 0xff)))) {
+        best = cell;
+        fewest = values.size();
+      }
+    }
+    report.append(String.format("  the numbers %s are several rooms each -one door of theirs leads to three rooms or more-; %s%n", several,
+        best < 0 ? "no cell tells them apart" : String.format("%04X tells them apart, with %d values", best, fewest)));
+    return best;
   }
 
   private record Candidate(int cell, double changesAtWaysOut, int values, int least, int greatest, int cameBack, int sameRoom) {
@@ -92,7 +165,8 @@ public final class RoomCell implements Technique {
     if (kept == null)
       return Result.of(List.of(), Map.of(), "===== ROOM CELL =====\n  nothing says where the player is, so nothing says when a room is left\n");
     int ticks = timeline.ticks(), near = (int) DECL.knob("near.a.way.out").value();
-    Stays stays = new Stays(timeline, new WaysOut(timeline, kept));
+    WaysOut out = new WaysOut(timeline, kept);
+    Stays stays = new Stays(timeline, out, out::left);
     List<Stays.Stay> all = stays.all();
     boolean[] byAChange = new boolean[ticks + 1];
     int walked = 0;
@@ -153,6 +227,10 @@ public final class RoomCell implements Technique {
     report.append(String.format("  %04X: %s (%s)%n", best.cell, proof.verdict(), proof.reason()));
     Fact fact = Fact.of(8, DECL.name(), "room_cell", String.format("%04X", best.cell), best.cell, best.cell,
         proof.with("came_back", best.cameBack).with("same_room", best.sameRoomShare()).with("fills", best.fills()).with("changes_at", best.changesAtWaysOut));
-    return Result.of(List.of(fact), Map.of("cell", best.cell), report.toString());
+    int apart = proof.holds() ? tellingApart(timeline, all, best.cell, report) : -1;
+    if (apart < 0)
+      return Result.of(List.of(fact), Map.of("cell", best.cell), report.toString());
+    return Result.of(List.of(fact, Fact.of(8, DECL.name(), "room_apart", String.format("%04X", apart), apart, apart,
+        Proof.proven("a number of the room cell is several rooms; this cell changes only while the player is in one of them, and with it each of its doors leads to one room").with("room_cell", best.cell))), Map.of("cell", best.cell, "apart", apart), report.toString());
   }
 }

@@ -138,7 +138,7 @@ class TheCoordinatesOfManyGamesTest {
   }
 
   /** The map by the player's leaps, made a tick at a time to the end of the recording and drawn. */
-  private static String byLeaps(Timeline timeline, PlayerPosition.Kept kept, int roomCell, File into) throws Exception {
+  private static String byLeaps(Timeline timeline, PlayerPosition.Kept kept, int[] roomCell, File into) throws Exception {
     LeapMap map = new LeapMap(timeline, kept, roomCell);
     while (map.advance()) {
     }

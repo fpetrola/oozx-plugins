@@ -51,7 +51,8 @@ public final class Stays {
   private final List<Stay> stays = new ArrayList<>();
   private final int[] area;
 
-  public Stays(Timeline timeline, WaysOut out) {
+  /** The stays between the ticks a room is left at: those the ways out say, or those and more -a room left with nothing on the screen to show it-. */
+  public Stays(Timeline timeline, WaysOut out, java.util.function.IntPredicate left) {
     area = out.area();
     int ticks = timeline.ticks(), entered = 0;
     byte[] display = new byte[BITMAP];
@@ -59,7 +60,7 @@ public final class Stays {
     for (int offset = 0; offset < BITMAP; offset++)
       display[offset] = (byte) timeline.initial(Timeline.FROM + offset);
     for (int tick = 0; tick <= ticks; tick++) {
-      if (tick > 0 && (tick == ticks || out.left(tick))) {
+      if (tick > 0 && (tick == ticks || left.test(tick))) {
         int[] picture = tick - entered < SETTLED ? null : new int[BITMAP];
         for (int offset = 0; picture != null && offset < BITMAP; offset++)
           picture[offset] = moved[offset] ? -1 : display[offset] & 0xff;
