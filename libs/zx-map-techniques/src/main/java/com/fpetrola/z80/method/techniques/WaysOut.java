@@ -60,6 +60,13 @@ public final class WaysOut {
     }
     int[] size = ticks == 0 ? new int[4] : kept.box(xs[0], ys[0]);
     area = new int[]{Math.max(0, least[0]), Math.min(31, most[0] + size[1] - 1), Math.max(0, least[1]) & ~7, Math.min(191, most[1] + size[3] - 1) | 7};
+    // A place the player never walked to is no place: some games put the player away, off where the game is played, while
+    // the next room is drawn. They are where they were until they are put back, and the way out is from there to there.
+    for (int at = 1; at < ticks; at++)
+      if (column[at] < least[0] || column[at] > most[0] || row[at] < least[1] || row[at] > most[1]) {
+        column[at] = column[at - 1];
+        row[at] = row[at - 1];
+      }
     int goingAcross = 0, goingDown = 0;
     for (int at = 1; at < ticks; at++) {
       int sideways = leap(column[at - 1], column[at], least[0], most[0], 2), upOrDown = leap(row[at - 1], row[at], least[1], most[1], 15);
