@@ -127,6 +127,21 @@ class LiveRecordingTest {
     return bordes;
   }
 
+  /**
+   * The fetch counter is an int and wraps after 2^31 fetches, some 250,000 frames: Chuckie Egg's
+   * four-hour recording stopped at frame 251643, one frame never closing.
+   */
+  @Test
+  void los_frames_se_cierran_despues_de_que_el_contador_de_fetches_da_la_vuelta() {
+    RZXPlayerIO io = new RZXPlayerIO();
+    io.setup(grabacion());
+    java.util.function.IntPredicate corte = io.getInterruptionCondition();
+    int desde = Integer.MAX_VALUE - 20_000, cerrados = 0;
+    for (int paso = 0; paso < 100_000 && cerrados < 8; paso++)
+      cerrados += corte.test(desde + paso) ? 1 : 0;
+    assertEquals(8, cerrados, "frames closed across the wrap of the fetch counter");
+  }
+
   @Test
   void cada_frame_vivo_queda_grabado_con_sus_lecturas() {
     RZXPlayerIO io = enVivo(false);
