@@ -81,6 +81,8 @@ class TheCoordinatesOfManyGamesTest {
           board.ofType("autonomous").forEach(f -> onTheirOwn.put(f.lo(), String.valueOf(f.proof().evidence().get("kind"))));
           java.util.Set<Integer> human = new java.util.TreeSet<>();
           board.ofType("human_moves").forEach(f -> human.add(f.lo()));
+          Map<Integer, String> notThePlayer = new java.util.TreeMap<>();
+          board.ofType("not_the_player").forEach(f -> notThePlayer.put(f.lo(), String.valueOf(f.proof().evidence().get("why"))));
           for (JsonNode told : truth.get("juegos"))
             if (told.get("grabacion").asText().equals(game.get("grabacion").asText()) && told.get("jugador").size() > 0) {
               List<Integer> acceptable = new ArrayList<>();
@@ -94,6 +96,8 @@ class TheCoordinatesOfManyGamesTest {
                   for (JsonNode cell : told.get(field).isArray() ? told.get(field) : List.of(told.get(field)))
                     if (onTheirOwn.containsKey(Integer.decode(cell.asText())))
                       missed.add(name + ": " + cell.asText() + " is taken for a " + onTheirOwn.get(Integer.decode(cell.asText())));
+                    else if (!field.equals("sala") && notThePlayer.containsKey(Integer.decode(cell.asText())))
+                      missed.add(name + ": " + cell.asText() + " is not the player because " + notThePlayer.get(Integer.decode(cell.asText())));
               boolean right = !xs.isEmpty() && acceptable.contains(xs.get(0).lo()) && (told.get("jugador").size() < 2 || acceptable.contains(ys.get(0).lo()));
               known = right ? "coincide" : "NO COINCIDE";
               if (!right)
@@ -103,7 +107,7 @@ class TheCoordinatesOfManyGamesTest {
               String.valueOf(pairs.stream().filter(p -> p.proof().holds()).count()), String.valueOf(pairs.stream().filter(p -> !p.proof().holds()).count()),
               xs.isEmpty() ? "-" : xs.get(0).key() + " " + xs.get(0).proof().evidence().get("read"), ys.isEmpty() ? "-" : ys.get(0).key() + " " + ys.get(0).proof().evidence().get("read"),
               xs.isEmpty() ? "ninguno" : xs.get(0).proof().verdict() + ": " + xs.get(0).proof().reason(), known, String.valueOf((System.currentTimeMillis() - started) / 1000),
-              candidates(timeline, board, onTheirOwn.keySet()) + "; se mueven como persona " + human.size()
+              candidates(timeline, board, onTheirOwn.keySet(), notThePlayer.keySet()) + "; se mueven como persona " + human.size()
                   + (xs.isEmpty() ? "" : human.contains(xs.get(0).lo()) ? " (la X hallada entre ellas)" : " (la X hallada NO)"),
               "se mueven solas: " + onTheirOwn.values().stream().collect(java.util.stream.Collectors.groupingBy(k -> k, java.util.TreeMap::new, java.util.stream.Collectors.counting()))
                   + (xs.isEmpty() ? "" : onTheirOwn.containsKey(xs.get(0).lo()) || onTheirOwn.containsKey(ys.get(0).lo()) ? "; EL JUGADOR HALLADO ENTRE ELLAS" : "")));
@@ -124,23 +128,26 @@ class TheCoordinatesOfManyGamesTest {
       dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", null);
     }
     Files.write(TABLE, rows);
-    assertTrue(missed.isEmpty(), "the player was not found where the truth says, a cell of the truth moves on its own or its column not as a person, in " + missed + "; see " + TABLE.toAbsolutePath());
+    assertTrue(missed.isEmpty(), "the player was not found where the truth says, or a cell of the truth moves on its own, in " + missed + "; see " + TABLE.toAbsolutePath());
   }
 
   /** how many cells change, and follow the screen, before and after taking away those that move on their own. */
-  private static String candidates(Timeline timeline, Blackboard board, java.util.Set<Integer> onTheirOwn) {
+  private static String candidates(Timeline timeline, Blackboard board, java.util.Set<Integer> onTheirOwn, java.util.Set<Integer> notThePlayer) {
     java.util.BitSet copies = new java.util.BitSet(0x10000), axis = new java.util.BitSet(0x10000);
     board.ofType("screen_copy").forEach(f -> copies.set(f.lo(), f.hi() + 1));
     board.ofType("screen_column").forEach(f -> axis.set(f.lo()));
     board.ofType("screen_row").forEach(f -> axis.set(f.lo()));
-    int changing = 0, changingLeft = 0, followed = axis.cardinality(), followedLeft = 0;
+    int changing = 0, changingLeft = 0, changingNotThePlayer = 0, followed = axis.cardinality(), followedLeft = 0, followedNotThePlayer = 0;
     for (int cell = 0x5B00; cell < 0x10000; cell++) {
-      boolean moves = !copies.get(cell) && timeline.changesOf(cell).length >= 20;
+      boolean moves = !copies.get(cell) && timeline.changesOf(cell).length >= 20, left = !onTheirOwn.contains(cell), player = left && !notThePlayer.contains(cell);
       changing += moves ? 1 : 0;
-      changingLeft += moves && !onTheirOwn.contains(cell) ? 1 : 0;
-      followedLeft += axis.get(cell) && !onTheirOwn.contains(cell) ? 1 : 0;
+      changingLeft += moves && left ? 1 : 0;
+      changingNotThePlayer += moves && player ? 1 : 0;
+      followedLeft += axis.get(cell) && left ? 1 : 0;
+      followedNotThePlayer += axis.get(cell) && player ? 1 : 0;
     }
-    return String.format("cambian %d, quedan %d; la pantalla sigue %d, quedan %d", changing, changingLeft, followed, followedLeft);
+    return String.format("cambian %d, sin las solas %d, pueden ser el jugador %d; la pantalla sigue %d, sin las solas %d, pueden ser el jugador %d",
+        changing, changingLeft, changingNotThePlayer, followed, followedLeft, followedNotThePlayer);
   }
 
   /**

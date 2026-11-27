@@ -36,8 +36,8 @@ import java.util.Map;
 /**
  * WHAT THE KEYS GOVERN, among what moves on the screen: a place one key sends one way and another
  * the other -its steps under each, as places and not as bytes-, or one a key sets going from rest.
- * A guardian goes its way whatever is held. Asked of the cells of the pairs the screen follows, and of
- * every other cell it follows that does not move on its own: of every cell of memory, buffers and
+ * A guardian goes its way whatever is held. Asked of the cells the screen follows, in pairs or not, but
+ * those that move on their own or are told not to be the player: of every cell of memory, buffers and
  * counters would crowd in.
  */
 public final class GovernedByKeys implements Technique {
@@ -63,19 +63,20 @@ public final class GovernedByKeys implements Technique {
     Timeline timeline = capture.timeline();
     if (timeline == null)
       return Result.noData("this run has no timeline: the keys read in each tick are in it");
+    java.util.Set<Integer> notThePlayer = new java.util.HashSet<>();
+    for (String type : new String[]{"autonomous", "not_the_player"})
+      board.ofType(type).forEach(fact -> notThePlayer.add(fact.lo()));
     Map<Integer, Fact> axis = new LinkedHashMap<>();
     for (Fact pair : board.ofType("on_screen"))
       for (String role : new String[]{"x", "y"}) {
         int cell = (Integer) pair.proof().evidence().get(role);
         for (Fact line : board.ofType("x".equals(role) ? "screen_column" : "screen_row"))
-          if (line.lo() == cell)
+          if (line.lo() == cell && !notThePlayer.contains(cell))
             axis.put(cell, line);
       }
-    java.util.Set<Integer> onTheirOwn = new java.util.HashSet<>();
-    board.ofType("autonomous").forEach(fact -> onTheirOwn.add(fact.lo()));
     for (String type : new String[]{"screen_column", "screen_row"})
       for (Fact line : board.ofType(type))
-        if (!onTheirOwn.contains(line.lo()))
+        if (!notThePlayer.contains(line.lo()))
           axis.putIfAbsent(line.lo(), line);
     return remembered.unless(List.copyOf(axis.values()), () -> governed(axis, timeline));
   }

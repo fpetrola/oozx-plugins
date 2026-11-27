@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * cells are found, and nothing else is taken for them.
  */
 class CoordinatesScenarioTest {
-  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
+  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
   private static final int MIRRORED = screen(10, 60);
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
 
@@ -47,7 +47,7 @@ class CoordinatesScenarioTest {
     assertTrue(run.clean(), "falls " + run.falls() + ", broken " + run.brokenChecks());
     assertEquals(List.of("9000 proven"), said(run, "player_x"));
     assertEquals(List.of("9001 proven"), said(run, "player_y"));
-    assertEquals(2, run.board().ofType("on_screen").size(), "the player and the guardian");
+    assertEquals(3, run.board().ofType("on_screen").size(), "the player, his column in pixels with his row, and the guardian");
     assertEquals(List.of(BUFFER), run.board().ofType("screen_copy").stream().map(Fact::lo).toList());
   }
 
@@ -93,6 +93,19 @@ class CoordinatesScenarioTest {
     assertEquals(List.of("9001 not for sure"), said(run, "player_y").stream().map(s -> s.startsWith("9001 ") && !s.endsWith("proven") ? "9001 not for sure" : s).toList());
   }
 
+  /**
+   * Jack the Nipper II: a guardian the keys turn now and then makes a pair, and the player, not drawn at
+   * every step, makes none though a person walks him, holding keys and resting as long as they please.
+   * The guardian does not move as a person moves it: the player is the column that does, not for sure.
+   */
+  @Test
+  void aPairTheKeysGovernLessThanACellTheyWalkIsNoSurePlayer() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.A_GUARDIAN_THE_KEYS_NUDGE)));
+    List<String> told = said(run, "player_x");
+    assertEquals(1, told.size(), "one player");
+    assertTrue(told.get(0).startsWith("9000 ") && !told.get(0).endsWith("proven"), "the column a person walks, not for sure: " + told);
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -101,9 +114,11 @@ class CoordinatesScenarioTest {
    * 1200 ticks: right for a while, left for a while, a jump every so often; one byte of the screen the
    * guardian crosses is kept in a buffer too. When pushed, the player is drawn where he was the tick
    * before, his place is copied as he is drawn, and every 101 ticks the copy holds another word for ten.
-   * By address, his two cells hold the address of his place in a copy of the screen at 8000.
+   * By address, his two cells hold the address of his place in a copy of the screen at 8000. His column
+   * is kept in pixels too, as Wanted: Monty Mole keeps it on screen besides in the room, and, when he only
+   * walks, where it was before its last step, as Sir Fred keeps it.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -115,25 +130,49 @@ class CoordinatesScenarioTest {
     draw(memory, x, y, 1);
     draw(memory, guardian, height, 1);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
-    for (int tick = 0; tick < 1200; tick++) {
-      long keys = nobodyPlays ? 0 : (tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0) | (tick % 53 == 5 || tick % 61 == 3 ? JUMP : 0);
-      boolean undrawn = play == Play.NOT_ALWAYS_DRAWN && tick % 40 >= 10 && tick % 40 < 14;
+    boolean byAPerson = play == Play.A_GUARDIAN_THE_KEYS_NUDGE;
+    long seed = 12345, held = 0;
+    int holding = 0, resting = 0, pixel = x * 8;
+    for (int tick = 0; tick < (byAPerson ? 6000 : 1200); tick++) {
+      seed = seed * 6364136223846793005L + 1442695040888963407L;
+      int chance = (int) (seed >>> 33);
+      if (byAPerson && holding > 0 && --holding == 0)
+        resting = chance % 41;
+      else if (byAPerson && holding == 0 && (resting == 0 || --resting == 0)) {
+        holding = 1 + chance % 60;
+        held = chance / 60 % 2 == 0 ? RIGHT : LEFT;
+      }
+      long walk = byAPerson ? (holding > 0 ? held : 0) : tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0;
+      long keys = nobodyPlays ? 0 : walk | (tick % 53 == 5 || tick % 61 == 3 ? JUMP : 0);
+      boolean undrawn = (play == Play.NOT_ALWAYS_DRAWN || byAPerson) && tick % 40 >= 10 && tick % 40 < (byAPerson ? 12 : 14);
       if (!undrawn)
         draw(memory, drawnX, drawnY, 0);
       draw(memory, guardian, height, 0);
       int wasX = x, wasY = y;
-      if ((keys & RIGHT) != 0 && x < 29) x++;
-      if ((keys & LEFT) != 0 && x > 1) x--;
+      if (byAPerson) {
+        pixel = Math.max(8, Math.min(232, pixel + ((keys & RIGHT) != 0 ? 1 : (keys & LEFT) != 0 ? -1 : 0)));
+        x = pixel / 8;
+      } else {
+        if ((keys & RIGHT) != 0 && x < 29) x++;
+        if ((keys & LEFT) != 0 && x > 1) x--;
+      }
       if ((keys & JUMP) != 0 && rising == 0) rising = 40;
       if (rising > 0) y += rising-- > 20 ? -2 : 2;
       if (guardian == 3 || guardian == 20) way = guardian == 3 ? 1 : -1;
+      else if (play == Play.A_GUARDIAN_THE_KEYS_NUDGE && tick % 16 == 0 && keys != 0)
+        way = (keys & RIGHT) != 0 ? 1 : (keys & LEFT) != 0 ? -1 : way;
       guardian += way;
       if (height == 40 || height == 80) fall = height == 40 ? 2 : -2;
       height += fall;
       keep(memory, play, x, y);
+      if (byAPerson)
+        memory[X] = pixel;
       memory[GUARDIAN_X] = guardian;
       memory[GUARDIAN_Y] = height;
       memory[COUNTER] = tick % 19;
+      memory[X_IN_PIXELS] = x * 8 + 4 & 0xFF;
+      if (play == Play.WALKS && x != wasX)
+        memory[X_WAS] = wasX;
       if (!undrawn) {
         drawnX = pushed ? wasX : x;
         drawnY = pushed ? wasY : y;

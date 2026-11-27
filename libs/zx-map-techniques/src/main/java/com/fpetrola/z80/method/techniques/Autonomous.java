@@ -73,7 +73,7 @@ public final class Autonomous implements Technique {
           Proof.proven("its " + changes.length + " changes are those of a " + kind).with("kind", kind)));
     }
     Map<String, Object> data = new LinkedHashMap<>(byKind);
-    return Result.of(facts, data, String.format("===== AUTONOMOUS =====%n  %s%n", byKind));
+    return Result.of(facts, data, String.format("===== AUTONOMOUS =====%n  %s%n%s", byKind, Screen.named(facts, "kind")));
   }
 
   private static boolean changesWithNoKey(Timeline timeline, int[] changes) {

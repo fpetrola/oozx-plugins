@@ -99,6 +99,14 @@ final class Screen {
     return false;
   }
 
+  /** the first cells of the facts, each with what its proof says under that name, one line for a report. */
+  static String named(java.util.List<Fact> facts, String what) {
+    StringBuilder line = new StringBuilder();
+    for (Fact fact : facts.subList(0, Math.min(facts.size(), 24)))
+      line.append(String.format(" %04X %s;", fact.lo(), fact.proof().evidence().get(what)));
+    return facts.isEmpty() ? "" : "  " + line.toString().trim() + (facts.size() > 24 ? " ..." : "") + "\n";
+  }
+
   /**
    * What a technique told the last time, told again when it reads the same facts off the board: the
    * engine does as much for the techniques that read nothing, and a round that changed nothing for
