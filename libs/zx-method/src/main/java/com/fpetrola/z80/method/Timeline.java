@@ -126,6 +126,20 @@ public final class Timeline {
     return byCell[address - FROM];
   }
 
+  /** what the cell held at the end of the tick. */
+  public int heldAt(int address, int tick) {
+    int[] changes = changesOf(address);
+    int low = 0, high = changes.length;
+    while (low < high) {
+      int middle = (low + high) >>> 1;
+      if (changes[middle] >>> 8 <= tick)
+        low = middle + 1;
+      else
+        high = middle;
+    }
+    return low == 0 ? initial(address) : changes[low - 1] & 0xff;
+  }
+
   /** what the cell held at the end of every tick. */
   public int[] trail(int address) {
     int[] trail = new int[ticks()];

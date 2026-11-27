@@ -42,8 +42,9 @@ import java.util.TreeSet;
  * since a game half walked has only seen some of its rooms. Rooms that look the same have different
  * values in the cell, which their pictures cannot tell.
  *
- * <p>A recording that comes back to few rooms cannot tell: nothing is proven from it, and nothing
- * is refuted either.
+ * <p>A recording that comes back to few rooms cannot tell, unless the game knew which room it went
+ * into before leaving: see {@link #toldBeforeLeaving}. Otherwise nothing is proven from it, and
+ * nothing is refuted either.
  */
 public final class RoomCell implements Technique {
   private static final Decl DECL = Decl.phase(8)
@@ -61,6 +62,8 @@ public final class RoomCell implements Technique {
           + " holds a value again: the room cells of the games walked well give 94% to 100%"))
       .knob(Knob.of("times.come.back", 10, "times a room has to be come back to in the recording for the cell"
           + " to be proven: a short recording walks through a few rooms once and tells nothing either way"))
+      .knob(Knob.of("ways.out.told", 10, "ways out whose new room the game knew before leaving that prove the cell"
+          + " in a recording that comes back to few rooms: Wanted: Monty Mole tells 26 of 26 and comes back 7 times"))
       .knob(Knob.of("rooms.one.door.leads.to", 3, "rooms one door of a number has to lead to for the number to be several"
           + " rooms: two may be one of the game's doors that lead elsewhere now and then"))
       .frozenIn("CoordinatesTest");
@@ -145,6 +148,53 @@ public final class RoomCell implements Technique {
     return best;
   }
 
+  /**
+   * THE GAME KNEW THE NEXT ROOM: leaving by a side, the cell takes a value it could be told before
+   * leaving. Either it was waiting in a cell of that side's own -a table of neighbours: Jet Set Willy
+   * 80E9..80EC, Wanted: Monty Mole C520..C523, Rex- or it is the room left plus a step of that side's
+   * own that the opposite side undoes -a grid: Dynamite Dan ±1 and ±8, Abu Simbel ±1 and ±5-. A count
+   * of visits steps the same way out of every side, and no copy of the room waits in a cell per side.
+   * How many ways out the sides that tell told; 0 when no two sides tell.
+   */
+  private static int toldBeforeLeaving(Timeline timeline, List<Stays.Stay> stays, int cell, int near, double share) {
+    int ticks = timeline.ticks(), byTable = 0, told = 0;
+    int[] step = new int[4];
+    for (int side = 0; side < 4; side++) {
+      Map<Integer, Integer> steps = new HashMap<>();
+      java.util.BitSet waiting = null;
+      int changed = 0;
+      for (int at = 1; at < stays.size(); at++) {
+        if (stays.get(at).side() != side)
+          continue;
+        int before = Math.max(0, stays.get(at - 1).to() - 1 - near), was = timeline.heldAt(cell, before);
+        int now = timeline.heldAt(cell, Math.min(ticks - 1, (stays.get(at).from() + stays.get(at).to()) / 2));
+        if (was == now)
+          continue;
+        changed++;
+        steps.merge((now - was) & 0xff, 1, Integer::sum);
+        if (waiting == null) {
+          waiting = new java.util.BitSet();
+          for (int other = Screen.END; other < 0x10000; other++)
+            if (other != cell && timeline.heldAt(other, before) == now)
+              waiting.set(other);
+        } else
+          for (int other = waiting.nextSetBit(0); other >= 0; other = waiting.nextSetBit(other + 1))
+            if (timeline.heldAt(other, before) != now)
+              waiting.clear(other);
+      }
+      Map.Entry<Integer, Integer> most = steps.entrySet().stream().max(Map.Entry.comparingByValue()).orElse(null);
+      if (waiting != null && !waiting.isEmpty()) {
+        byTable++;
+        told += changed;
+      } else if (most != null && most.getKey() != 0 && most.getValue() >= share * changed) {
+        step[side] = most.getKey();
+        told += most.getValue();
+      }
+    }
+    boolean grid = step[0] != 0 && (step[0] + step[1] & 0xff) == 0 || step[2] != 0 && (step[2] + step[3] & 0xff) == 0;
+    return byTable >= 2 || grid ? told : 0;
+  }
+
   private record Candidate(int cell, double changesAtWaysOut, int values, int least, int greatest, int cameBack, int sameRoom) {
     double fills() {
       return (double) values / (greatest - least + 1);
@@ -223,7 +273,9 @@ public final class RoomCell implements Technique {
     Candidate best = candidates.get(0);
     String how = String.format("the same room %d of the %d times it holds a value again, %d values in %d..%d, changes at %.0f%% of %d ways out",
         best.sameRoom, best.cameBack, best.values, best.least, best.greatest, best.changesAtWaysOut * 100, walked);
-    Proof proof = best.cameBack < comeBackAtLeast ? Proof.ambiguous("the recording comes back to too few rooms to tell; " + how)
+    int told = best.cameBack < comeBackAtLeast && best.sameRoomShare() >= sameRoomAtLeast ? toldBeforeLeaving(timeline, all, best.cell, near, sameRoomAtLeast) : 0;
+    Proof proof = told >= DECL.knob("ways.out.told").value() ? Proof.proven("the game knew the room it went into before leaving, in " + told + " ways out; " + how)
+        : best.cameBack < comeBackAtLeast ? Proof.ambiguous("the recording comes back to too few rooms to tell; " + how)
         : best.sameRoomShare() < sameRoomAtLeast ? Proof.ambiguous("the same value does not always show the same room; " + how)
         : Proof.proven("it changes only when a room is left and the same value shows the same room; " + how);
     report.append(String.format("  %04X: %s (%s)%n", best.cell, proof.verdict(), proof.reason()));
