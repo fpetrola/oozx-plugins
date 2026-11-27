@@ -100,6 +100,9 @@ public final class LeapMap {
   private final int[] area;
   private final List<Room> rooms = new ArrayList<>();
   private final byte[] display = new byte[Screens.SCREEN];
+  /** The screen as it was the last tick the game held the number it then left, and that number: the room's picture, when the game draws the next room before the player is seen to leave. */
+  private byte[] lastHeld;
+  private int lastHeldNumber = -1, lastHeldAt;
   private Room now = new Room(), cameFrom = now;
 
   {
@@ -156,6 +159,11 @@ public final class LeapMap {
   public synchronized boolean advance() {
     if (tick > ticks)
       return false;
+    if (roomTrail != null && tick < ticks && roomTrail[tick] != roomTrail[tick - 1]) {
+      lastHeld = display.clone();
+      lastHeldNumber = roomTrail[tick - 1];
+      lastHeldAt = tick;
+    }
     if (tick == ticks || left(tick)) {
       settle();
       if (tick < ticks) {
@@ -200,11 +208,12 @@ public final class LeapMap {
     else
       byItsPicture(stay.picture(), known);
     // By its number a room is the same room whatever the screen shows, and what shows is not always the room: a terminal opened in it,
-    // a death. Its picture is that of a stay walked into, when there was one; of the longest stay otherwise.
+    // a death. Its picture is that of a stay walked into, when there was one; of the longest stay otherwise. And it is the screen of
+    // the last tick its number was held: Monty on the Run changes the number and draws the next room a tick before the player leaps.
     int lasted = stay.to() - stay.from();
     boolean itsPicture = roomTrail == null || way >= 0 ? stayed || now.screen == null : !now.walkedInto && (now.screen == null || lasted >= now.longest);
     if (itsPicture) {
-      now.screen = display.clone();
+      now.screen = lastHeldNumber == now.number && lastHeldAt > stay.from() ? lastHeld : display.clone();
       now.walkedInto |= way >= 0 && stayed;
       now.longest = Math.max(now.longest, lasted);
     }
