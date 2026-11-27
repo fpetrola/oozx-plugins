@@ -103,7 +103,7 @@ public final class ScreenAxis implements Technique {
         continue;
       }
       for (boolean rows : new boolean[]{false, true}) {
-        Fact fact = fit(cell, changes, rows, redrawn, screen);
+        Fact fact = fit(cell, changes, rows ? timeline.trail(cell - 1) : null, redrawn, screen);
         if (fact == null)
           continue;
         facts.add(fact);
@@ -124,15 +124,15 @@ public final class ScreenAxis implements Technique {
     return values.cardinality();
   }
 
-  /** the line the screen follows best along one way, as a fact; null when none is worth offering. */
-  private static Fact fit(int cell, int[] changes, boolean rows, boolean[] redrawn, Screen screen) {
-    int slopes = Line.slopes(rows);
-    int[][] hits = new int[slopes][2 * MIDDLE];
-    if (changes.length > 400 && best(hits, tally(changes, changes.length / 200, rows, redrawn, screen, hits))[2] < DECL.knob("support.worth.pairing").value() * 1000)
+  /** the line the screen follows best along one way, as a fact; null when none is worth offering. Rows come with the cell before, which a packed row reads too. */
+  private static Fact fit(int cell, int[] changes, int[] before, boolean[] redrawn, Screen screen) {
+    boolean rows = before != null;
+    int[][] hits = new int[Line.SLOPES_AND_PACKED][2 * MIDDLE];
+    if (changes.length > 400 && best(hits, tally(changes, changes.length / 200, before, redrawn, screen, hits))[2] < DECL.knob("support.worth.pairing").value() * 1000)
       return null;
     for (int[] ofSlope : hits)
       Arrays.fill(ofSlope, 0);
-    int samples = tally(changes, 1, rows, redrawn, screen, hits);
+    int samples = tally(changes, 1, before, redrawn, screen, hits);
     int[] best = best(hits, samples);
     if (samples < DECL.knob("changes.minimum").value() || best[2] < DECL.knob("support.worth.pairing").value() * 1000)
       return null;
@@ -145,8 +145,9 @@ public final class ScreenAxis implements Technique {
     Line line = new Line(rows, best[0], first - MIDDLE, size);
     int nearest = Integer.MAX_VALUE, furthest = Integer.MIN_VALUE;
     for (int change : changes) {
-      nearest = Math.min(nearest, line.at(change & 0xff));
-      furthest = Math.max(furthest, line.at(change & 0xff));
+      int at = line.at(Line.read(rows, line.slope(), change & 0xff, rows ? before[change >>> 8] : 0));
+      nearest = Math.min(nearest, at);
+      furthest = Math.max(furthest, at);
     }
     if (furthest - nearest < 2 * size)
       return null;
@@ -157,7 +158,8 @@ public final class ScreenAxis implements Technique {
   }
 
   /** counts, for every line, the changes the screen answers at each offset from it; returns how many changes were asked. */
-  private static int tally(int[] changes, int step, boolean rows, boolean[] redrawn, Screen screen, int[][] hits) {
+  private static int tally(int[] changes, int step, int[] before, boolean[] redrawn, Screen screen, int[][] hits) {
+    boolean rows = before != null;
     int samples = 0;
     for (int k = 0; k < changes.length; k += step) {
       int tick = changes[k] >>> 8, value = changes[k] & 0xff;
@@ -168,7 +170,7 @@ public final class ScreenAxis implements Technique {
         for (long changed = rows ? screen.rowsAround(tick, word) : screen.columnsAround(tick) & 0xFFFFFFFFL; changed != 0; changed &= changed - 1) {
           int place = word * 64 + Long.numberOfTrailingZeros(changed);
           for (int slope = 0; slope < hits.length; slope++)
-            hits[slope][place - Line.bare(slope, value) + MIDDLE]++;
+            hits[slope][place - Line.bare(rows, slope, Line.read(rows, slope, value, rows ? before[tick] : 0)) + MIDDLE]++;
         }
     }
     return samples;

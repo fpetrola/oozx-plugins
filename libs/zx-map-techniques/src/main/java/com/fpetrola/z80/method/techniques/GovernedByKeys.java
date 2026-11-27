@@ -87,7 +87,7 @@ public final class GovernedByKeys implements Technique {
   }
 
   private static Fact governed(int cell, Line line, Timeline timeline) {
-    int[] trail = timeline.trail(cell), up = new int[Keys.COUNT], down = new int[Keys.COUNT], rested = new int[ANY + 1], started = new int[ANY + 1];
+    int[] trail = line.trail(timeline, cell), up = new int[Keys.COUNT], down = new int[Keys.COUNT], rested = new int[ANY + 1], started = new int[ANY + 1];
     int rest = (int) DECL.knob("rest").value(), answer = (int) DECL.knob("answer").value(), every = (int) DECL.knob("chance.every").value();
     for (int tick = 1, still = 0; tick < trail.length; tick++) {
       long keys = timeline.keys(tick);

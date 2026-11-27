@@ -43,7 +43,7 @@ public final class WaysOut {
     side = new byte[ticks];
     left = new boolean[ticks];
     java.util.Arrays.fill(side, (byte) -1);
-    int[] xs = timeline.trail(kept.xCell()), ys = timeline.trail(kept.yCell()), pixels = new int[ticks];
+    int[] xs = kept.trail(timeline, false), ys = kept.trail(timeline, true), pixels = new int[ticks];
     int[] least = {Integer.MAX_VALUE, Integer.MAX_VALUE}, most = {Integer.MIN_VALUE, Integer.MIN_VALUE};
     for (int at = 0; at < ticks; at++) {
       int[] box = kept.box(xs[at], ys[at]);

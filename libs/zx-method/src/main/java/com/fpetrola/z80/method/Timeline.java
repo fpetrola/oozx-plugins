@@ -126,6 +126,20 @@ public final class Timeline {
     return byCell[address - FROM];
   }
 
+  /** what the cell held at the end of the tick. */
+  public int heldAt(int address, int tick) {
+    int[] changes = changesOf(address);
+    int low = 0, high = changes.length;
+    while (low < high) {
+      int middle = (low + high) >>> 1;
+      if (changes[middle] >>> 8 <= tick)
+        low = middle + 1;
+      else
+        high = middle;
+    }
+    return low == 0 ? initial(address) : changes[low - 1] & 0xff;
+  }
+
   /** what the cell held at the end of every tick. */
   public int[] trail(int address) {
     int[] trail = new int[ticks()];
@@ -235,10 +249,10 @@ public final class Timeline {
   }
 
   /**
-   * The timeline of a game as it is played, ticking each time the game comes back to the keyboard read
-   * of its main loop: of the places in RAM that read the keyboard, the one that does so in the most
+   * The timeline of a game as it is played, ticking each time the game comes back to the controls read
+   * of its main loop: of the places in RAM that read the controls, the one that does so in the most
    * frames -a menu polls far more often, but only while it shows-, the lowest when several tie. A game
-   * that only reads the keyboard from the ROM has no such place, and its tick is the video frame.
+   * that only reads the controls from the ROM has no such place, and its tick is the video frame.
    *
    * <p>Which place wins can change while the game is played, so every place sampled keeps its ticks,
    * all of them counted from memory as it was when this began. They share one record of what memory did -each sample writes what
@@ -325,7 +339,7 @@ public final class Timeline {
 
     /**
      * Sampling only the places said -all, or the one a first play found to win, which is far cheaper-
-     * and by the video frame too while no keyboard read of the game's own is seen, when asked.
+     * and by the video frame too while no read of the controls of the game's own is seen, when asked.
      */
     public Clocks(IntUnaryOperator memory, boolean byFrameMeanwhile, java.util.function.IntPredicate sampled) {
       this.memory = memory;
@@ -354,8 +368,8 @@ public final class Timeline {
     /** The game read a port, in a frame, and was told a value; where it read it from is asked only when it matters, as asking can cost. */
     public synchronized void heard(java.util.function.IntSupplier from, int port, int value, int frame) {
       int pc;
-      if (Keys.ofTheKeyboard(port) && (pc = from.getAsInt()) >= FROM) {
-        Clock clock = bySite.computeIfAbsent(pc, site -> new Clock(String.format("the keyboard read at %04X, once a frame at most", site)));
+      if (Keys.ofThePlayer(port) && (pc = from.getAsInt()) >= FROM) {
+        Clock clock = bySite.computeIfAbsent(pc, site -> new Clock(String.format("the controls read at %04X, once a frame at most", site)));
         everyFrame = null;
         if (clock.lastFrame != frame) {
           clock.lastFrame = frame;
@@ -371,7 +385,7 @@ public final class Timeline {
         clock.keys |= seen;
     }
 
-    /** A video frame ended: a game with no keyboard read of its own ticks with it. */
+    /** A video frame ended: a game with no read of the controls of its own ticks with it. */
     public synchronized void frameEnded(int frame) {
       if (everyFrame != null)
         everyFrame.sample(frame);
@@ -386,7 +400,7 @@ public final class Timeline {
       return best;
     }
 
-    /** The timeline by the clock that wins so far; null when there is none -no keyboard read of the game's own, and no frames asked for-. */
+    /** The timeline by the clock that wins so far; null when there is none -no read of the controls of the game's own, and no frames asked for-. */
     public synchronized Timeline build() {
       int best = winner();
       Clock clock = best >= 0 ? bySite.get(best) : everyFrame;

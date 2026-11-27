@@ -542,7 +542,7 @@ public final class LeapMap {
   /** the player's box on the screen now: column, columns wide, row, rows high. */
   public synchronized int[] player() {
     int at = Math.min(tick, ticks) - 1;
-    return kept.box(timeline.trail(kept.xCell())[at], timeline.trail(kept.yCell())[at]);
+    return kept.box(kept.trail(timeline, false)[at], kept.trail(timeline, true)[at]);
   }
 
   /** a number that goes up whenever the map changes, for whoever draws it. */

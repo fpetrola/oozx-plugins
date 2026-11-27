@@ -546,12 +546,15 @@ public class RZXPlayerIO implements MiniZXIO {
     com.fpetrola.z80.ide.rzx.RzxWriter.writePrepended(source, recordedFrames, fromFrame, out);
   }
 
-  /** Asked once per instruction, so it takes the count itself and not a boxed one. */
+  /**
+   * Asked once per instruction, so it takes the count itself and not a boxed one. The count wraps
+   * after 2^31 fetches, some 250,000 frames, so a frame's height is taken as an int difference.
+   */
   public IntPredicate getInterruptionCondition() {
     return (i) -> {
       fetchCounter = i;
       if (live) {
-        if (i - lastCount + 1 > frameBudget) {
+        if ((int) (i - lastCount) + 1 > frameBudget) {
           // Same closing rule as the recorded branch, not `lastCount = i`: the acknowledge
           // fetch belongs to the frame that got interrupted, so the next budget starts after
           // it. Closing live frames one way and replaying them the other is a one-fetch-per-
@@ -567,7 +570,7 @@ public class RZXPlayerIO implements MiniZXIO {
         return false;
       }
       if (currentFrame != null)
-        if (i - lastCount + 1 > frameBudget) {
+        if ((int) (i - lastCount) + 1 > frameBudget) {
           // Frame close: did we consume the same number of reads as the recording?
           insConsumed += consumedThisFrame;
           insRecorded += currentFrame.inCounter;

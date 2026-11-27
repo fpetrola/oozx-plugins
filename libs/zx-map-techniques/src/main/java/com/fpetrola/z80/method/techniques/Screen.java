@@ -119,8 +119,10 @@ final class Screen {
 
   /**
    * HOW A CELL'S VALUE IS READ AS A PLACE: a line with a slope that is a power of two either way and
-   * any offset, or the low five bits -a column packed in a screen address-. Then how many columns or
-   * rows from there the screen always changes: the size of what is drawn.
+   * any offset, or packed in a screen address: a column in the low five bits of its low byte, a row
+   * in its high byte together with the low one, the cell before -Technician Ted keeps only the
+   * address of his place in a copy of the screen-. Then how many columns or rows from there the
+   * screen always changes: the size of what is drawn.
    */
   record Line(boolean rows, int slope, int offset, int size) {
     /** numerator and denominator, in the order a tie is settled in: the plainest first. */
@@ -128,16 +130,28 @@ final class Screen {
         {-1, 1}, {-1, 2}, {-2, 1}, {-1, 4}, {-4, 1}, {-1, 8}, {-8, 1}};
     static final int PACKED = SLOPES.length;
 
-    static int slopes(boolean rows) {
-      return rows ? SLOPES.length : SLOPES.length + 1;
+    static final int SLOPES_AND_PACKED = SLOPES.length + 1;
+
+    /** the value as this slope reads it: the byte, or the word of the byte over the cell before when a row is packed. */
+    static int read(boolean rows, int slope, int value, int before) {
+      return rows && slope == PACKED ? value << 8 | before : value;
     }
 
-    static int bare(int slope, int value) {
-      return slope == PACKED ? value & 31 : Math.floorDiv(value * SLOPES[slope][0], SLOPES[slope][1]);
+    static int bare(boolean rows, int slope, int read) {
+      return slope == PACKED ? rows ? rowOf(read) : read & 31 : Math.floorDiv(read * SLOPES[slope][0], SLOPES[slope][1]);
     }
 
-    int at(int value) {
-      return bare(slope, value) + offset;
+    int at(int read) {
+      return bare(rows, slope, read) + offset;
+    }
+
+    /** the cell's values tick by tick as this line reads them. */
+    int[] trail(Timeline timeline, int cell) {
+      int[] trail = timeline.trail(cell);
+      if (rows && slope == PACKED)
+        for (int tick = 0, before[] = timeline.trail(cell - 1); tick < trail.length; tick++)
+          trail[tick] = read(true, slope, trail[tick], before[tick]);
+      return trail;
     }
 
     static Line of(Fact fact) {
@@ -147,7 +161,7 @@ final class Screen {
 
     String said() {
       int[] slant = SLOPES[Math.min(slope, PACKED - 1)];
-      String value = slope == PACKED ? "(v & 31)" : (slant[0] < 0 ? "-" : "") + (Math.abs(slant[0]) > 1 ? Math.abs(slant[0]) + " * v" : "v")
+      String value = slope == PACKED ? rows ? "the row of the screen address (v, the cell before)" : "(v & 31)" : (slant[0] < 0 ? "-" : "") + (Math.abs(slant[0]) > 1 ? Math.abs(slant[0]) + " * v" : "v")
           + (slant[1] > 1 ? " / " + slant[1] : "");
       return (rows ? "row = " : "column = ") + value + (offset == 0 ? "" : offset > 0 ? " + " + offset : " - " + -offset)
           + ", " + size + (rows ? " high" : " wide");

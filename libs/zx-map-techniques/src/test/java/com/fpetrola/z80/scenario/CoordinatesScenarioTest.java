@@ -37,13 +37,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * cells are found, and nothing else is taken for them.
  */
 class CoordinatesScenarioTest {
-  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, BUFFER = 0xA000;
-  private static final int MIRRORED = 0x4000 | (60 & 0xC0) << 5 | (60 & 7) << 8 | (60 & 0x38) << 2 | 10;
+  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
+  private static final int MIRRORED = screen(10, 60);
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
 
   @Test
   void thePlayerIsThePairTheScreenFollowsAndTheKeysGovern() {
-    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false)));
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.WALKS)));
     assertTrue(run.clean(), "falls " + run.falls() + ", broken " + run.brokenChecks());
     assertEquals(List.of("9000 proven"), said(run, "player_x"));
     assertEquals(List.of("9001 proven"), said(run, "player_y"));
@@ -53,20 +53,50 @@ class CoordinatesScenarioTest {
 
   @Test
   void aPlayerNobodyMovesIsNotFound() {
-    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(true)));
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.NOBODY)));
     assertEquals(List.of(), said(run, "player_x"), "with no key held the guardian is all that moves, and no key governs it");
+  }
+
+  /**
+   * Chuckie Egg pushes the player's place on the stack (FF30/FF31) as it draws him, and the stack
+   * holds other words at times: the copy is followed by the screen sooner, but not in every change.
+   */
+  @Test
+  void thePlayerIsTheCellsTheScreenFollowsInEveryChangeNotACopyPushedAsHeIsDrawn() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.PUSHED)));
+    assertEquals(List.of("9000 proven"), said(run, "player_x"));
+    assertEquals(List.of("9001 proven"), said(run, "player_y"));
+  }
+
+  /**
+   * Technician Ted keeps no column and no row: only the address of his place in a copy of the screen
+   * at 8000, moved a column by its low byte and a line by the display file's own steps. The column is
+   * in the low byte, the row in the two together.
+   */
+  @Test
+  void thePlayerKeptAsAScreenAddressIsTheWordOfIt() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.BY_ADDRESS)));
+    assertEquals(List.of("9000 proven"), said(run, "player_x"));
+    assertEquals(List.of("9001 proven"), said(run, "player_y"));
   }
 
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
 
-  /** 1200 ticks: right for a while, left for a while, a jump every so often; one byte of the screen the guardian crosses is kept in a buffer too. */
-  private static Timeline theGame(boolean nobodyPlays) {
+  /**
+   * 1200 ticks: right for a while, left for a while, a jump every so often; one byte of the screen the
+   * guardian crosses is kept in a buffer too. When pushed, the player is drawn where he was the tick
+   * before, his place is copied as he is drawn, and every 101 ticks the copy holds another word for ten.
+   * By address, his two cells hold the address of his place in a copy of the screen at 8000.
+   */
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS}
+
+  private static Timeline theGame(Play play) {
+    boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
     int[] memory = new int[0x10000];
-    int x = 10, y = 120, guardian = 3, way = 1, height = 40, fall = 2, rising = 0;
-    memory[X] = x;
-    memory[Y] = y;
+    int x = 10, y = 120, guardian = 3, way = 1, height = 40, fall = 2, rising = 0, drawnX = x, drawnY = y;
+    keep(memory, play, x, y);
     memory[GUARDIAN_X] = guardian;
     memory[GUARDIAN_Y] = height;
     draw(memory, x, y, 1);
@@ -74,8 +104,9 @@ class CoordinatesScenarioTest {
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     for (int tick = 0; tick < 1200; tick++) {
       long keys = nobodyPlays ? 0 : (tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0) | (tick % 53 == 5 ? JUMP : 0);
-      draw(memory, x, y, 0);
+      draw(memory, drawnX, drawnY, 0);
       draw(memory, guardian, height, 0);
+      int wasX = x, wasY = y;
       if ((keys & RIGHT) != 0 && x < 29) x++;
       if ((keys & LEFT) != 0 && x > 1) x--;
       if ((keys & JUMP) != 0 && rising == 0) rising = 40;
@@ -84,12 +115,17 @@ class CoordinatesScenarioTest {
       guardian += way;
       if (height == 40 || height == 80) fall = height == 40 ? 2 : -2;
       height += fall;
-      memory[X] = x;
-      memory[Y] = y;
+      keep(memory, play, x, y);
       memory[GUARDIAN_X] = guardian;
       memory[GUARDIAN_Y] = height;
       memory[COUNTER] = tick % 19;
-      draw(memory, x, y, tick + 2);
+      drawnX = pushed ? wasX : x;
+      drawnY = pushed ? wasY : y;
+      draw(memory, drawnX, drawnY, tick + 2);
+      if (pushed) {
+        memory[PUSHED_X] = tick % 101 < 10 ? 31 : drawnX;
+        memory[PUSHED_Y] = tick % 101 < 10 ? 0 : drawnY;
+      }
       draw(memory, guardian, height, tick + 2);
       memory[BUFFER] = memory[MIRRORED];
       builder.sample(keys, tick, address -> memory[address]);
@@ -98,9 +134,19 @@ class CoordinatesScenarioTest {
     return builder.build();
   }
 
+  private static void keep(int[] memory, Play play, int x, int y) {
+    int address = 0x8000 | screen(x, y) & 0x1FFF;
+    memory[X] = play == Play.BY_ADDRESS ? address & 0xFF : x;
+    memory[Y] = play == Play.BY_ADDRESS ? address >> 8 : y;
+  }
+
+  private static int screen(int column, int row) {
+    return 0x4000 | (row & 0xC0) << 5 | (row & 7) << 8 | (row & 0x38) << 2 | column;
+  }
+
   /** eight rows of one byte at the column and row, each row with its own pattern, another at every step; 0 rubs it out. */
   private static void draw(int[] memory, int column, int row, int step) {
     for (int line = row; line < row + 8; line++)
-      memory[0x4000 | (line & 0xC0) << 5 | (line & 7) << 8 | (line & 0x38) << 2 | column] = step == 0 ? 0 : (step * 37 + (line - row) * 11 & 0x7F) | 0x80;
+      memory[screen(column, line)] = step == 0 ? 0 : (step * 37 + (line - row) * 11 & 0x7F) | 0x80;
   }
 }

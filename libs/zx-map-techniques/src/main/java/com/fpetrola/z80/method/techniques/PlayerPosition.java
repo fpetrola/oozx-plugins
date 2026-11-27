@@ -24,6 +24,7 @@ import com.fpetrola.z80.method.Fact;
 import com.fpetrola.z80.method.Knob;
 import com.fpetrola.z80.method.Proof;
 import com.fpetrola.z80.method.Technique;
+import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.Screen.Line;
 
 import java.util.ArrayList;
@@ -38,7 +39,9 @@ import java.util.Map;
  * when nobody jumped in the recording. Governed means walked: a column one key sends one way and another the
  * other. What a key only sets going is something the player throws -Exolon's shots start with fire-,
  * and counts only where nothing on the screen is walked. Of two pairs where one only repeats the other a tick behind -where it means to go and where it is- the one the screen follows soonest is the player's, and the other is not a second thing. Two pairs governed alike are two players, or something that
- * follows the player, and then nothing is said for sure.
+ * follows the player, and then nothing is said for sure; but a pair the screen does not follow in
+ * every change is no rival of one it does -Chuckie Egg's place pushed on the stack as he is drawn,
+ * which holds other words at times-.
  */
 public final class PlayerPosition implements Technique {
   private static final Decl DECL = Decl.phase(7)
@@ -59,8 +62,11 @@ public final class PlayerPosition implements Technique {
 
     int yCell();
 
-    /** column, columns wide, row and rows high, for what the two cells hold. */
+    /** column, columns wide, row and rows high, for what the two cells hold, as {@link #trail} reads them. */
     int[] box(int x, int y);
+
+    /** the column cell's values tick by tick, or the row cell's, as they are read as a place. */
+    int[] trail(Timeline timeline, boolean ofTheRow);
   }
 
   /** What the board says of where the player is kept; null while it says nothing. */
@@ -81,6 +87,10 @@ public final class PlayerPosition implements Technique {
 
       public int[] box(int x, int y) {
         return new int[]{column.at(x), column.size(), row.at(y), row.size()};
+      }
+
+      public int[] trail(Timeline timeline, boolean ofTheRow) {
+        return ofTheRow ? row.trail(timeline, yCell) : column.trail(timeline, xCell);
       }
     };
   }
@@ -129,7 +139,8 @@ public final class PlayerPosition implements Technique {
     List<Scored> same = scored.stream().filter(other -> repeats(board, other.pair, scored.get(0).pair)).toList();
     Scored player = same.stream().min(Comparator.comparingDouble((Scored one) -> (Double) one.pair.proof().evidence().get("waited"))
         .thenComparingDouble(one -> -followed(one.pair))).orElseThrow();
-    double next = scored.stream().filter(other -> !same.contains(other)).mapToDouble(Scored::governed).max().orElse(0);
+    double next = scored.stream().filter(other -> !same.contains(other) && (other.pair.proof().holds() || !player.pair.proof().holds()))
+        .mapToDouble(Scored::governed).max().orElse(0);
     int x = (Integer) player.pair.proof().evidence().get("x"), y = (Integer) player.pair.proof().evidence().get("y");
     String how = String.format("governed %.2f, the next pair %.2f", player.governed, next);
     Proof proof = !player.pair.proof().holds() ? Proof.ambiguous("the screen does not follow the pair in every change; " + how)
