@@ -31,8 +31,17 @@ public final class Keys {
   private Keys() {
   }
 
-  public static boolean ofTheKeyboard(int port) {
+  /** A read of the player's controls: the keyboard or the Kempston joystick. */
+  public static boolean ofThePlayer(int port) {
+    return ofTheKeyboard(port) || ofTheKempston(port);
+  }
+
+  private static boolean ofTheKeyboard(int port) {
     return (port & 1) == 0;
+  }
+
+  private static boolean ofTheKempston(int port) {
+    return (port & 0xFF) == 0x1F;
   }
 
   /** The keys this read saw held: every half row the port selects answers in the same five bits. */
@@ -44,7 +53,7 @@ public final class Keys {
           for (int bit = 0; bit < 5; bit++)
             if ((value >> bit & 1) == 0)
               held |= 1L << row * 5 + bit;
-    } else if ((port & 0xFF) == 0x1F && value != 0xFF) // 0xFF is the bus with no interface on it
+    } else if (ofTheKempston(port) && value != 0xFF) // 0xFF is the bus with no interface on it
       held = (long) (value & 0x1F) << KEMPSTON;
     return held;
   }

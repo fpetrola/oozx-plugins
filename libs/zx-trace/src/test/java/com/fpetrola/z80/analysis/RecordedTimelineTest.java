@@ -76,6 +76,15 @@ class RecordedTimelineTest {
   }
 
   @Test
+  void aGamePlayedWithTheJoystickTicksWhereItReadsIt() {
+    Timeline.Clocks clocks = new Timeline.Clocks(address -> 0, false, site -> false);
+    clocks.heard(() -> 0x8011, 0xEFFE, 0xFF, 0);
+    for (int frame = 1; frame < 4; frame++)
+      clocks.heard(() -> 0x82EF, 0x001F, 0x01, frame);
+    assertEquals(0x82EF, clocks.winner(), "Wanted: Monty Mole reads the Kempston at 82EF in game and the keyboard only in its menu");
+  }
+
+  @Test
   void jetSetWillyTicksAtItsMainLoop() throws IOException {
     theSameEveryTime("detodo/spectrum/jsw/jsw-full.rzx");
   }
