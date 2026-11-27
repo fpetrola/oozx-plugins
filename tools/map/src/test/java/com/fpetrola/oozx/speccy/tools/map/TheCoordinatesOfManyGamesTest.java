@@ -40,6 +40,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -64,7 +65,7 @@ class TheCoordinatesOfManyGamesTest {
     JsonNode truth = json.readTree(getClass().getResourceAsStream("/verdad.json"));
     Files.createDirectories(OUT);
     dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", "Generated");
-    List<String> rows = new ArrayList<>(List.of("juego\treloj\ttics\tcuadros por tic\tpares probados\tpares ambiguos\tX\tY\tveredicto\tverdad\tsegundos\tmapa por saltos\tmapa del armador"));
+    List<String> rows = new ArrayList<>(List.of("juego\treloj\ttics\tcuadros por tic\tpares probados\tpares ambiguos\tX\tY\tveredicto\tverdad\tsegundos\tse mueven solas\tmapa por saltos\tmapa del armador"));
     List<String> missed = new ArrayList<>();
     try {
       for (JsonNode game : json.readTree(getClass().getResourceAsStream("/banco-coordenadas.json")).get("juegos")) {
@@ -76,12 +77,19 @@ class TheCoordinatesOfManyGamesTest {
           Blackboard board = Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board();
           List<Fact> xs = board.ofType("player_x"), ys = board.ofType("player_y"), pairs = board.ofType("on_screen");
           String known = "sin verdad";
+          Map<Integer, String> onTheirOwn = new java.util.TreeMap<>();
+          board.ofType("autonomous").forEach(f -> onTheirOwn.put(f.lo(), String.valueOf(f.proof().evidence().get("kind"))));
           for (JsonNode told : truth.get("juegos"))
             if (told.get("grabacion").asText().equals(game.get("grabacion").asText()) && told.get("jugador").size() > 0) {
               List<Integer> acceptable = new ArrayList<>();
               for (String field : new String[]{"jugador", "jugador_tambien"})
                 if (told.has(field))
                   told.get(field).forEach(cell -> acceptable.add(Integer.decode(cell.asText())));
+              for (String field : new String[]{"jugador", "jugador_tambien", "sala"})
+                if (told.has(field))
+                  for (JsonNode cell : told.get(field).isArray() ? told.get(field) : List.of(told.get(field)))
+                    if (onTheirOwn.containsKey(Integer.decode(cell.asText())))
+                      missed.add(name + ": " + cell.asText() + " is taken for a " + onTheirOwn.get(Integer.decode(cell.asText())));
               boolean right = !xs.isEmpty() && acceptable.contains(xs.get(0).lo()) && (told.get("jugador").size() < 2 || acceptable.contains(ys.get(0).lo()));
               known = right ? "coincide" : "NO COINCIDE";
               if (!right)
@@ -90,7 +98,9 @@ class TheCoordinatesOfManyGamesTest {
           rows.add(String.join("\t", name, timeline.clock(), String.valueOf(timeline.ticks()), framesATick(timeline),
               String.valueOf(pairs.stream().filter(p -> p.proof().holds()).count()), String.valueOf(pairs.stream().filter(p -> !p.proof().holds()).count()),
               xs.isEmpty() ? "-" : xs.get(0).key() + " " + xs.get(0).proof().evidence().get("read"), ys.isEmpty() ? "-" : ys.get(0).key() + " " + ys.get(0).proof().evidence().get("read"),
-              xs.isEmpty() ? "ninguno" : xs.get(0).proof().verdict() + ": " + xs.get(0).proof().reason(), known, String.valueOf((System.currentTimeMillis() - started) / 1000)));
+              xs.isEmpty() ? "ninguno" : xs.get(0).proof().verdict() + ": " + xs.get(0).proof().reason(), known, String.valueOf((System.currentTimeMillis() - started) / 1000),
+              "se mueven solas: " + onTheirOwn.values().stream().collect(java.util.stream.Collectors.groupingBy(k -> k, java.util.TreeMap::new, java.util.stream.Collectors.counting()))
+                  + (xs.isEmpty() ? "" : onTheirOwn.containsKey(xs.get(0).lo()) || onTheirOwn.containsKey(ys.get(0).lo()) ? "; EL JUGADOR HALLADO ENTRE ELLAS" : "")));
           if (!xs.isEmpty() && Boolean.getBoolean("coordenadas.mapas"))
             rows.set(rows.size() - 1, rows.get(rows.size() - 1) + "\t" + mapped(recording, PlayerPosition.keptOn(board), xs.get(0).key() + " " + ys.get(0).key(),
                 OUT.resolve("mapa-" + name.replaceAll("[^A-Za-z0-9]+", "-") + ".png").toFile()));
@@ -108,7 +118,7 @@ class TheCoordinatesOfManyGamesTest {
       dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", null);
     }
     Files.write(TABLE, rows);
-    assertTrue(missed.isEmpty(), "the player was not found where the truth says in " + missed + "; see " + TABLE.toAbsolutePath());
+    assertTrue(missed.isEmpty(), "the player was not found where the truth says, or a cell of the truth moves on its own, in " + missed + "; see " + TABLE.toAbsolutePath());
   }
 
   /**

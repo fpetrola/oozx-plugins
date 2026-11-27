@@ -40,7 +40,7 @@ public final class CoordinatesScenario implements Scenario {
 
   @Override
   public void declare(Setup setup) {
-    setup.phase(2, "what is not a variable, and when nothing can be told").with(new ScreenCopies()).with(new Redraws()).and()
+    setup.phase(2, "what is not a variable, and when nothing can be told").with(new ScreenCopies()).with(new Redraws()).with(new Autonomous()).and()
         .phase(4, "what the screen follows").with(new ScreenAxis()).and()
         .phase(5, "what moves on the screen").with(new OnScreenPairs()).with(new DerivedCells()).and()
         .phase(6, "what the keys govern").with(new GovernedByKeys()).and()
