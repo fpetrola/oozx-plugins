@@ -80,6 +80,19 @@ class CoordinatesScenarioTest {
     assertEquals(List.of("9001 proven"), said(run, "player_y"));
   }
 
+  /**
+   * Rick Dangerous is not drawn for some steps in a row: the screen follows his two cells in nine of
+   * ten of their changes, short of a pair. The keys walk the column and make the row jump, and no
+   * other cell they move is one the screen follows: those two are where he is, not for sure.
+   */
+  @Test
+  void thePlayerTheScreenDoesNotFollowInEveryStepIsTheCellsTheKeysGovern() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.NOT_ALWAYS_DRAWN)));
+    assertEquals(List.of(), run.board().ofType("on_screen").stream().filter(pair -> (Integer) pair.proof().evidence().get("x") == X).toList(), "no pair");
+    assertEquals(List.of("9000 not for sure"), said(run, "player_x").stream().map(s -> s.startsWith("9000 ") && !s.endsWith("proven") ? "9000 not for sure" : s).toList());
+    assertEquals(List.of("9001 not for sure"), said(run, "player_y").stream().map(s -> s.startsWith("9001 ") && !s.endsWith("proven") ? "9001 not for sure" : s).toList());
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -90,7 +103,7 @@ class CoordinatesScenarioTest {
    * before, his place is copied as he is drawn, and every 101 ticks the copy holds another word for ten.
    * By address, his two cells hold the address of his place in a copy of the screen at 8000.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -103,8 +116,10 @@ class CoordinatesScenarioTest {
     draw(memory, guardian, height, 1);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     for (int tick = 0; tick < 1200; tick++) {
-      long keys = nobodyPlays ? 0 : (tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0) | (tick % 53 == 5 ? JUMP : 0);
-      draw(memory, drawnX, drawnY, 0);
+      long keys = nobodyPlays ? 0 : (tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0) | (tick % 53 == 5 || tick % 61 == 3 ? JUMP : 0);
+      boolean undrawn = play == Play.NOT_ALWAYS_DRAWN && tick % 40 >= 10 && tick % 40 < 14;
+      if (!undrawn)
+        draw(memory, drawnX, drawnY, 0);
       draw(memory, guardian, height, 0);
       int wasX = x, wasY = y;
       if ((keys & RIGHT) != 0 && x < 29) x++;
@@ -119,9 +134,11 @@ class CoordinatesScenarioTest {
       memory[GUARDIAN_X] = guardian;
       memory[GUARDIAN_Y] = height;
       memory[COUNTER] = tick % 19;
-      drawnX = pushed ? wasX : x;
-      drawnY = pushed ? wasY : y;
-      draw(memory, drawnX, drawnY, tick + 2);
+      if (!undrawn) {
+        drawnX = pushed ? wasX : x;
+        drawnY = pushed ? wasY : y;
+        draw(memory, drawnX, drawnY, tick + 2);
+      }
       if (pushed) {
         memory[PUSHED_X] = tick % 101 < 10 ? 31 : drawnX;
         memory[PUSHED_Y] = tick % 101 < 10 ? 0 : drawnY;

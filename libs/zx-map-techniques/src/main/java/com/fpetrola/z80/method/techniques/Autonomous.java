@@ -36,7 +36,7 @@ import java.util.TreeMap;
 /**
  * WHAT MOVES ON ITS OWN, told by its sequence alone: a counter steps the same in every tick, a saw tooth
  * steps the same and always falls back to one value, a countdown only goes down by one step and is set
- * up at once, a cycle repeats the same values in the same order, a random byte takes every value with
+ * up at once, a cycle repeats the same values in the same order and rhythm, a random byte takes every value with
  * no step of its own. Every one of them changes in ticks with no key held, too: a player who only walks
  * one way in a recording steps like a saw tooth, but only while a key is.
  */
@@ -147,13 +147,14 @@ public final class Autonomous implements Technique {
     return step > 0 && rises > 0;
   }
 
-  /** the same values in the same order, over and over: the shortest period that every change keeps. */
+  /** the same values in the same order, over and over, and as far apart in time: a jump repeats its heights, but when a key says. */
   private static boolean cycles(int[] changes) {
     int repeats = (int) DECL.knob("cycle.repeats").value();
     for (int period = 2; period * repeats <= changes.length; period++) {
       boolean keeps = true;
       for (int k = period; k < changes.length && keeps; k++)
-        keeps = (changes[k] & 0xff) == (changes[k - period] & 0xff);
+        keeps = (changes[k] & 0xff) == (changes[k - period] & 0xff)
+            && (changes[k] >>> 8) - (changes[k - period] >>> 8) == (changes[period] >>> 8) - (changes[0] >>> 8);
       if (keeps)
         return true;
     }

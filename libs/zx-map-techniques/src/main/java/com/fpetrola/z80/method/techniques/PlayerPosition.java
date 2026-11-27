@@ -41,7 +41,8 @@ import java.util.Map;
  * and counts only where nothing on the screen is walked. Of two pairs where one only repeats the other a tick behind -where it means to go and where it is- the one the screen follows soonest is the player's, and the other is not a second thing. Two pairs governed alike are two players, or something that
  * follows the player, and then nothing is said for sure; but a pair the screen does not follow in
  * every change is no rival of one it does -Chuckie Egg's place pushed on the stack as he is drawn,
- * which holds other words at times-.
+ * which holds other words at times-. With no pair the keys govern, the column they walk most and the
+ * row they govern most are where he is, not for sure: Rick Dangerous is not drawn at every step.
  */
 public final class PlayerPosition implements Technique {
   private static final Decl DECL = Decl.phase(7)
@@ -135,7 +136,7 @@ public final class PlayerPosition implements Technique {
           : Math.max(governed.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0), governed.getOrDefault((Integer) pair.proof().evidence().get("y"), 0.0))));
     scored.sort(Comparator.comparingDouble(Scored::governed).reversed());
     if (scored.isEmpty() || scored.get(0).governed <= 0)
-      return Result.of(List.of(), Map.of(), "===== PLAYER POSITION =====\n  no pair on the screen is governed by the keys\n");
+      return unpaired(board, steered, governed);
     List<Scored> same = scored.stream().filter(other -> repeats(board, other.pair, scored.get(0).pair)).toList();
     Scored player = same.stream().min(Comparator.comparingDouble((Scored one) -> (Double) one.pair.proof().evidence().get("waited"))
         .thenComparingDouble(one -> -followed(one.pair))).orElseThrow();
@@ -146,13 +147,34 @@ public final class PlayerPosition implements Technique {
     Proof proof = !player.pair.proof().holds() ? Proof.ambiguous("the screen does not follow the pair in every change; " + how)
         : next * DECL.knob("clear.of.the.next").value() > player.governed ? Proof.ambiguous("another pair is governed nearly as much; " + how)
         : Proof.proven("the pair the screen follows in every change and the keys govern; " + how);
+    return told(board, x, y, proof.with("governed", player.governed).with("next", next));
+  }
+
+  /** the column the keys walk most and the row they govern most, when no pair is governed: not for sure, as nothing shows them to be one thing. */
+  private static Result unpaired(Blackboard board, Map<Integer, Double> steered, Map<Integer, Double> governed) {
+    int x = best(board, "screen_column", steered, -1), y = best(board, "screen_row", governed, x);
+    if (x < 0 || y < 0)
+      return Result.of(List.of(), Map.of(), "===== PLAYER POSITION =====\n  nothing on the screen is governed by the keys\n");
+    return told(board, x, y, Proof.ambiguous(String.format("no pair the keys govern: the column they walk most, %.2f, and the row they govern most, %.2f",
+        steered.get(x), governed.get(y))).with("governed", steered.get(x)).with("next", 0.0));
+  }
+
+  /** of the cells the screen follows along that way, the one the keys govern most, other than the one said; -1 when none is. */
+  private static int best(Blackboard board, String type, Map<Integer, Double> by, int other) {
+    int best = -1;
+    for (Fact line : board.ofType(type))
+      if (line.lo() != other && by.getOrDefault(line.lo(), 0.0) > (best < 0 ? 0 : by.get(best)))
+        best = line.lo();
+    return best;
+  }
+
+  private static Result told(Blackboard board, int x, int y, Proof proof) {
     List<Fact> facts = new ArrayList<>();
     StringBuilder report = new StringBuilder("===== PLAYER POSITION =====\n");
     for (boolean row : new boolean[]{false, true}) {
       int cell = row ? y : x;
       Line line = lineOf(board, row ? "screen_row" : "screen_column", cell);
-      facts.add(Fact.of(7, DECL.name(), row ? "player_y" : "player_x", String.format("%04X", cell), cell, cell,
-          proof.with("read", line.said()).with("governed", player.governed).with("next", next)));
+      facts.add(Fact.of(7, DECL.name(), row ? "player_y" : "player_x", String.format("%04X", cell), cell, cell, proof.with("read", line.said())));
       report.append(String.format("  %s %04X, %s: %s (%s)%n", row ? "Y" : "X", cell, line.said(), proof.verdict(), proof.reason()));
     }
     Map<String, Object> data = new LinkedHashMap<>();

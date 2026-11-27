@@ -36,8 +36,9 @@ import java.util.Map;
 /**
  * WHAT THE KEYS GOVERN, among what moves on the screen: a place one key sends one way and another
  * the other -its steps under each, as places and not as bytes-, or one a key sets going from rest.
- * A guardian goes its way whatever is held. Asked only of the cells of the pairs the screen follows,
- * where the two kinds are far apart; asked of every cell of memory, buffers and counters crowd in.
+ * A guardian goes its way whatever is held. Asked of the cells of the pairs the screen follows, and of
+ * every other cell it follows that does not move on its own: of every cell of memory, buffers and
+ * counters would crowd in.
  */
 public final class GovernedByKeys implements Technique {
   private static final int ANY = Keys.COUNT;
@@ -70,6 +71,12 @@ public final class GovernedByKeys implements Technique {
           if (line.lo() == cell)
             axis.put(cell, line);
       }
+    java.util.Set<Integer> onTheirOwn = new java.util.HashSet<>();
+    board.ofType("autonomous").forEach(fact -> onTheirOwn.add(fact.lo()));
+    for (String type : new String[]{"screen_column", "screen_row"})
+      for (Fact line : board.ofType(type))
+        if (!onTheirOwn.contains(line.lo()))
+          axis.putIfAbsent(line.lo(), line);
     return remembered.unless(List.copyOf(axis.values()), () -> governed(axis, timeline));
   }
 

@@ -65,7 +65,7 @@ class TheCoordinatesOfManyGamesTest {
     JsonNode truth = json.readTree(getClass().getResourceAsStream("/verdad.json"));
     Files.createDirectories(OUT);
     dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", "Generated");
-    List<String> rows = new ArrayList<>(List.of("juego\treloj\ttics\tcuadros por tic\tpares probados\tpares ambiguos\tX\tY\tveredicto\tverdad\tsegundos\tse mueven solas\tmapa por saltos\tmapa del armador"));
+    List<String> rows = new ArrayList<>(List.of("juego\treloj\ttics\tcuadros por tic\tpares probados\tpares ambiguos\tX\tY\tveredicto\tverdad\tsegundos\tcandidatas\tse mueven solas\tmapa por saltos\tmapa del armador"));
     List<String> missed = new ArrayList<>();
     try {
       for (JsonNode game : json.readTree(getClass().getResourceAsStream("/banco-coordenadas.json")).get("juegos")) {
@@ -99,6 +99,7 @@ class TheCoordinatesOfManyGamesTest {
               String.valueOf(pairs.stream().filter(p -> p.proof().holds()).count()), String.valueOf(pairs.stream().filter(p -> !p.proof().holds()).count()),
               xs.isEmpty() ? "-" : xs.get(0).key() + " " + xs.get(0).proof().evidence().get("read"), ys.isEmpty() ? "-" : ys.get(0).key() + " " + ys.get(0).proof().evidence().get("read"),
               xs.isEmpty() ? "ninguno" : xs.get(0).proof().verdict() + ": " + xs.get(0).proof().reason(), known, String.valueOf((System.currentTimeMillis() - started) / 1000),
+              candidates(timeline, board, onTheirOwn.keySet()),
               "se mueven solas: " + onTheirOwn.values().stream().collect(java.util.stream.Collectors.groupingBy(k -> k, java.util.TreeMap::new, java.util.stream.Collectors.counting()))
                   + (xs.isEmpty() ? "" : onTheirOwn.containsKey(xs.get(0).lo()) || onTheirOwn.containsKey(ys.get(0).lo()) ? "; EL JUGADOR HALLADO ENTRE ELLAS" : "")));
           if (!xs.isEmpty() && Boolean.getBoolean("coordenadas.mapas"))
@@ -119,6 +120,22 @@ class TheCoordinatesOfManyGamesTest {
     }
     Files.write(TABLE, rows);
     assertTrue(missed.isEmpty(), "the player was not found where the truth says, or a cell of the truth moves on its own, in " + missed + "; see " + TABLE.toAbsolutePath());
+  }
+
+  /** how many cells change, and follow the screen, before and after taking away those that move on their own. */
+  private static String candidates(Timeline timeline, Blackboard board, java.util.Set<Integer> onTheirOwn) {
+    java.util.BitSet copies = new java.util.BitSet(0x10000), axis = new java.util.BitSet(0x10000);
+    board.ofType("screen_copy").forEach(f -> copies.set(f.lo(), f.hi() + 1));
+    board.ofType("screen_column").forEach(f -> axis.set(f.lo()));
+    board.ofType("screen_row").forEach(f -> axis.set(f.lo()));
+    int changing = 0, changingLeft = 0, followed = axis.cardinality(), followedLeft = 0;
+    for (int cell = 0x5B00; cell < 0x10000; cell++) {
+      boolean moves = !copies.get(cell) && timeline.changesOf(cell).length >= 20;
+      changing += moves ? 1 : 0;
+      changingLeft += moves && !onTheirOwn.contains(cell) ? 1 : 0;
+      followedLeft += axis.get(cell) && !onTheirOwn.contains(cell) ? 1 : 0;
+    }
+    return String.format("cambian %d, quedan %d; la pantalla sigue %d, quedan %d", changing, changingLeft, followed, followedLeft);
   }
 
   /**
