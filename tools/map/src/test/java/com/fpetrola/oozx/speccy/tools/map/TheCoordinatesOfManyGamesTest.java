@@ -79,12 +79,16 @@ class TheCoordinatesOfManyGamesTest {
           String known = "sin verdad";
           Map<Integer, String> onTheirOwn = new java.util.TreeMap<>();
           board.ofType("autonomous").forEach(f -> onTheirOwn.put(f.lo(), String.valueOf(f.proof().evidence().get("kind"))));
+          java.util.Set<Integer> human = new java.util.TreeSet<>();
+          board.ofType("human_moves").forEach(f -> human.add(f.lo()));
           for (JsonNode told : truth.get("juegos"))
             if (told.get("grabacion").asText().equals(game.get("grabacion").asText()) && told.get("jugador").size() > 0) {
               List<Integer> acceptable = new ArrayList<>();
               for (String field : new String[]{"jugador", "jugador_tambien"})
                 if (told.has(field))
                   told.get(field).forEach(cell -> acceptable.add(Integer.decode(cell.asText())));
+              if (!human.contains(Integer.decode(told.get("jugador").get(0).asText())))
+                missed.add(name + ": " + told.get("jugador").get(0).asText() + " does not move as a person moves it");
               for (String field : new String[]{"jugador", "jugador_tambien", "sala"})
                 if (told.has(field))
                   for (JsonNode cell : told.get(field).isArray() ? told.get(field) : List.of(told.get(field)))
@@ -99,7 +103,8 @@ class TheCoordinatesOfManyGamesTest {
               String.valueOf(pairs.stream().filter(p -> p.proof().holds()).count()), String.valueOf(pairs.stream().filter(p -> !p.proof().holds()).count()),
               xs.isEmpty() ? "-" : xs.get(0).key() + " " + xs.get(0).proof().evidence().get("read"), ys.isEmpty() ? "-" : ys.get(0).key() + " " + ys.get(0).proof().evidence().get("read"),
               xs.isEmpty() ? "ninguno" : xs.get(0).proof().verdict() + ": " + xs.get(0).proof().reason(), known, String.valueOf((System.currentTimeMillis() - started) / 1000),
-              candidates(timeline, board, onTheirOwn.keySet()),
+              candidates(timeline, board, onTheirOwn.keySet()) + "; se mueven como persona " + human.size()
+                  + (xs.isEmpty() ? "" : human.contains(xs.get(0).lo()) ? " (la X hallada entre ellas)" : " (la X hallada NO)"),
               "se mueven solas: " + onTheirOwn.values().stream().collect(java.util.stream.Collectors.groupingBy(k -> k, java.util.TreeMap::new, java.util.stream.Collectors.counting()))
                   + (xs.isEmpty() ? "" : onTheirOwn.containsKey(xs.get(0).lo()) || onTheirOwn.containsKey(ys.get(0).lo()) ? "; EL JUGADOR HALLADO ENTRE ELLAS" : "")));
           if (!xs.isEmpty() && Boolean.getBoolean("coordenadas.mapas"))
@@ -119,7 +124,7 @@ class TheCoordinatesOfManyGamesTest {
       dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", null);
     }
     Files.write(TABLE, rows);
-    assertTrue(missed.isEmpty(), "the player was not found where the truth says, or a cell of the truth moves on its own, in " + missed + "; see " + TABLE.toAbsolutePath());
+    assertTrue(missed.isEmpty(), "the player was not found where the truth says, a cell of the truth moves on its own or its column not as a person, in " + missed + "; see " + TABLE.toAbsolutePath());
   }
 
   /** how many cells change, and follow the screen, before and after taking away those that move on their own. */
