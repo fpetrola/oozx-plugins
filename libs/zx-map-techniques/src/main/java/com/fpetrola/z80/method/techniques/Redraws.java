@@ -34,15 +34,20 @@ import java.util.Map;
 /**
  * THE TICKS THE WHOLE SCREEN IS DRAWN AGAIN IN: a room entered, a title shown. In them the screen
  * changes everywhere, so they say nothing about where any one thing is, and whoever asks the screen
- * where something moved leaves them out.
+ * where something moved leaves them out. A room whose picture shares much with the last one is drawn
+ * with fewer bytes, but its data are loaded: thousands of cells of memory rewritten at once.
  */
 public final class Redraws implements Technique {
   private static final Decl DECL = Decl.phase(2)
       .name("redraws")
-      .says("a tick in which more of the screen changes than anything moving on it could change is a redraw of the whole")
+      .says("a tick in which more of the screen changes than anything moving on it could change, or more of memory"
+          + " is rewritten than the game's own work rewrites, is a redraw of the whole")
       .witness("jsw", "108 of 21686 ticks")
       .knob(Knob.of("pixels.changed", 1024, "a sixth of the 6144 pixel bytes: a sprite and its trail are tens"
-          + " of bytes, a room drawn afresh is thousands; to be replaced by the rewriting of the room's own data"))
+          + " of bytes, a room drawn afresh is thousands"))
+      .knob(Knob.of("cells.rewritten", 1024, "cells of memory outside the screen rewritten in one tick: 99.9% of the ticks"
+          + " rewrite 339 at most in Jet Set Willy, 263 in Rex, 528 in Dynamite Dan II; Jet Set Willy loads a room"
+          + " with 2053 to 2879 while redrawing 953 to 1002 bytes of the screen, short of the other knob"))
       .frozenIn("CoordinatesTest");
 
   public Decl decl() {
@@ -56,7 +61,8 @@ public final class Redraws implements Technique {
     Screen screen = Screen.of(timeline);
     List<Fact> facts = new ArrayList<>();
     for (int tick = 0, start = -1; tick <= timeline.ticks(); tick++) {
-      boolean redraw = tick < timeline.ticks() && screen.pixelsChanged(tick) > DECL.knob("pixels.changed").value();
+      boolean redraw = tick < timeline.ticks() && (screen.pixelsChanged(tick) > DECL.knob("pixels.changed").value()
+          || timeline.firstChange(tick + 1) - firstOutside(timeline, tick) > DECL.knob("cells.rewritten").value());
       if (redraw && start < 0)
         start = tick;
       if (!redraw && start >= 0) {
@@ -67,6 +73,14 @@ public final class Redraws implements Technique {
     Map<String, Object> data = new LinkedHashMap<>();
     data.put("redraws", facts.size());
     return Result.of(facts, data, String.format("===== REDRAWS =====%n  %d stretches%n", facts.size()));
+  }
+
+  /** the first change of the tick outside the screen: a tick's changes come sorted by address. */
+  private static int firstOutside(Timeline timeline, int tick) {
+    int change = timeline.firstChange(tick), end = timeline.firstChange(tick + 1);
+    while (change < end && timeline.address(change) < Screen.END)
+      change++;
+    return change;
   }
 
   /** the ticks of the redraws on the board, and the one before each: what was moving then is drawn with the rest. */
