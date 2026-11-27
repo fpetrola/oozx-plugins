@@ -72,6 +72,7 @@ class RecordedTimelineTest {
     assertEquals(1L << 25 | 1L << 10, Keys.seen(0xDBFE, 0b11110), "two half rows read at once answer in the same bit");
     assertEquals(1L << 40, Keys.seen(0x001F, 1), "Kempston right");
     assertEquals(0, Keys.seen(0x001F, 0xFF), "no interface on the bus");
+    assertEquals(1L << 41, Keys.seen(0x00DF, 2), "the Kempston answers whenever A5 is low: Phantomas reads it at DF");
     assertEquals("KEMPSTON FIRE", Keys.name(44));
   }
 

@@ -38,5 +38,12 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the 128K, for the recordings made on one -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>device-spectrum128</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

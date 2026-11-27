@@ -40,8 +40,9 @@ public final class Keys {
     return (port & 1) == 0;
   }
 
+  /** the interface looks only at A5, so any odd port with it low reads the joystick: 1F, and DF in Phantomas */
   private static boolean ofTheKempston(int port) {
-    return (port & 0xFF) == 0x1F;
+    return (port & 0x21) == 0x01;
   }
 
   /** The keys this read saw held: every half row the port selects answers in the same five bits. */
