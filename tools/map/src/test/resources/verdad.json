@@ -122,8 +122,12 @@
     {
       "juego": "Technician Ted",
       "grabacion": "detodo/spectrum/rzx-ritchie333/techted48.rzx",
-      "jugador": [],
-      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; sala A422; la posicion de Ted no es un par X/Y: es la direccion A406 (dos bytes) dentro de la copia de la pantalla en 8000, columna = A406 & 31 (sonda 2026-11-26: 25338 de 25338 cambios caen donde la pantalla cambia)"
+      "sala": "0xA422",
+      "jugador": [
+        "0xA406",
+        "0xA407"
+      ],
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; sala A422; la posicion de Ted no es un par X/Y: es la direccion A406 (dos bytes) dentro de la copia de la pantalla en 8000, columna = A406 & 31 y fila = la de la direccion (A406, A407) (sonda 2026-11-26: 25338 de 25338 cambios caen donde la pantalla cambia)"
     },
     {
       "juego": "Chuckie Egg",

@@ -24,6 +24,7 @@ import com.fpetrola.z80.method.Fact;
 import com.fpetrola.z80.method.Knob;
 import com.fpetrola.z80.method.Proof;
 import com.fpetrola.z80.method.Technique;
+import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.Screen.Line;
 
 import java.util.ArrayList;
@@ -61,8 +62,11 @@ public final class PlayerPosition implements Technique {
 
     int yCell();
 
-    /** column, columns wide, row and rows high, for what the two cells hold. */
+    /** column, columns wide, row and rows high, for what the two cells hold, as {@link #trail} reads them. */
     int[] box(int x, int y);
+
+    /** the column cell's values tick by tick, or the row cell's, as they are read as a place. */
+    int[] trail(Timeline timeline, boolean ofTheRow);
   }
 
   /** What the board says of where the player is kept; null while it says nothing. */
@@ -83,6 +87,10 @@ public final class PlayerPosition implements Technique {
 
       public int[] box(int x, int y) {
         return new int[]{column.at(x), column.size(), row.at(y), row.size()};
+      }
+
+      public int[] trail(Timeline timeline, boolean ofTheRow) {
+        return ofTheRow ? row.trail(timeline, yCell) : column.trail(timeline, xCell);
       }
     };
   }

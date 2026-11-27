@@ -28,7 +28,7 @@ import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.Screen.Line;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,13 +100,13 @@ public final class OnScreenPairs implements Technique {
   private Result paired(Timeline timeline, Blackboard board, List<Fact> columns, List<Fact> rows) {
     boolean[] redrawn = Redraws.around(board, timeline.ticks());
     Screen screen = Screen.of(timeline);
-    Map<Integer, int[]> trails = new HashMap<>();
+    Map<Fact, int[]> trails = new IdentityHashMap<>();
     List<Pair> pairs = new ArrayList<>();
     for (Fact x : columns)
       for (Fact y : rows) {
         if (x.lo() == y.lo())
           continue;
-        Pair pair = together(x, y, trails.computeIfAbsent(x.lo(), timeline::trail), trails.computeIfAbsent(y.lo(), timeline::trail), redrawn, screen);
+        Pair pair = together(x, y, trails.computeIfAbsent(x, f -> Line.of(f).trail(timeline, f.lo())), trails.computeIfAbsent(y, f -> Line.of(f).trail(timeline, f.lo())), redrawn, screen);
         if (pair != null)
           pairs.add(pair);
       }
