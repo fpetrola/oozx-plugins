@@ -129,6 +129,12 @@
       "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; sala A422 (sin \"sala\" aca porque la traza no la encuentra, propone 5C78 y A430: el banco chico la exigiria); la posicion de Ted no es un par X/Y: es la direccion A406 (dos bytes) dentro de la copia de la pantalla en 8000, columna = A406 & 31 y fila = la de la direccion (A406, A407) (sonda 2026-11-26: 25338 de 25338 cambios caen donde la pantalla cambia)"
     },
     {
+      "juego": "Three Weeks in Paradise",
+      "grabacion": "detodo/spectrum/rzx-top/5239/threeweeks.rzx",
+      "jugador": ["0x6CBF", "0x6CC0"],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-27: la caja cae sobre Wally en los doce momentos de la hoja; un bicho que lo persigue (8020/8021) se mueve como persona y Wally no, camina de a trechos fijos"
+    },
+    {
       "juego": "Chuckie Egg",
       "grabacion": "detodo/spectrum/rzx-ritchie333/chuckie.rzx",
       "jugador": [

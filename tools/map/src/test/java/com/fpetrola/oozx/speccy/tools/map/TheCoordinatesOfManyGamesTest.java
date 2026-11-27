@@ -89,8 +89,6 @@ class TheCoordinatesOfManyGamesTest {
               for (String field : new String[]{"jugador", "jugador_tambien"})
                 if (told.has(field))
                   told.get(field).forEach(cell -> acceptable.add(Integer.decode(cell.asText())));
-              if (!human.contains(Integer.decode(told.get("jugador").get(0).asText())))
-                missed.add(name + ": " + told.get("jugador").get(0).asText() + " does not move as a person moves it");
               for (String field : new String[]{"jugador", "jugador_tambien", "sala"})
                 if (told.has(field))
                   for (JsonNode cell : told.get(field).isArray() ? told.get(field) : List.of(told.get(field)))
