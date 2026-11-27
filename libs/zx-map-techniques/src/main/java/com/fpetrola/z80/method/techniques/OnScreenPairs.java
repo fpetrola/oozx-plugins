@@ -77,11 +77,15 @@ public final class OnScreenPairs implements Technique {
     }
 
     /**
-     * Of two pairs that share a cell, the one the screen follows sooner is the place: the other cell
-     * of the later one is where the thing means to go, or where it was. Alike in that, the clearer.
+     * Of two pairs that share a cell, the one the screen follows in every one of its changes is the
+     * place: a copy made as the thing is drawn is followed sooner, and holds other words at times
+     * (Chuckie Egg pushes its player's place on the stack). Alike in that, the one the screen follows
+     * sooner: the other cell of the later one is where the thing means to go, or where it was. Alike
+     * in that too, the clearer.
      */
-    boolean sooner(Pair other) {
-      return waited != other.waited ? waited < other.waited : margin() > other.margin();
+    boolean wins(Pair other) {
+      return (hits == samples) != (other.hits == other.samples) ? hits == samples
+          : waited != other.waited ? waited < other.waited : margin() > other.margin();
     }
   }
 
@@ -110,7 +114,7 @@ public final class OnScreenPairs implements Technique {
     StringBuilder report = new StringBuilder("===== ON SCREEN PAIRS =====\n");
     for (Pair pair : pairs) {
       boolean theBest = pairs.stream().noneMatch(other -> other != pair && (other.x.lo() == pair.x.lo() || other.y.lo() == pair.y.lo())
-          && other.sooner(pair));
+          && other.wins(pair));
       if (!theBest)
         continue;
       String said = String.format("%04X (%s) with %04X (%s)", pair.x.lo(), Line.of(pair.x).said(), pair.y.lo(), Line.of(pair.y).said());

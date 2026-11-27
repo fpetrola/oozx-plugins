@@ -37,13 +37,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * cells are found, and nothing else is taken for them.
  */
 class CoordinatesScenarioTest {
-  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, BUFFER = 0xA000;
+  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
   private static final int MIRRORED = 0x4000 | (60 & 0xC0) << 5 | (60 & 7) << 8 | (60 & 0x38) << 2 | 10;
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
 
   @Test
   void thePlayerIsThePairTheScreenFollowsAndTheKeysGovern() {
-    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false)));
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false, false)));
     assertTrue(run.clean(), "falls " + run.falls() + ", broken " + run.brokenChecks());
     assertEquals(List.of("9000 proven"), said(run, "player_x"));
     assertEquals(List.of("9001 proven"), said(run, "player_y"));
@@ -53,18 +53,33 @@ class CoordinatesScenarioTest {
 
   @Test
   void aPlayerNobodyMovesIsNotFound() {
-    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(true)));
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(true, false)));
     assertEquals(List.of(), said(run, "player_x"), "with no key held the guardian is all that moves, and no key governs it");
+  }
+
+  /**
+   * Chuckie Egg pushes the player's place on the stack (FF30/FF31) as it draws him, and the stack
+   * holds other words at times: the copy is followed by the screen sooner, but not in every change.
+   */
+  @Test
+  void thePlayerIsTheCellsTheScreenFollowsInEveryChangeNotACopyPushedAsHeIsDrawn() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false, true)));
+    assertEquals(List.of("9000 proven"), said(run, "player_x"));
+    assertEquals(List.of("9001 proven"), said(run, "player_y"));
   }
 
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
 
-  /** 1200 ticks: right for a while, left for a while, a jump every so often; one byte of the screen the guardian crosses is kept in a buffer too. */
-  private static Timeline theGame(boolean nobodyPlays) {
+  /**
+   * 1200 ticks: right for a while, left for a while, a jump every so often; one byte of the screen the
+   * guardian crosses is kept in a buffer too. When pushed, the player is drawn where he was the tick
+   * before, his place is copied as he is drawn, and every 101 ticks the copy holds another word for ten.
+   */
+  private static Timeline theGame(boolean nobodyPlays, boolean pushed) {
     int[] memory = new int[0x10000];
-    int x = 10, y = 120, guardian = 3, way = 1, height = 40, fall = 2, rising = 0;
+    int x = 10, y = 120, guardian = 3, way = 1, height = 40, fall = 2, rising = 0, drawnX = x, drawnY = y;
     memory[X] = x;
     memory[Y] = y;
     memory[GUARDIAN_X] = guardian;
@@ -74,8 +89,9 @@ class CoordinatesScenarioTest {
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     for (int tick = 0; tick < 1200; tick++) {
       long keys = nobodyPlays ? 0 : (tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0) | (tick % 53 == 5 ? JUMP : 0);
-      draw(memory, x, y, 0);
+      draw(memory, drawnX, drawnY, 0);
       draw(memory, guardian, height, 0);
+      int wasX = x, wasY = y;
       if ((keys & RIGHT) != 0 && x < 29) x++;
       if ((keys & LEFT) != 0 && x > 1) x--;
       if ((keys & JUMP) != 0 && rising == 0) rising = 40;
@@ -89,7 +105,13 @@ class CoordinatesScenarioTest {
       memory[GUARDIAN_X] = guardian;
       memory[GUARDIAN_Y] = height;
       memory[COUNTER] = tick % 19;
-      draw(memory, x, y, tick + 2);
+      drawnX = pushed ? wasX : x;
+      drawnY = pushed ? wasY : y;
+      draw(memory, drawnX, drawnY, tick + 2);
+      if (pushed) {
+        memory[PUSHED_X] = tick % 101 < 10 ? 31 : drawnX;
+        memory[PUSHED_Y] = tick % 101 < 10 ? 0 : drawnY;
+      }
       draw(memory, guardian, height, tick + 2);
       memory[BUFFER] = memory[MIRRORED];
       builder.sample(keys, tick, address -> memory[address]);
