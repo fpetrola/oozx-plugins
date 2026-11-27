@@ -43,9 +43,11 @@ import java.util.Map;
  * every change is no rival of one it does -Chuckie Egg's place pushed on the stack as he is drawn,
  * which holds other words at times-. With no pair the keys govern, or a column in no pair they walk far
  * more than any pair, that column and the row they govern most are where he is, not for sure: Rick
- * Dangerous is not drawn at every step. When some column the screen follows moves as a person moves it
- * ({@link HumanMoves}), only pairs of such columns, and such columns, are the player: in Jack the Nipper
- * II a pair the keys barely nudge stood alone, and it does not move as a person does.
+ * Dangerous is not drawn at every step; nor is a pair, when a column in none that moves as a person moves
+ * it ({@link HumanMoves}) is walked far more -in Jack the Nipper II a pair the keys barely nudge stood
+ * alone-. When some column moves as a person does, the player is for sure only if his does, and only such
+ * pairs are his rivals: a bird in Three Weeks in Paradise follows Wally as irregularly as a person, while
+ * Wally walks the same stretches over and over, and the keys govern Wally far more.
  * A column whose drawing always touches the player's is his place kept another way, and no rival.
  */
 public final class PlayerPosition implements Technique {
@@ -159,7 +161,7 @@ public final class PlayerPosition implements Technique {
     java.util.Set<Integer> walkers = new java.util.HashSet<>();
     board.ofType("human_moves").forEach(fact -> walkers.add(fact.lo()));
     walkers.retainAll(board.ofType("screen_column").stream().map(Fact::lo).toList());
-    List<Fact> pairs = board.ofType("on_screen").stream().filter(pair -> walkers.isEmpty() || walkers.contains((Integer) pair.proof().evidence().get("x"))).toList();
+    List<Fact> pairs = board.ofType("on_screen");
     boolean walked = pairs.stream().anyMatch(pair -> steered.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0) > 0);
     record Scored(Fact pair, double governed) {
     }
@@ -168,7 +170,10 @@ public final class PlayerPosition implements Technique {
       scored.add(new Scored(pair, walked ? steered.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0)
           : Math.max(governed.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0), governed.getOrDefault((Integer) pair.proof().evidence().get("y"), 0.0))));
     scored.sort(Comparator.comparingDouble(Scored::governed).reversed());
-    if (scored.isEmpty() || scored.get(0).governed <= 0)
+    double clear = DECL.knob("clear.of.the.next").value();
+    double alone = walkers.stream().filter(cell -> pairs.stream().noneMatch(pair -> pair.proof().evidence().get("x").equals(cell)))
+        .mapToDouble(cell -> steered.getOrDefault(cell, 0.0)).max().orElse(0);
+    if (scored.isEmpty() || scored.get(0).governed <= 0 || alone > scored.get(0).governed * clear)
       return unpaired(board, steered, governed, walkers);
     List<Scored> same = scored.stream().filter(other -> repeats(board, other.pair, scored.get(0).pair)).toList();
     Scored player = same.stream().min(Comparator.comparingDouble((Scored one) -> (Double) one.pair.proof().evidence().get("waited"))
@@ -176,12 +181,14 @@ public final class PlayerPosition implements Technique {
     int x = (Integer) player.pair.proof().evidence().get("x"), y = (Integer) player.pair.proof().evidence().get("y");
     Timeline timeline = capture.timeline();
     boolean[] redrawn = Redraws.around(board, timeline.ticks());
+    boolean human = walkers.contains(x);
     double next = scored.stream().filter(other -> !same.contains(other) && (other.pair.proof().holds() || !player.pair.proof().holds())
+            && (!human || walkers.contains((Integer) other.pair.proof().evidence().get("x")))
             && !samePlace(timeline, board, redrawn, (Integer) other.pair.proof().evidence().get("x"), x))
         .mapToDouble(Scored::governed).max().orElse(0);
-    double clear = DECL.knob("clear.of.the.next").value();
     String how = String.format("governed %.2f, the next pair %.2f", player.governed, next);
     Proof proof = !player.pair.proof().holds() ? Proof.ambiguous("the screen does not follow the pair in every change; " + how)
+        : !walkers.isEmpty() && !human ? Proof.ambiguous("its column does not move as a person moves it, and another does; " + how)
         : next * clear > player.governed ? Proof.ambiguous("another pair is governed nearly as much; " + how)
         : Proof.proven("the pair the screen follows in every change and the keys govern; " + how);
     return told(board, x, y, proof.with("governed", player.governed).with("next", next));
@@ -198,6 +205,8 @@ public final class PlayerPosition implements Technique {
 
   /** of the cells the screen follows along that way, among those allowed when any are, the one the keys govern most, other than the one said; -1 when none is. */
   private static int best(Blackboard board, String type, Map<Integer, Double> by, int other, java.util.Set<Integer> allowed) {
+    if (!allowed.isEmpty() && allowed.stream().noneMatch(cell -> by.getOrDefault(cell, 0.0) > 0))
+      allowed = java.util.Set.of();
     int best = -1;
     for (Fact line : board.ofType(type))
       if (line.lo() != other && (allowed.isEmpty() || allowed.contains(line.lo())) && by.getOrDefault(line.lo(), 0.0) > (best < 0 ? 0 : by.get(best)))

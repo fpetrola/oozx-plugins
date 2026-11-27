@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * cells are found, and nothing else is taken for them.
  */
 class CoordinatesScenarioTest {
-  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
+  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BIRD_X = 0x9040, BIRD_Y = 0x9041, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
   private static final int MIRRORED = screen(10, 60);
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
 
@@ -106,6 +106,19 @@ class CoordinatesScenarioTest {
     assertTrue(told.get(0).startsWith("9000 ") && !told.get(0).endsWith("proven"), "the column a person walks, not for sure: " + told);
   }
 
+  /**
+   * Three Weeks in Paradise: Wally walks the same stretches over and over, and a bird that goes its own
+   * way, as irregular as a person, and now and then where the keys send Wally, moves as a person moves it.
+   * The keys govern Wally far more: he is the player, but not for sure, as he does not move as a person.
+   */
+  @Test
+  void thePlayerIsWhatTheKeysGovernMostEvenIfABirdMovesMoreLikeAPerson() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.A_BIRD)));
+    List<String> told = said(run, "player_x");
+    assertEquals(1, told.size(), "one player");
+    assertTrue(told.get(0).startsWith("9000 ") && !told.get(0).endsWith("proven"), "the column the keys govern most, not for sure: " + told);
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -118,7 +131,7 @@ class CoordinatesScenarioTest {
    * is kept in pixels too, as Wanted: Monty Mole keeps it on screen besides in the room, and, when he only
    * walks, where it was before its last step, as Sir Fred keeps it.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -132,7 +145,7 @@ class CoordinatesScenarioTest {
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     boolean byAPerson = play == Play.A_GUARDIAN_THE_KEYS_NUDGE;
     long seed = 12345, held = 0;
-    int holding = 0, resting = 0, pixel = x * 8;
+    int holding = 0, resting = 0, pixel = x * 8, bird = 120, birdHolding = 0, birdResting = 0, birdWay = 1;
     for (int tick = 0; tick < (byAPerson ? 6000 : 1200); tick++) {
       seed = seed * 6364136223846793005L + 1442695040888963407L;
       int chance = (int) (seed >>> 33);
@@ -164,6 +177,19 @@ class CoordinatesScenarioTest {
       guardian += way;
       if (height == 40 || height == 80) fall = height == 40 ? 2 : -2;
       height += fall;
+      if (play == Play.A_BIRD) {
+        if (birdHolding > 0 && --birdHolding == 0)
+          birdResting = chance % 41;
+        else if (birdHolding == 0 && (birdResting == 0 || --birdResting == 0)) {
+          birdHolding = 1 + chance % 60;
+          birdWay = (keys & RIGHT) != 0 && chance % 3 == 0 ? 1 : (keys & LEFT) != 0 && chance % 3 == 0 ? -1 : chance / 60 % 2 == 0 ? 1 : -1;
+        }
+        draw(memory, bird / 8, 30, 0);
+        bird = Math.max(8, Math.min(232, bird + (birdHolding > 0 ? birdWay : 0)));
+        draw(memory, bird / 8, 30, tick + 2);
+        memory[BIRD_X] = bird;
+        memory[BIRD_Y] = 30 + (tick / 7 % 3);
+      }
       keep(memory, play, x, y);
       if (byAPerson)
         memory[X] = pixel;
