@@ -122,12 +122,11 @@
     {
       "juego": "Technician Ted",
       "grabacion": "detodo/spectrum/rzx-ritchie333/techted48.rzx",
-      "sala": "0xA422",
       "jugador": [
         "0xA406",
         "0xA407"
       ],
-      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; sala A422; la posicion de Ted no es un par X/Y: es la direccion A406 (dos bytes) dentro de la copia de la pantalla en 8000, columna = A406 & 31 y fila = la de la direccion (A406, A407) (sonda 2026-11-26: 25338 de 25338 cambios caen donde la pantalla cambia)"
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; sala A422 (sin \"sala\" aca porque la traza no la encuentra, propone 5C78 y A430: el banco chico la exigiria); la posicion de Ted no es un par X/Y: es la direccion A406 (dos bytes) dentro de la copia de la pantalla en 8000, columna = A406 & 31 y fila = la de la direccion (A406, A407) (sonda 2026-11-26: 25338 de 25338 cambios caen donde la pantalla cambia)"
     },
     {
       "juego": "Chuckie Egg",
@@ -160,16 +159,14 @@
     {
       "juego": "Everyone's a Wally (SPIN)",
       "grabacion": "detodo/spectrum/rzx/eawally.rzx",
-      "sala": "0xB951",
       "jugador": [],
-      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; la posicion es por personaje: X en BC6C+i, Y en BC71+i, sala del personaje en BC76+i; el que se maneja lo elige IY (B09D = BC67+i)"
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; sala que se ve B951 (sin \"sala\" aca porque la traza no la encuentra: el banco chico la exigiria); la posicion es por personaje: X en BC6C+i, Y en BC71+i, sala del personaje en BC76+i; el que se maneja lo elige IY (B09D = BC67+i)"
     },
     {
       "juego": "Everyone's a Wally",
       "grabacion": "detodo/spectrum/eawally/eawallyCsabaComplete.rzx",
-      "sala": "0xB951",
       "jugador": [],
-      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; la posicion es por personaje: X en BC6C+i, Y en BC71+i, sala del personaje en BC76+i; el que se maneja lo elige IY (B09D = BC67+i)"
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; sala que se ve B951 (sin \"sala\" aca porque la traza no la encuentra: el banco chico la exigiria); la posicion es por personaje: X en BC6C+i, Y en BC71+i, sala del personaje en BC76+i; el que se maneja lo elige IY (B09D = BC67+i)"
     }
   ]
 }
