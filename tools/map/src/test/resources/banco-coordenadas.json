@@ -16,6 +16,9 @@
     {"juego": "Equinox", "grabacion": "detodo/spectrum/equinox/equinox.rzx"},
     {"juego": "Jack the Nipper II", "grabacion": "detodo/spectrum/rzx-top/2566/jacknipper2.rzx"},
     {"juego": "Three Weeks in Paradise", "grabacion": "detodo/spectrum/rzx-top/5239/threeweeks.rzx"},
-    {"juego": "Rex", "grabacion": "detodo/spectrum/rzx-top/4129/rex1.rzx"}
+    {"juego": "Rex", "grabacion": "detodo/spectrum/rzx-top/4129/rex1.rzx"},
+    {"juego": "Wanted: Monty Mole", "grabacion": "detodo/spectrum/rzx-ritchie333/wanted.rzx"},
+    {"juego": "Technician Ted", "grabacion": "detodo/spectrum/rzx-ritchie333/techted48.rzx"},
+    {"juego": "Everyone's a Wally (SPIN)", "grabacion": "detodo/spectrum/rzx/eawally.rzx"}
   ]
 }

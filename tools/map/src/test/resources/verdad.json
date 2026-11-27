@@ -118,6 +118,54 @@
         "0xA0B0"
       ],
       "fuente": "hoja a ojo del banco de coordenadas, ampliada, 2026-11-24: la caja cae sobre Rex en los cuatro momentos mirados de cerca"
+    },
+    {
+      "juego": "Technician Ted",
+      "grabacion": "detodo/spectrum/rzx-ritchie333/techted48.rzx",
+      "jugador": [],
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; sala A422; la posicion de Ted no es un par X/Y: es la direccion A406 (dos bytes) dentro de la copia de la pantalla en 8000, columna = A406 & 31 (sonda 2026-11-26: 25338 de 25338 cambios caen donde la pantalla cambia)"
+    },
+    {
+      "juego": "Chuckie Egg",
+      "grabacion": "detodo/spectrum/rzx-ritchie333/chuckie.rzx",
+      "jugador": [
+        "0x72D8",
+        "0x72D9"
+      ],
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; nivel en 6EEB"
+    },
+    {
+      "juego": "Hunchback",
+      "grabacion": "detodo/spectrum/rzx-ritchie333/hunchback.rzx",
+      "jugador": [
+        "0x6080",
+        "0x607F"
+      ],
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; nivel en 60A0; la grabacion es corta (14573 cuadros) y el juego no lee los controles mientras Quasimodo salta o cae"
+    },
+    {
+      "juego": "Wanted: Monty Mole",
+      "grabacion": "detodo/spectrum/rzx-ritchie333/wanted.rzx",
+      "sala": "0x9649",
+      "jugador": [
+        "0x5C7B",
+        "0x5C7C"
+      ],
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; vecinos de la sala en C520 arriba, C521 abajo, C522 izquierda, C523 derecha"
+    },
+    {
+      "juego": "Everyone's a Wally (SPIN)",
+      "grabacion": "detodo/spectrum/rzx/eawally.rzx",
+      "sala": "0xB951",
+      "jugador": [],
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; la posicion es por personaje: X en BC6C+i, Y en BC71+i, sala del personaje en BC76+i; el que se maneja lo elige IY (B09D = BC67+i)"
+    },
+    {
+      "juego": "Everyone's a Wally",
+      "grabacion": "detodo/spectrum/eawally/eawallyCsabaComplete.rzx",
+      "sala": "0xB951",
+      "jugador": [],
+      "fuente": "desensamblado de Ritchie333 (ritchie333.github.io, skoolkit), Game status buffer; la posicion es por personaje: X en BC6C+i, Y en BC71+i, sala del personaje en BC76+i; el que se maneja lo elige IY (B09D = BC67+i)"
     }
   ]
 }
