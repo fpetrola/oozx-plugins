@@ -39,12 +39,23 @@ class RoomCellTest {
 
   @Test
   void aGameThatKeepsItsNeighboursProvesItsRoomCellWalkedOnce() {
-    assertEquals(List.of("9002 proven"), roomCell(theGame(true)), "Wanted: Monty Mole keeps the rooms each side leads to in C520..C523");
+    assertEquals(List.of("9002 proven"), roomCell(theGame(true, false)), "Wanted: Monty Mole keeps the rooms each side leads to in C520..C523");
   }
 
   @Test
   void aGameThatComesBackToFewRoomsAndTellsNothingBeforeLeavingCannotTell() {
-    assertEquals(List.of("9002 not proven"), roomCell(theGame(false)));
+    assertEquals(List.of("9002 not proven"), roomCell(theGame(false, false)));
+  }
+
+  /**
+   * Saboteur keeps no number of the room but the address of its data, two cells: its low byte changes at
+   * every way out but repeats in other rooms, its high byte changes at some ways out only. The two together
+   * are the room.
+   */
+  @Test
+  void aRoomKeptAsTheAddressOfItsDataIsTheTwoCellsTogether() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false, true)));
+    assertEquals(List.of(ROOM, ROOM + 1), java.util.Arrays.stream(com.fpetrola.z80.method.techniques.RoomCell.on(run.board())).boxed().toList());
   }
 
   private static List<String> roomCell(Timeline timeline) {
@@ -53,27 +64,28 @@ class RoomCellTest {
   }
 
   /** right through the six rooms, left back through them, then back and forth in the first; the neighbours kept when asked. */
-  private static Timeline theGame(boolean keepsNeighbours) {
+  private static Timeline theGame(boolean keepsNeighbours, boolean byAddress) {
     int[] memory = new int[0x10000];
     int[] at = {0};
     int x = 2, y = 120, rising = 0;
-    enter(memory, 0, keepsNeighbours);
+    enter(memory, 0, keepsNeighbours, byAddress);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
-    for (int tick = 0; tick < 1200; tick++) {
-      long keys = (tick < 180 ? RIGHT : tick < 360 ? LEFT : tick / 10 % 2 == 0 ? RIGHT : LEFT) | (tick % 53 == 5 ? JUMP : 0);
+    for (int tick = 0; tick < (byAddress ? 2400 : 1200); tick++) {
+      long walk = byAddress ? (tick / 180 % 2 == 0 ? RIGHT : LEFT) : tick < 180 ? RIGHT : tick < 360 ? LEFT : tick / 10 % 2 == 0 ? RIGHT : LEFT;
+      long keys = walk | (tick % 53 == 5 ? JUMP : 0);
       draw(memory, x, y, 0);
       if ((keys & RIGHT) != 0)
         if (x < 29)
           x++;
         else if (at[0] < ROOMS.length - 1) {
-          enter(memory, ++at[0], keepsNeighbours);
+          enter(memory, ++at[0], keepsNeighbours, byAddress);
           x = 1;
         }
       if ((keys & LEFT) != 0)
         if (x > 1)
           x--;
         else if (at[0] > 0) {
-          enter(memory, --at[0], keepsNeighbours);
+          enter(memory, --at[0], keepsNeighbours, byAddress);
           x = 29;
         }
       if ((keys & JUMP) != 0 && rising == 0)
@@ -88,8 +100,11 @@ class RoomCellTest {
     return builder.build();
   }
 
-  private static void enter(int[] memory, int room, boolean keepsNeighbours) {
-    memory[ROOM] = ROOMS[room];
+  /** the room's number, or, kept by address, the address of its data: 8000, 8080, 8100... whose low byte repeats every other room. */
+  private static void enter(int[] memory, int room, boolean keepsNeighbours, boolean byAddress) {
+    memory[ROOM] = byAddress ? room * 0x80 & 0xFF : ROOMS[room];
+    if (byAddress)
+      memory[ROOM + 1] = 0x80 + (room * 0x80 >> 8);
     memory[TO_THE_RIGHT] = keepsNeighbours && room < ROOMS.length - 1 ? ROOMS[room + 1] : 0;
     memory[TO_THE_LEFT] = keepsNeighbours && room > 0 ? ROOMS[room - 1] : 0;
     for (int line = 90; line < 106; line++)

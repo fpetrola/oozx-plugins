@@ -195,7 +195,12 @@ public final class RoomCell implements Technique {
     return byTable >= 2 || grid ? told : 0;
   }
 
-  private record Candidate(int cell, double changesAtWaysOut, int values, int least, int greatest, int cameBack, int sameRoom) {
+  /** a cell, or two -the low byte and the high one of an address, as Saboteur keeps the address of its room's data-, as one number. */
+  private record Candidate(int cell, boolean word, double changesAtWaysOut, int values, int least, int greatest, int cameBack, int sameRoom) {
+    String said() {
+      return word ? String.format("%04X con %04X", cell, cell + 1) : String.format("%04X", cell);
+    }
+
     double fills() {
       return (double) values / (greatest - least + 1);
     }
@@ -207,6 +212,42 @@ public final class RoomCell implements Technique {
     double worth() {
       return sameRoomShare() * fills() * changesAtWaysOut;
     }
+  }
+
+  /** the cell, or the two together, as a room cell: null when it changes away from the ways out or not at enough of them. */
+  private static Candidate candidate(Timeline timeline, Stays stays, List<Stays.Stay> all, boolean[] byAChange, int walked, Map<Long, Boolean> alike,
+                                     int cell, boolean word, int[] trail, int[] changes) {
+    int ticks = timeline.ticks();
+    if (changes.length < 3 || changes.length > 4 * all.size() + 10)
+      return null;
+    int elsewhere = 0;
+    for (int change : changes)
+      elsewhere += byAChange[change >>> 8] ? 0 : 1;
+    if (elsewhere > DECL.knob("changes.elsewhere.most").value() * changes.length)
+      return null;
+    int[] held = new int[all.size()];
+    int changedAt = 0;
+    TreeSet<Integer> values = new TreeSet<>();
+    for (int at = 0; at < held.length; at++) {
+      held[at] = trail[Math.min(ticks - 1, (all.get(at).from() + all.get(at).to()) / 2)];
+      values.add(held[at]);
+      changedAt += at > 0 && all.get(at).side() >= 0 && held[at] != held[at - 1] ? 1 : 0;
+    }
+    if (changedAt < DECL.knob("ways.out.it.changes.at").value() * walked)
+      return null;
+    int cameBack = 0, sameRoom = 0;
+    Map<Integer, Integer> firstStayOf = new HashMap<>();
+    for (int at = 0; at < held.length; at++) {
+      if (all.get(at).picture() == null)
+        continue;
+      Integer first = firstStayOf.putIfAbsent(held[at], at);
+      if (first != null) {
+        int now = at;
+        cameBack++;
+        sameRoom += alike.computeIfAbsent((long) first << 32 | at, pair -> stays.alike(all.get(first).picture(), all.get(now).picture())) ? 1 : 0;
+      }
+    }
+    return new Candidate(cell, word, (double) changedAt / walked, values.size(), values.first(), values.last(), cameBack, sameRoom);
   }
 
   public Result run(Capture capture, Blackboard board) {
@@ -228,37 +269,19 @@ public final class RoomCell implements Technique {
     Map<Long, Boolean> alike = new HashMap<>();
     List<Candidate> candidates = new ArrayList<>();
     for (int cell = Screen.END; cell < 0x10000 && walked > 0; cell++) {
-      int[] changes = timeline.changesOf(cell);
-      if (changes.length < 3 || changes.length > 4 * all.size() + 10)
-        continue;
-      int elsewhere = 0;
-      for (int change : changes)
-        elsewhere += byAChange[change >>> 8] ? 0 : 1;
-      if (elsewhere > DECL.knob("changes.elsewhere.most").value() * changes.length)
-        continue;
-      int[] trail = timeline.trail(cell), held = new int[all.size()];
-      int changedAt = 0;
-      TreeSet<Integer> values = new TreeSet<>();
-      for (int at = 0; at < held.length; at++) {
-        held[at] = trail[Math.min(ticks - 1, (all.get(at).from() + all.get(at).to()) / 2)];
-        values.add(held[at]);
-        changedAt += at > 0 && all.get(at).side() >= 0 && held[at] != held[at - 1] ? 1 : 0;
+      int[] trail = timeline.trail(cell);
+      Candidate one = candidate(timeline, stays, all, byAChange, walked, alike, cell, false, trail, timeline.changesOf(cell));
+      if (one != null)
+        candidates.add(one);
+      if (cell + 1 < 0x10000 && timeline.changesOf(cell + 1).length > 0 && timeline.changesOf(cell).length > 0) {
+        int[] high = timeline.trail(cell + 1), word = new int[trail.length];
+        for (int at = 0; at < word.length; at++)
+          word[at] = trail[at] | high[at] << 8;
+        int[] changes = java.util.stream.IntStream.concat(java.util.Arrays.stream(timeline.changesOf(cell)), java.util.Arrays.stream(timeline.changesOf(cell + 1))).toArray();
+        Candidate both = candidate(timeline, stays, all, byAChange, walked, alike, cell, true, word, changes);
+        if (both != null)
+          candidates.add(both);
       }
-      if (changedAt < DECL.knob("ways.out.it.changes.at").value() * walked)
-        continue;
-      int cameBack = 0, sameRoom = 0;
-      Map<Integer, Integer> firstStayOf = new HashMap<>();
-      for (int at = 0; at < held.length; at++) {
-        if (all.get(at).picture() == null)
-          continue;
-        Integer first = firstStayOf.putIfAbsent(held[at], at);
-        if (first != null) {
-          int now = at;
-          cameBack++;
-          sameRoom += alike.computeIfAbsent((long) first << 32 | at, pair -> stays.alike(all.get(first).picture(), all.get(now).picture())) ? 1 : 0;
-        }
-      }
-      candidates.add(new Candidate(cell, (double) changedAt / walked, values.size(), values.first(), values.last(), cameBack, sameRoom));
     }
     double sameRoomAtLeast = DECL.knob("same.value.same.room").value(), comeBackAtLeast = DECL.knob("times.come.back").value();
     // those that show the same room whenever they hold a value again come first: any of them tells the rooms apart, and the best of them is the one that fills its range
@@ -266,21 +289,24 @@ public final class RoomCell implements Technique {
         .thenComparing(Comparator.comparingDouble(Candidate::worth).reversed()).thenComparingInt(Candidate::cell));
     StringBuilder report = new StringBuilder(String.format("===== ROOM CELL =====%n  %d stays, %d of them walked into; %d cells change only when a room is left%n", all.size(), walked, candidates.size()));
     for (Candidate one : candidates.subList(0, Math.min(5, candidates.size())))
-      report.append(String.format("  %04X the same room %d of the %d times it holds a value again, %d values in %d..%d (%.0f%%), changes at %.0f%% of the ways out%n",
-          one.cell, one.sameRoom, one.cameBack, one.values, one.least, one.greatest, one.fills() * 100, one.changesAtWaysOut * 100));
+      report.append(String.format("  %s the same room %d of the %d times it holds a value again, %d values in %d..%d (%.0f%%), changes at %.0f%% of the ways out%n",
+          one.said(), one.sameRoom, one.cameBack, one.values, one.least, one.greatest, one.fills() * 100, one.changesAtWaysOut * 100));
     if (candidates.isEmpty())
       return Result.of(List.of(), Map.of(), report.append("  no cell changes only when a room is left\n").toString());
     Candidate best = candidates.get(0);
     String how = String.format("the same room %d of the %d times it holds a value again, %d values in %d..%d, changes at %.0f%% of %d ways out",
         best.sameRoom, best.cameBack, best.values, best.least, best.greatest, best.changesAtWaysOut * 100, walked);
-    int told = best.cameBack < comeBackAtLeast && best.sameRoomShare() >= sameRoomAtLeast ? toldBeforeLeaving(timeline, all, best.cell, near, sameRoomAtLeast) : 0;
+    int told = !best.word && best.cameBack < comeBackAtLeast && best.sameRoomShare() >= sameRoomAtLeast ? toldBeforeLeaving(timeline, all, best.cell, near, sameRoomAtLeast) : 0;
     Proof proof = told >= DECL.knob("ways.out.told").value() ? Proof.proven("the game knew the room it went into before leaving, in " + told + " ways out; " + how)
         : best.cameBack < comeBackAtLeast ? Proof.ambiguous("the recording comes back to too few rooms to tell; " + how)
         : best.sameRoomShare() < sameRoomAtLeast ? Proof.ambiguous("the same value does not always show the same room; " + how)
         : Proof.proven("it changes only when a room is left and the same value shows the same room; " + how);
-    report.append(String.format("  %04X: %s (%s)%n", best.cell, proof.verdict(), proof.reason()));
+    report.append(String.format("  %s: %s (%s)%n", best.said(), proof.verdict(), proof.reason()));
     Fact fact = Fact.of(8, DECL.name(), "room_cell", String.format("%04X", best.cell), best.cell, best.cell,
         proof.with("came_back", best.cameBack).with("same_room", best.sameRoomShare()).with("fills", best.fills()).with("changes_at", best.changesAtWaysOut));
+    if (best.word)
+      return Result.of(proof.holds() ? List.of(fact, Fact.of(8, DECL.name(), "room_apart", String.format("%04X", best.cell + 1), best.cell + 1, best.cell + 1,
+          Proof.proven("the high byte of the address the room is kept as").with("room_cell", best.cell))) : List.of(fact), Map.of("cell", best.cell), report.toString());
     int apart = proof.holds() ? tellingApart(timeline, all, best.cell, report) : -1;
     if (apart < 0)
       return Result.of(List.of(fact), Map.of("cell", best.cell), report.toString());

@@ -87,7 +87,7 @@
         "0xCCAD",
         "0xCCAE"
       ],
-      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-24: la caja cae sobre el personaje en los doce momentos. CCAB y CCAC llevan la columna y la fila unos tics antes que CCAD y CCAE: la hoja no las distingue",
+      "fuente": "desensamblado de nzeemin (skoolkit-game-revs, brucelee-zx): CCAB X y CCAC Y de Bruce en unidades de 8 pixeles; CCAD/CCAE son la X y la Y anteriores (para redibujar), copias un paso atras; la sala se carga de FE03 (sin confirmar)",
       "jugador_tambien": [
         "0xCCAC",
         "0xCCAB"
