@@ -153,13 +153,16 @@ public final class RoomCell implements Technique {
    * THE GAME KNEW THE NEXT ROOM: leaving by a side, the cell takes a value it could be told before
    * leaving. Either it was waiting in a cell of that side's own -a table of neighbours: Jet Set Willy
    * 80E9..80EC, Wanted: Monty Mole C520..C523, Rex- or it is the room left plus a step of that side's
-   * own that the opposite side undoes -a grid: Dynamite Dan ±1 and ±8, Abu Simbel ±1 and ±5-. A count
-   * of visits steps the same way out of every side, and no copy of the room waits in a cell per side.
-   * How many ways out the sides that tell told; 0 when no two sides tell.
+   * own that the opposite side undoes -a bit turned on and off, 128 either way, is no step-, along every way the player left by -a grid: Dynamite Dan ±1 and
+   * ±8, Abu Simbel ±1 and ±5, Preliminary Monty its column and its row in two cells-. A count of visits
+   * steps the same way out of every side, and no copy of the room waits in a cell per side. The tables
+   * are looked for only when a cell is given, all but which is searched: the whole memory. How many ways out the sides that tell
+   * told; 0 when no two sides tell.
    */
-  private static int toldBeforeLeaving(Timeline timeline, List<Stays.Stay> stays, int cell, int near, double share) {
+  static final StringBuilder[] DEPURA = {null};
+  private static int toldBeforeLeaving(Timeline timeline, List<Stays.Stay> stays, int[] values, int mask, int tablesBut, int near, double share) {
     int ticks = timeline.ticks(), byTable = 0, told = 0;
-    int[] step = new int[4];
+    int[] step = new int[4], exits = new int[4];
     for (int side = 0; side < 4; side++) {
       Map<Integer, Integer> steps = new HashMap<>();
       java.util.BitSet waiting = null;
@@ -167,22 +170,26 @@ public final class RoomCell implements Technique {
       for (int at = 1; at < stays.size(); at++) {
         if (stays.get(at).side() != side)
           continue;
-        int before = Math.max(0, stays.get(at - 1).to() - 1 - near), was = timeline.heldAt(cell, before);
-        int now = timeline.heldAt(cell, Math.min(ticks - 1, (stays.get(at).from() + stays.get(at).to()) / 2));
+        exits[side]++;
+        int before = Math.max(0, stays.get(at - 1).to() - 1 - near), was = values[before];
+        int now = values[Math.min(ticks - 1, (stays.get(at).from() + stays.get(at).to()) / 2)];
         if (was == now)
           continue;
         changed++;
-        steps.merge((now - was) & 0xff, 1, Integer::sum);
+        steps.merge((now - was) & mask, 1, Integer::sum);
+        if (tablesBut < 0)
+          continue;
         if (waiting == null) {
           waiting = new java.util.BitSet();
           for (int other = Screen.END; other < 0x10000; other++)
-            if (other != cell && timeline.heldAt(other, before) == now)
+            if (other != tablesBut && timeline.heldAt(other, before) == now)
               waiting.set(other);
         } else
           for (int other = waiting.nextSetBit(0); other >= 0; other = waiting.nextSetBit(other + 1))
             if (timeline.heldAt(other, before) != now)
               waiting.clear(other);
       }
+      if (DEPURA[0] != null) DEPURA[0].append(" lado " + side + ": " + exits[side] + " salidas, cambia en " + changed + " " + steps);
       Map.Entry<Integer, Integer> most = steps.entrySet().stream().max(Map.Entry.comparingByValue()).orElse(null);
       if (waiting != null && !waiting.isEmpty()) {
         byTable++;
@@ -192,7 +199,9 @@ public final class RoomCell implements Technique {
         told += most.getValue();
       }
     }
-    boolean grid = step[0] != 0 && (step[0] + step[1] & 0xff) == 0 || step[2] != 0 && (step[2] + step[3] & 0xff) == 0;
+    boolean grid = exits[0] + exits[1] + exits[2] + exits[3] > 0;
+    for (int side = 0; side < 4; side += 2)
+      grid &= exits[side] + exits[side + 1] == 0 || step[side] != step[side + 1] && (step[side] + step[side + 1] & mask) == 0;
     return byTable >= 2 || grid ? told : 0;
   }
 
@@ -208,6 +217,16 @@ public final class RoomCell implements Technique {
 
     double sameRoomShare() {
       return cameBack == 0 ? 0.5 : (double) sameRoom / cameBack;
+    }
+
+    int[] trail(Timeline timeline) {
+      int[] low = timeline.trail(cell);
+      if (!word)
+        return low;
+      int[] high = timeline.trail(cell + 1), both = new int[low.length];
+      for (int at = 0; at < both.length; at++)
+        both[at] = low[at] | high[at] << 8;
+      return both;
     }
 
     double worth() {
@@ -279,9 +298,7 @@ public final class RoomCell implements Technique {
       if (one != null)
         candidates.add(one);
       if (cell + 1 < 0x10000 && timeline.changesOf(cell + 1).length > 0 && timeline.changesOf(cell).length > 0) {
-        int[] high = timeline.trail(cell + 1), word = new int[trail.length];
-        for (int at = 0; at < word.length; at++)
-          word[at] = trail[at] | high[at] << 8;
+        int[] word = new Candidate(cell, true, 0, 0, 0, 0, 0, 0).trail(timeline);
         int[] changes = java.util.stream.IntStream.concat(java.util.Arrays.stream(timeline.changesOf(cell)), java.util.Arrays.stream(timeline.changesOf(cell + 1))).toArray();
         Candidate both = candidate(timeline, stays, all, byAChange, walked, alike, cell, true, word, changes);
         if (both != null)
@@ -300,9 +317,23 @@ public final class RoomCell implements Technique {
     if (candidates.isEmpty())
       return Result.of(List.of(), Map.of(), report.append("  no cell changes only when a room is left\n").toString());
     Candidate best = candidates.get(0);
+    int told = 0;
+    if (!best.word && best.cameBack < comeBackAtLeast && best.sameRoomShare() >= sameRoomAtLeast)
+      told = toldBeforeLeaving(timeline, all, timeline.trail(best.cell), 0xff, best.cell, near, sameRoomAtLeast);
+    else if (best.cameBack < comeBackAtLeast || best.sameRoomShare() < sameRoomAtLeast)
+      for (Candidate one : candidates) {
+        DEPURA[0] = new StringBuilder();
+        int byGrid = toldBeforeLeaving(timeline, all, one.trail(timeline), one.word ? 0xffff : 0xff, -1, near, sameRoomAtLeast);
+        String depura = DEPURA[0].toString(); DEPURA[0] = null;
+        if (byGrid >= DECL.knob("ways.out.told").value()) {
+          best = one;
+          told = byGrid;
+          System.out.println("DEPURA " + one.said() + " valores " + one.values + " misma sala " + one.sameRoom + "/" + one.cameBack + depura);
+          break;
+        }
+      }
     String how = String.format("the same room %d of the %d times it holds a value again, %d values in %d..%d, changes at %.0f%% of %d ways out",
         best.sameRoom, best.cameBack, best.values, best.least, best.greatest, best.changesAtWaysOut * 100, walked);
-    int told = !best.word && best.cameBack < comeBackAtLeast && best.sameRoomShare() >= sameRoomAtLeast ? toldBeforeLeaving(timeline, all, best.cell, near, sameRoomAtLeast) : 0;
     Proof proof = told >= DECL.knob("ways.out.told").value() ? Proof.proven("the game knew the room it went into before leaving, in " + told + " ways out; " + how)
         : best.cameBack < comeBackAtLeast ? Proof.ambiguous("the recording comes back to too few rooms to tell; " + how)
         : best.sameRoomShare() < sameRoomAtLeast ? Proof.ambiguous("the same value does not always show the same room; " + how)

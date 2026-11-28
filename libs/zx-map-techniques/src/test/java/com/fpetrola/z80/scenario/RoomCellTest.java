@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class RoomCellTest {
   private static final int X = 0x9000, Y = 0x9001, ROOM = 0x9002, TO_THE_RIGHT = 0x9100, TO_THE_LEFT = 0x9101;
   private static final int[] ROOMS = {7, 3, 12, 5, 9, 1};
-  private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
+  private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35, UP = 1L << 27, DOWN = 1L << 28;
 
   @Test
   void aGameThatKeepsItsNeighboursProvesItsRoomCellWalkedOnce() {
@@ -56,6 +56,58 @@ class RoomCellTest {
   void aRoomKeptAsTheAddressOfItsDataIsTheTwoCellsTogether() {
     Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false, true)));
     assertEquals(List.of(ROOM, ROOM + 1), java.util.Arrays.stream(com.fpetrola.z80.method.techniques.RoomCell.on(run.board())).boxed().toList());
+  }
+
+  /**
+   * Preliminary Monty keeps the room as its column and its row, in two cells side by side: the column
+   * steps at the ways out by the sides, the row at those up and down. What a room shows changes as it is
+   * walked again -what was taken is gone-, so the pictures do not tell it is the same room; that every way
+   * out steps one way and the opposite one undoes it does.
+   */
+  @Test
+  void aRoomKeptAsItsColumnAndRowIsTheTwoCellsTogether() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGrid()));
+    assertEquals(List.of(ROOM, ROOM + 1), java.util.Arrays.stream(com.fpetrola.z80.method.techniques.RoomCell.on(run.board())).boxed().toList());
+  }
+
+  /** three columns by two rows of rooms walked round and round -right along the top, down from the middle of the last, left along the bottom, up from the middle of the first-, with rests and turns as a person makes them. */
+  private static Timeline theGrid() {
+    int[] memory = new int[0x10000], visits = new int[6];
+    java.util.Random person = new java.util.Random(7);
+    int x = 2, y = 100, column = 0, row = 0, back = 0;
+    long turned = 0;
+    enterGrid(memory, column, row, visits);
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 6000; tick++) {
+      long way = row == 0 ? column < 2 || x < 15 ? RIGHT : DOWN : column > 0 || x > 15 ? LEFT : UP;
+      if (back == 0 && person.nextInt(30) == 0) {
+        back = 1 + person.nextInt(9);
+        turned = way == RIGHT ? LEFT : way == LEFT ? RIGHT : way == UP ? DOWN : UP;
+      }
+      long keys = person.nextInt(5) == 0 ? 0 : back > 0 ? turned : way;
+      back = Math.max(0, back - 1);
+      draw(memory, x, y, 0);
+      if ((keys & RIGHT) != 0 && ++x > 29 && column < 2) { enterGrid(memory, ++column, row, visits); x = 1; }
+      if ((keys & LEFT) != 0 && --x < 1 && column > 0) { enterGrid(memory, --column, row, visits); x = 29; }
+      if ((keys & DOWN) != 0 && (y += 2) > 176 && row < 1) { enterGrid(memory, column, ++row, visits); y = 40; }
+      if ((keys & UP) != 0 && (y -= 2) < 8 && row > 0) { enterGrid(memory, column, --row, visits); y = 140; }
+      x = Math.max(1, Math.min(29, x));
+      y = Math.max(8, Math.min(176, y));
+      memory[X] = x;
+      memory[Y] = y;
+      draw(memory, x, y, tick + 2);
+      builder.sample(keys, tick, address -> memory[address]);
+    }
+    return builder.build();
+  }
+
+  private static void enterGrid(int[] memory, int column, int row, int[] visits) {
+    memory[ROOM] = column + 4;
+    memory[ROOM + 1] = row + 9;
+    int seen = visits[row * 3 + column]++;
+    for (int line = 90; line < 106; line++)
+      for (int at = 0; at < 32; at++)
+        memory[address(at, line)] = ((row * 3 + column) * 29 + at * (column + 3) + line * (row + 1) + seen * 53) & 0xFF | 1;
   }
 
   private static List<String> roomCell(Timeline timeline) {
