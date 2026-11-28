@@ -117,6 +117,23 @@ class RzxWriterTest {
     assertSameFrames(nuevos, back.subList(viejos.size(), back.size()));
   }
 
+  /** A signed recording carries its security information before the creator's: Livingstone Supongo's, made with Fuse in 2004. */
+  @Test
+  void aBlockBeforeTheCreatorsIsSkipped() throws Exception {
+    byte[] all = Files.readAllBytes(source());
+    byte[] security = {0x20, 13, 0, 0, 0, 0x78, 0x57, (byte) 0xc6, (byte) 0x99, 0, 0x1b, 0, 0};
+    byte[] signed = new byte[all.length + security.length];
+    System.arraycopy(all, 0, signed, 0, 10);
+    System.arraycopy(security, 0, signed, 10, security.length);
+    System.arraycopy(all, 10, signed, 10 + security.length, all.length - 10);
+    File out = File.createTempFile("rzx-firmado", ".rzx");
+    out.deleteOnExit();
+    Files.write(out.toPath(), signed);
+    RzxFile back = new RzxParser().parseFile(out.getPath());
+    assertNotNull(back, "no pude leer la grabación firmada");
+    assertSameFrames(new RzxParser().parseFile(source().toString()).getInputRecordingBlock().frames, back.getInputRecordingBlock().frames);
+  }
+
   /**
    * Past {@code inCounter >= 10000} the count stops being a count: on the way back in it says
    * "this frame is the one before again". A frame that truly read that many times cannot be

@@ -121,6 +121,7 @@ class TheCoordinatesOfManyGamesTest {
             sheet(timeline, board, xs.get(0).lo(), ys.get(0).lo(), OUT.resolve(name.replaceAll("[^A-Za-z0-9]+", "-") + ".png").toFile());
         } catch (Exception | LinkageError e) {
           rows.add(name + "\tno se pudo: " + e);
+          e.printStackTrace(System.out);
         }
         System.out.println(rows.get(rows.size() - 1));
       }

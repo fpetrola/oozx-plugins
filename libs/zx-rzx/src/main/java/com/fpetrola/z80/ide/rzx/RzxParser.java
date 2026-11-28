@@ -33,6 +33,7 @@ public class RzxParser {
   private static final int REPEATS_PREVIOUS_FRAME = 0xFFFF;
   private final int HEADER_SIGNATURE = 0x21585A52; // "RZX!" in little-endian
   private SnapshotBlock snapshotBlock;
+  private CreatorInfo creatorInfo;
   private InputRecordingBlock inputRecordingBlock;
   /**
    * Byte offset of the 0x80 block in the file, so everything before it can be kept without
@@ -131,12 +132,8 @@ public class RzxParser {
     return header;
   }
 
-  public CreatorInfo parseCreatorInfo(DataInputStream stream) throws IOException {
+  private CreatorInfo parseCreatorInfo(DataInputStream stream, int blockLength) throws IOException {
     CreatorInfo creatorInfo = new CreatorInfo();
-
-    // Skip block ID and length
-    stream.readByte();
-    int blockLength = reverseBytes(stream.readInt());
 
     // Read creator's ID
     byte[] idBytes = new byte[20];
@@ -163,7 +160,9 @@ public class RzxParser {
       byte blockID = stream.readByte();
       int blockLength = reverseBytes(stream.readInt());
 
-      if (blockID == 0x30) {
+      if (blockID == 0x10) {
+        creatorInfo = parseCreatorInfo(stream, blockLength);
+      } else if (blockID == 0x30) {
         snapshotBlock = parseSnapshotBlock(stream, blockLength);
       } else if (blockID == (byte) 0x80) {
         if (inputBlockOffset < 0)
@@ -263,7 +262,6 @@ public class RzxParser {
       position = () -> all.length - raw.available();
       try (DataInputStream stream = new DataInputStream(raw)) {
         RzxHeader header = parseHeader(stream);
-        CreatorInfo creatorInfo = parseCreatorInfo(stream);
         parseBlocks(stream);
 
         RzxFile rzxFile = new RzxFile(header, creatorInfo, snapshotBlock, inputRecordingBlock);

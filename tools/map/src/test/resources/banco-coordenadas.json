@@ -23,6 +23,24 @@
     {"juego": "Chuckie Egg", "grabacion": "detodo/spectrum/rzx-ritchie333/chuckie.rzx"},
     {"juego": "Phantomas", "grabacion": "detodo/spectrum/rzx-top/3686/phantomas.rzx"},
     {"juego": "Auf Wiedersehen Monty", "grabacion": "detodo/spectrum/rzx-top/328/aufmonty.rzx"},
-    {"juego": "Rick Dangerous", "grabacion": "detodo/spectrum/rzx-top/4135/rick1.rzx"}
+    {"juego": "Rick Dangerous", "grabacion": "detodo/spectrum/rzx-top/4135/rick1.rzx"},
+    {"juego": "Bomb Jack", "grabacion": "detodo/spectrum/rzx-top/617/bombjack.rzx"},
+    {"juego": "Rainbow Islands", "grabacion": "detodo/spectrum/rzx-top/724/rainbowislands_LeeBee.rzx"},
+    {"juego": "Nebulus", "grabacion": "detodo/spectrum/rzx-top/3377/nebulus.rzx"},
+    {"juego": "Cobra", "grabacion": "detodo/spectrum/rzx-top/996/cobra.rzx"},
+    {"juego": "Automania", "grabacion": "detodo/spectrum/rzx-top/339/automania.rzx"},
+    {"juego": "Chuckie Egg 2", "grabacion": "detodo/spectrum/rzx-top/959/chuckie2.rzx"},
+    {"juego": "Horace in the Mystic Woods", "grabacion": "detodo/spectrum/rzx-top/25136/horacewoods_medium.rzx"},
+    {"juego": "Turmoil", "grabacion": "detodo/spectrum/rzx-top/5471/turmoil.rzx"},
+    {"juego": "Preliminary Monty", "grabacion": "detodo/spectrum/rzx-top/23815/preliminary_monty.rzx"},
+    {"juego": "Bubble Bobble", "grabacion": "detodo/spectrum/rzx-top/722/bubble.rzx"},
+    {"juego": "King's Valley", "grabacion": "detodo/spectrum/rzx-top/23898/kingsvalley.rzx"},
+    {"juego": "Solomon's Key", "grabacion": "detodo/spectrum/rzx-top/4643/solomonskey.rzx"},
+    {"juego": "Lode Runner", "grabacion": "detodo/spectrum/rzx-top/2912/106-120.rzx"},
+    {"juego": "Popeye", "grabacion": "detodo/spectrum/rzx-top/3830/popeye.rzx"},
+    {"juego": "Livingstone Supongo", "grabacion": "detodo/spectrum/rzx-top/2902/partida-2.rzx"},
+    {"juego": "Zombie Calavera Prologue", "grabacion": "detodo/spectrum/rzx-top/25052/zombiecalavera.rzx"},
+    {"juego": "La Corona Encantada", "grabacion": "detodo/spectrum/rzx-top/23326/coronaencantad.rzx"},
+    {"juego": "Camelot Warriors", "grabacion": "detodo/spectrum/rzx-top/794/camelot.rzx"}
   ]
 }
