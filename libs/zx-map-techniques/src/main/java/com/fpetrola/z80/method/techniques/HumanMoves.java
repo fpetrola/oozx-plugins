@@ -92,41 +92,59 @@ public final class HumanMoves implements Technique {
     return Result.of(facts, data, String.format("===== HUMAN MOVES =====%n  %d cells, %d more in tables%n", facts.size(), inTables.size()));
   }
 
-  /** what is human in how the values go, or null: stretches one way, cut by a turn or a leap from one end to the other, and rests between steps; a leap is neither a step nor the end of a rest. */
-  private static String human(int[] values) {
-    int min = 255, max = 0;
-    for (int value : values) {
-      min = Math.min(min, value);
-      max = Math.max(max, value);
-    }
-    int span = Math.max(1, max - min), stretch = 0, way = 0, rest = 0;
-    boolean moved = false;
-    List<Integer> stretches = new ArrayList<>(), rests = new ArrayList<>();
-    for (int tick = 1; tick < values.length; tick++) {
-      int step = (byte) (values[tick] - values[tick - 1]);
-      if (step == 0) {
-        rest += moved ? 1 : 0;
-        continue;
+  /** stretches one way, cut by a turn or a leap from one end to the other, and rests between steps; a leap is neither a step nor the end of a rest. */
+  private record Moves(List<Integer> stretches, List<Integer> rests) {
+    static Moves of(int[] values) {
+      int min = 255, max = 0;
+      for (int value : values) {
+        min = Math.min(min, value);
+        max = Math.max(max, value);
       }
-      if (Math.abs(values[tick] - values[tick - 1]) > span / 2 && span > 8) {
-        if (stretch > 0)
+      int span = Math.max(1, max - min), stretch = 0, way = 0, rest = 0;
+      boolean moved = false;
+      List<Integer> stretches = new ArrayList<>(), rests = new ArrayList<>();
+      for (int tick = 1; tick < values.length; tick++) {
+        int step = (byte) (values[tick] - values[tick - 1]);
+        if (step == 0) {
+          rest += moved ? 1 : 0;
+          continue;
+        }
+        if (Math.abs(values[tick] - values[tick - 1]) > span / 2 && span > 8) {
+          if (stretch > 0)
+            stretches.add(stretch);
+          stretch = 0;
+          continue;
+        }
+        if (rest > 0)
+          rests.add(rest);
+        moved = true;
+        rest = 0;
+        if (stretch > 0 && Integer.signum(step) != way) {
           stretches.add(stretch);
-        stretch = 0;
-        continue;
+          stretch = 0;
+        }
+        way = Integer.signum(step);
+        stretch++;
       }
-      if (rest > 0)
-        rests.add(rest);
-      moved = true;
-      rest = 0;
-      if (stretch > 0 && Integer.signum(step) != way) {
+      if (stretch > 0)
         stretches.add(stretch);
-        stretch = 0;
-      }
-      way = Integer.signum(step);
-      stretch++;
+      return new Moves(stretches, rests);
     }
-    if (stretch > 0)
-      stretches.add(stretch);
+
+    boolean restsVaried() {
+      return !rests.isEmpty() && distinct(rests) >= DECL.knob("rest.lengths").value();
+    }
+  }
+
+  /** whether the rests between the moves of these values take as many lengths as a person's: when a person pleases. */
+  static boolean restsVaried(int[] values) {
+    return Moves.of(values).restsVaried();
+  }
+
+  /** what is human in how the values go, or null. */
+  private static String human(int[] values) {
+    Moves moves = Moves.of(values);
+    List<Integer> stretches = moves.stretches(), rests = moves.rests();
     if (stretches.size() < DECL.knob("stretches.minimum").value() || rests.isEmpty())
       return null;
     double lengths = distinct(stretches), restLengths = distinct(rests);
@@ -134,7 +152,7 @@ public final class HumanMoves implements Technique {
     for (int i = 1; i < stretches.size(); i++)
       repeated += stretches.get(i).equals(stretches.get(i - 1)) ? 1 : 0;
     double repeats = (double) repeated / (stretches.size() - 1);
-    return lengths >= DECL.knob("stretch.lengths").value() && restLengths >= DECL.knob("rest.lengths").value() && repeats <= DECL.knob("repeats.most").value()
+    return lengths >= DECL.knob("stretch.lengths").value() && moves.restsVaried() && repeats <= DECL.knob("repeats.most").value()
         ? String.format("%d stretches of %d lengths (%.2f), rests of %d lengths (%.2f), %.0f%% as long as the one before",
         stretches.size(), new HashSet<>(stretches).size(), lengths, new HashSet<>(rests).size(), restLengths, repeats * 100) : null;
   }

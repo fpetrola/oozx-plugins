@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * cells are found, and nothing else is taken for them.
  */
 class CoordinatesScenarioTest {
-  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BIRD_X = 0x9040, BIRD_Y = 0x9041, SLOT = 0x9050, SLOT_Y = 0x9051, KEYS_ONE_TICK_AGO = 0x5B00, KEYS_TWO_TICKS_AGO = 0x5B01, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
+  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BIRD_X = 0x9040, BIRD_Y = 0x9041, SLOT = 0x9050, SLOT_Y = 0x9051, KEYS_ONE_TICK_AGO = 0x5B00, KEYS_TWO_TICKS_AGO = 0x5B01, METER = 0x9060, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
   private static final int MIRRORED = screen(10, 60);
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
 
@@ -143,6 +143,18 @@ class CoordinatesScenarioTest {
     assertTrue((Double) row.proof().evidence().get("set_going") > 0, "the jump key sets the row going: " + row.proof().reason());
   }
 
+  /**
+   * A meter at the right edge the walking keys push up and down is governed as much as the player's column,
+   * more than his row, which only a jump sets going. With no pair to say which row goes with the column,
+   * the player's row is the one whose box with the column the screen changes in: not the meter, drawn
+   * far from him.
+   */
+  @Test
+  void thePlayersRowIsTheOneThatGoesWithHisColumnNotTheRowTheKeysMoveMost() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.A_METER)));
+    assertEquals(List.of("9001"), said(run, "player_y").stream().map(s -> s.substring(0, 4)).toList());
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -157,7 +169,7 @@ class CoordinatesScenarioTest {
    * for some of the times he stands, when it holds the guardian's, as Monty on the Run's FF02 holds something else when he is
    * out of play.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -169,7 +181,8 @@ class CoordinatesScenarioTest {
     draw(memory, x, y, 1);
     draw(memory, guardian, height, 1);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
-    boolean byAPerson = play == Play.A_GUARDIAN_THE_KEYS_NUDGE;
+    boolean byAPerson = play == Play.A_GUARDIAN_THE_KEYS_NUDGE || play == Play.A_METER;
+    int meter = 100;
     long seed = 12345, held = 0;
     int holding = 0, resting = 0, pixel = x * 8, bird = 120, birdHolding = 0, birdResting = 0, birdWay = 1;
     for (int tick = 0; tick < (byAPerson ? 6000 : 1200); tick++) {
@@ -182,9 +195,10 @@ class CoordinatesScenarioTest {
         held = chance / 60 % 2 == 0 ? RIGHT : LEFT;
       }
       long walk = byAPerson ? (holding > 0 ? held : 0) : tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0;
-      long keys = nobodyPlays ? 0 : walk | (tick % 53 == 5 || tick % 61 == 3 ? JUMP : 0);
-      boolean undrawn = (play == Play.NOT_ALWAYS_DRAWN || byAPerson) && tick % 40 >= 10 && tick % 40 < (byAPerson ? 12 : 14)
-          || play == Play.BEHIND_A_PILLAR && x >= 12 && x <= 14;
+      boolean jumps = play == Play.A_METER ? chance % 47 == 0 : tick % 53 == 5 || tick % 61 == 3;
+      long keys = nobodyPlays ? 0 : walk | (jumps ? JUMP : 0);
+      boolean undrawn = (play == Play.NOT_ALWAYS_DRAWN || play == Play.A_GUARDIAN_THE_KEYS_NUDGE) && tick % 40 >= 10 && tick % 40 < (byAPerson ? 12 : 14)
+          || play == Play.BEHIND_A_PILLAR && x >= 12 && x <= 14 || play == Play.A_METER && tick % 400 < 30;
       if (!undrawn)
         draw(memory, drawnX, drawnY, 0);
       draw(memory, guardian, height, 0);
@@ -216,6 +230,12 @@ class CoordinatesScenarioTest {
         draw(memory, bird / 8, 30, tick + 2);
         memory[BIRD_X] = bird;
         memory[BIRD_Y] = 30 + (tick / 7 % 3);
+      }
+      if (play == Play.A_METER) {
+        draw(memory, 28, meter, 0);
+        meter = Math.max(60, Math.min(160, meter + ((keys & RIGHT) != 0 ? 1 : (keys & LEFT) != 0 ? -1 : 0)));
+        draw(memory, 28, meter, tick + 2);
+        memory[METER] = meter;
       }
       keep(memory, play, x, y);
       if (byAPerson)

@@ -179,7 +179,7 @@ public final class PlayerPosition implements Technique {
     double alone = walkers.stream().filter(cell -> pairs.stream().noneMatch(pair -> pair.proof().evidence().get("x").equals(cell)))
         .mapToDouble(cell -> steered.getOrDefault(cell, 0.0)).max().orElse(0);
     if (scored.isEmpty() || scored.get(0).governed <= 0 || alone > scored.get(0).governed * clear)
-      return unpaired(board, steered, governed, walkers);
+      return unpaired(board, capture.timeline(), steered, governed, walkers);
     List<Scored> same = scored.stream().filter(other -> repeats(board, other.pair, scored.get(0).pair)).toList();
     Scored player = same.stream().min(Comparator.comparingDouble((Scored one) -> (Double) one.pair.proof().evidence().get("waited"))
         .thenComparingDouble(one -> -followed(one.pair))).orElseThrow();
@@ -200,13 +200,38 @@ public final class PlayerPosition implements Technique {
     return told(board, x, y, proof.with("governed", player.governed).with("next", next));
   }
 
-  /** the column the keys walk most, of those a person walks when there are, and the row they govern most, when no pair is governed: not for sure, as nothing shows them to be one thing. */
-  private static Result unpaired(Blackboard board, Map<Integer, Double> steered, Map<Integer, Double> governed, java.util.Set<Integer> walkers) {
-    int x = best(board, "screen_column", steered, -1, walkers), y = best(board, "screen_row", governed, x, java.util.Set.of());
+  /**
+   * The column the keys walk most, of those a person walks when there are, and, of the rows the keys set
+   * going or steer -those whose rests are as varied as a person's when there are: a person jumps when they
+   * please, though every jump takes the same heights-, the one whose box with the column the screen changes
+   * in most often: the row of the meter the keys push, drawn far from the player, does not go with him.
+   * Not for sure, as no pair shows them to be one thing.
+   */
+  private static Result unpaired(Blackboard board, Timeline timeline, Map<Integer, Double> steered, Map<Integer, Double> governed, java.util.Set<Integer> walkers) {
+    int x = best(board, "screen_column", steered, -1, walkers);
+    List<Integer> rows = board.ofType("screen_row").stream().map(Fact::lo).filter(cell -> cell != x && governed.getOrDefault(cell, 0.0) > 0).toList();
+    List<Integer> human = rows.stream().filter(cell -> HumanMoves.restsVaried(timeline.trail(cell))).toList();
+    boolean[] redrawn = Redraws.around(board, timeline.ticks());
+    int y = x < 0 ? -1 : (human.isEmpty() ? rows : human).stream()
+        .max(Comparator.comparingDouble((Integer cell) -> withTheColumn(timeline, board, redrawn, x, cell)).thenComparingDouble(governed::get)).orElse(-1);
     if (x < 0 || y < 0)
       return Result.of(List.of(), Map.of(), "===== PLAYER POSITION =====\n  nothing on the screen is governed by the keys\n");
     return told(board, x, y, Proof.ambiguous(String.format("no pair the keys govern: the column they walk most, %.2f, and the row they govern most, %.2f",
         steered.get(x), governed.get(y))).with("governed", steered.get(x)).with("next", 0.0));
+  }
+
+  /** the share of the changes of the column or the row, out of redraws, the screen answers in the box they name together. */
+  private static double withTheColumn(Timeline timeline, Blackboard board, boolean[] redrawn, int column, int row) {
+    Line across = lineOf(board, "screen_column", column), down = lineOf(board, "screen_row", row);
+    int[] xs = across.trail(timeline, column), ys = down.trail(timeline, row);
+    Screen screen = Screen.of(timeline);
+    int samples = 0, hits = 0;
+    for (int tick = 1; tick < xs.length; tick++)
+      if ((xs[tick] != xs[tick - 1] || ys[tick] != ys[tick - 1]) && !redrawn[tick] && !redrawn[tick + 1]) {
+        samples++;
+        hits += screen.changedIn(tick, tick + 2, across.at(xs[tick]), across.size(), down.at(ys[tick]), down.size()) ? 1 : 0;
+      }
+    return samples == 0 ? 0 : (double) hits / samples;
   }
 
   /** of the cells the screen follows along that way, among those allowed when any are, the one the keys govern most, other than the one said; -1 when none is. */
