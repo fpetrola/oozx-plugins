@@ -39,12 +39,12 @@ class RoomCellTest {
 
   @Test
   void aGameThatKeepsItsNeighboursProvesItsRoomCellWalkedOnce() {
-    assertEquals(List.of("9002 proven"), roomCell(theGame(true, false)), "Wanted: Monty Mole keeps the rooms each side leads to in C520..C523");
+    assertEquals(List.of("9002 proven"), roomCell(theGame(true, false, false)), "Wanted: Monty Mole keeps the rooms each side leads to in C520..C523");
   }
 
   @Test
   void aGameThatComesBackToFewRoomsAndTellsNothingBeforeLeavingCannotTell() {
-    assertEquals(List.of("9002 not proven"), roomCell(theGame(false, false)));
+    assertEquals(List.of("9002 not proven"), roomCell(theGame(false, false, false)));
   }
 
   /**
@@ -54,7 +54,7 @@ class RoomCellTest {
    */
   @Test
   void aRoomKeptAsTheAddressOfItsDataIsTheTwoCellsTogether() {
-    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false, true)));
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(false, true, false)));
     assertEquals(List.of(ROOM, ROOM + 1), java.util.Arrays.stream(com.fpetrola.z80.method.techniques.RoomCell.on(run.board())).boxed().toList());
   }
 
@@ -110,28 +110,40 @@ class RoomCellTest {
         memory[address(at, line)] = ((row * 3 + column) * 29 + at * (column + 3) + line * (row + 1) + seen * 53) & 0xFF | 1;
   }
 
+  /**
+   * King's Valley and Switchblade put the player away, off the screen, for some ticks while the next room
+   * is drawn: the way out is from where they went out to where they come in, the place off the screen is
+   * no place.
+   */
+  @Test
+  void aPlayerPutAwayOffTheScreenWhileTheRoomIsDrawnStillWalksOutBySides() {
+    assertEquals(List.of("9002 proven"), roomCell(theGame(true, false, true)));
+  }
+
   private static List<String> roomCell(Timeline timeline) {
     Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(timeline));
     return run.board().ofType("room_cell").stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : "not proven")).toList();
   }
 
   /** right through the six rooms, left back through them, then back and forth in the first; the neighbours kept when asked. */
-  private static Timeline theGame(boolean keepsNeighbours, boolean byAddress) {
+  private static Timeline theGame(boolean keepsNeighbours, boolean byAddress, boolean putsAway) {
     int[] memory = new int[0x10000];
     int[] at = {0};
-    int x = 2, y = 120, rising = 0;
+    int x = 2, y = 120, rising = 0, away = 0;
     enter(memory, 0, keepsNeighbours, byAddress);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     for (int tick = 0; tick < (byAddress ? 2400 : 1200); tick++) {
       long walk = byAddress ? (tick / 180 % 2 == 0 ? RIGHT : LEFT) : tick < 180 ? RIGHT : tick < 360 ? LEFT : tick / 10 % 2 == 0 ? RIGHT : LEFT;
       long keys = walk | (tick % 53 == 5 ? JUMP : 0);
-      draw(memory, x, y, 0);
+      if (away < 0)
+        draw(memory, x, y, 0);
       if ((keys & RIGHT) != 0)
         if (x < 29)
           x++;
         else if (at[0] < ROOMS.length - 1) {
           enter(memory, ++at[0], keepsNeighbours, byAddress);
           x = 1;
+          away = putsAway ? 3 : 0;
         }
       if ((keys & LEFT) != 0)
         if (x > 1)
@@ -139,14 +151,16 @@ class RoomCellTest {
         else if (at[0] > 0) {
           enter(memory, --at[0], keepsNeighbours, byAddress);
           x = 29;
+          away = putsAway ? 3 : 0;
         }
       if ((keys & JUMP) != 0 && rising == 0)
         rising = 40;
       if (rising > 0)
         y += rising-- > 20 ? -2 : 2;
       memory[X] = x;
-      memory[Y] = y;
-      draw(memory, x, y, tick + 2);
+      memory[Y] = away-- > 0 ? 226 : y;
+      if (away < 0)
+        draw(memory, x, y, tick + 2);
       builder.sample(keys, tick, address -> memory[address]);
     }
     return builder.build();

@@ -60,6 +60,9 @@ public final class OnScreenPairs implements Technique {
       .knob(Knob.of("unshown.most", 0.001, "the share of its changes a pair may go unshown and still be proven, decided"
           + " by Fernando on 2026-11-24: what stays unexplained in pairs checked by eye is 1 in 7063 in Manic Miner, 3 in"
           + " 25248 in Exolon and 4 in 15593 in Monty on the Run; Bruce Lee, 5 in 2834, and Dynamite Dan II, 49 in 8028, stay ambiguous"))
+      .knob(Knob.of("away.most", 0.02, "the share of its changes a pair may take off the screen: a player is put away"
+          + " there only while a room is drawn -King's Valley, Switchblade-, once a room; a wrong reading of the cells puts"
+          + " the box off the screen most of the time"))
       .knob(Knob.of("hidden.most", 24, "changes in a row the screen may not show while the place goes on step by step, shown"
           + " before and after where it says: the thing walks behind what is drawn in front of it. Dynamite Dan behind a"
           + " pillar or a tree trunk, Rex behind water or barrels: a few columns walked a step at a time"))
@@ -137,17 +140,22 @@ public final class OnScreenPairs implements Technique {
 
   private static Pair together(Fact x, Fact y, int[] xs, int[] ys, boolean[] redrawn, Screen screen) {
     Line column = Line.of(x), row = Line.of(y);
-    int ticks = xs.length, hits = 0, samples = 0, misses = 0, waited = 0, undrawn = 0, hidden = 0, behind = 0;
+    int ticks = xs.length, hits = 0, samples = 0, misses = 0, waited = 0, undrawn = 0, hidden = 0, behind = 0, away = 0;
     boolean shown = false, steady = true;
     int[] far = new int[2], farHits = new int[2];
     for (int tick = 1; tick < ticks; tick++) {
       if (xs[tick] == xs[tick - 1] && ys[tick] == ys[tick - 1] || redrawn[tick] || redrawn[tick + 1])
         continue;
-      samples++;
       int atColumn = column.at(xs[tick]), atRow = row.at(ys[tick]), stays = tick + 1, patience = (int) DECL.knob("drawn.within").value();
       while (stays < ticks && stays < tick + patience && xs[stays] == xs[tick] && ys[stays] == ys[tick])
         stays++;
       stays = Math.max(stays, tick + 2);
+      // a player put away off the screen -King's Valley, Switchblade, while the next room is drawn- is drawn nowhere
+      if (atColumn > 31 || atColumn + column.size() <= 0 || atRow > 191 || atRow + row.size() <= 0) {
+        away++;
+        continue;
+      }
+      samples++;
       if (screen.changedIn(tick, stays, atColumn, column.size(), atRow, row.size())) {
         hits++;
         if (behind > 0 && shown && steady && behind <= DECL.knob("hidden.most").value()) {
@@ -182,7 +190,7 @@ public final class OnScreenPairs implements Technique {
       }
     }
     double minimum = DECL.knob("samples.minimum").value(), most = DECL.knob("far.box.most").value();
-    if (samples < minimum || far[0] < minimum || far[1] < minimum || hits < samples * DECL.knob("support.worth.keeping").value()
+    if (samples < minimum || away > (samples + away) * DECL.knob("away.most").value() || far[0] < minimum || far[1] < minimum || hits < samples * DECL.knob("support.worth.keeping").value()
         || farHits[0] > far[0] * most || farHits[1] > far[1] * most)
       return null;
     return new Pair(x, y, hits, samples, Math.max((double) farHits[0] / far[0], (double) farHits[1] / far[1]), (double) waited / hits, undrawn, hidden);
