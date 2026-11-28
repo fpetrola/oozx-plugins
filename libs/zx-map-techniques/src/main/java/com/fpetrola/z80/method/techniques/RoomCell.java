@@ -37,7 +37,8 @@ import java.util.TreeSet;
  * WHERE THE ROOM IS KEPT: the cell that says which room the player is in. Once it is known when a
  * room is left, hundreds of cells change only then -the room's own data, what moves in it-. The one
  * that says the room is told by what it holds: whenever it holds a value again the screen shows the
- * same room again. Of the cells that do -any of them tells the rooms apart- the one whose values fill
+ * same room again as the first time or the last time it held it -Bruce Lee's lanterns go as they are
+ * taken, so a room is not as it was at first-. Of the cells that do -any of them tells the rooms apart- the one whose values fill
  * their range best: rooms are counted, the rest is scattered over the byte. That is no condition,
  * since a game half walked has only seen some of its rooms. Rooms that look the same have different
  * values in the cell, which their pictures cannot tell.
@@ -236,18 +237,22 @@ public final class RoomCell implements Technique {
     if (changedAt < DECL.knob("ways.out.it.changes.at").value() * walked)
       return null;
     int cameBack = 0, sameRoom = 0;
-    Map<Integer, Integer> firstStayOf = new HashMap<>();
+    Map<Integer, Integer> firstStayOf = new HashMap<>(), lastStayOf = new HashMap<>();
     for (int at = 0; at < held.length; at++) {
       if (all.get(at).picture() == null)
         continue;
-      Integer first = firstStayOf.putIfAbsent(held[at], at);
+      Integer first = firstStayOf.putIfAbsent(held[at], at), last = lastStayOf.put(held[at], at);
       if (first != null) {
-        int now = at;
         cameBack++;
-        sameRoom += alike.computeIfAbsent((long) first << 32 | at, pair -> stays.alike(all.get(first).picture(), all.get(now).picture())) ? 1 : 0;
+        sameRoom += alike(stays, all, alike, first, at) || alike(stays, all, alike, last, at) ? 1 : 0;
       }
     }
     return new Candidate(cell, word, (double) changedAt / walked, values.size(), values.first(), values.last(), cameBack, sameRoom);
+  }
+
+  /** whether two stays show one room, each pair compared once. */
+  private static boolean alike(Stays stays, List<Stays.Stay> all, Map<Long, Boolean> alike, int one, int other) {
+    return alike.computeIfAbsent((long) one << 32 | other, pair -> stays.alike(all.get(one).picture(), all.get(other).picture()));
   }
 
   public Result run(Capture capture, Blackboard board) {
@@ -284,8 +289,9 @@ public final class RoomCell implements Technique {
       }
     }
     double sameRoomAtLeast = DECL.knob("same.value.same.room").value(), comeBackAtLeast = DECL.knob("times.come.back").value();
-    // those that show the same room whenever they hold a value again come first: any of them tells the rooms apart, and the best of them is the one that fills its range
-    candidates.sort(Comparator.comparing((Candidate one) -> one.cameBack < comeBackAtLeast || one.sameRoomShare() < sameRoomAtLeast)
+    // those that show the same room whenever they hold a value again come first: any of them tells the rooms apart, and the best of them is the one that fills its range;
+    // one that showed another room comes after one the recording came back to too few times to tell
+    candidates.sort(Comparator.comparing((Candidate one) -> one.sameRoomShare() < sameRoomAtLeast).thenComparing(one -> one.cameBack < comeBackAtLeast)
         .thenComparing(Comparator.comparingDouble(Candidate::worth).reversed()).thenComparingInt(Candidate::cell));
     StringBuilder report = new StringBuilder(String.format("===== ROOM CELL =====%n  %d stays, %d of them walked into; %d cells change only when a room is left%n", all.size(), walked, candidates.size()));
     for (Candidate one : candidates.subList(0, Math.min(5, candidates.size())))

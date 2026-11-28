@@ -70,6 +70,8 @@ class TheCoordinatesOfManyGamesTest {
     try {
       for (JsonNode game : json.readTree(getClass().getResourceAsStream("/banco-coordenadas.json")).get("juegos")) {
         String name = game.get("juego").asText();
+        if (!name.matches(System.getProperty("coordenadas.juegos", ".*")))
+          continue;
         File recording = new File(System.getenv("HOME"), game.get("grabacion").asText());
         long started = System.currentTimeMillis();
         try {
