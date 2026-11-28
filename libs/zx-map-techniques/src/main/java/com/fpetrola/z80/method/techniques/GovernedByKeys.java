@@ -48,7 +48,8 @@ public final class GovernedByKeys implements Technique {
           + " key sets going from rest more often than chance, is governed by the keys")
       .witness("jsw", "Willy's column 0.58 and his row set going by SPACE 0.73, against 0.01 and less for every guardian")
       .knob(Knob.of("rest", 3, "ticks a place has to have been still for a key going down to be what set it going"))
-      .knob(Knob.of("answer", 1, "ticks after the key goes down within which the place has to start: the game moves it in the turn it reads the key or the next"))
+      .knob(Knob.of("answer", 2, "ticks after the key goes down within which the place has to start: the game moves it in the turn it reads"
+          + " the key or one of the next two; Abu Simbel jumps two ticks after the button, and with one the row of 198 jumps was set going by nothing"))
       .knob(Knob.of("chance.every", 16, "one tick in this many is taken as if a key had gone down in it, to know how often the place starts anyway"))
       .caution("the numbers are lower bounds at 95%: a place seen under a key five times says little, and its bound says so")
       .frozenIn("CoordinatesTest");

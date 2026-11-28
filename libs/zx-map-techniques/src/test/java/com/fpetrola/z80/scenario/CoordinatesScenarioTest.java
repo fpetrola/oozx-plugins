@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * cells are found, and nothing else is taken for them.
  */
 class CoordinatesScenarioTest {
-  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BIRD_X = 0x9040, BIRD_Y = 0x9041, SLOT = 0x9050, SLOT_Y = 0x9051, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
+  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BIRD_X = 0x9040, BIRD_Y = 0x9041, SLOT = 0x9050, SLOT_Y = 0x9051, KEYS_ONE_TICK_AGO = 0x5B00, KEYS_TWO_TICKS_AGO = 0x5B01, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
   private static final int MIRRORED = screen(10, 60);
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
 
@@ -132,6 +132,17 @@ class CoordinatesScenarioTest {
     assertEquals(List.of("9001 proven"), said(run, "player_y"));
   }
 
+  /**
+   * Abu Simbel jumps two ticks after the button goes down: the jump is still the key's doing, and the row
+   * is set going by it.
+   */
+  @Test
+  void aJumpThatStartsTwoTicksAfterTheKeyIsSetGoingByIt() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.JUMPS_LATE)));
+    Fact row = run.board().ofType("governed_by_keys").stream().filter(f -> f.lo() == Y).findFirst().orElseThrow();
+    assertTrue((Double) row.proof().evidence().get("set_going") > 0, "the jump key sets the row going: " + row.proof().reason());
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -146,7 +157,7 @@ class CoordinatesScenarioTest {
    * for some of the times he stands, when it holds the guardian's, as Monty on the Run's FF02 holds something else when he is
    * out of play.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -185,7 +196,7 @@ class CoordinatesScenarioTest {
         if ((keys & RIGHT) != 0 && x < 29) x++;
         if ((keys & LEFT) != 0 && x > 1) x--;
       }
-      if ((keys & JUMP) != 0 && rising == 0) rising = 40;
+      if (play == Play.JUMPS_LATE ? (tick >= 2 && (memory[KEYS_TWO_TICKS_AGO] & 1) != 0) && rising == 0 : (keys & JUMP) != 0 && rising == 0) rising = 40;
       if (rising > 0) y += rising-- > 20 ? -2 : 2;
       if (guardian == 3 || guardian == 20) way = guardian == 3 ? 1 : -1;
       else if (play == Play.A_GUARDIAN_THE_KEYS_NUDGE && tick % 16 == 0 && keys != 0)
@@ -231,6 +242,8 @@ class CoordinatesScenarioTest {
       }
       draw(memory, guardian, height, tick + 2);
       memory[BUFFER] = memory[MIRRORED];
+      memory[KEYS_TWO_TICKS_AGO] = memory[KEYS_ONE_TICK_AGO];
+      memory[KEYS_ONE_TICK_AGO] = (keys & JUMP) != 0 ? 1 : 0;
       builder.sample(keys, tick, address -> memory[address]);
     }
     assertEquals("P", Keys.name(25));
