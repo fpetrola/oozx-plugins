@@ -137,6 +137,24 @@
       "fuente": "hoja a ojo del banco de coordenadas, 2026-11-27: la caja cae sobre Wally en los doce momentos de la hoja; un bicho que lo persigue (8020/8021) se mueve como persona y Wally no, camina de a trechos fijos"
     },
     {
+      "juego": "Phantomas",
+      "grabacion": "detodo/spectrum/rzx-top/3686/phantomas.rzx",
+      "jugador": ["0xCD8B", "0xCD8C"],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-27: la caja cae sobre el personaje en las capturas de la hoja"
+    },
+    {
+      "juego": "Auf Wiedersehen Monty",
+      "grabacion": "detodo/spectrum/rzx-top/328/aufmonty.rzx",
+      "jugador": ["0xA42E", "0xA42F"],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-27: la caja cae sobre el personaje en las capturas de la hoja"
+    },
+    {
+      "juego": "Rick Dangerous",
+      "grabacion": "detodo/spectrum/rzx-top/4135/rick1.rzx",
+      "jugador": ["0xEAC6", "0xEAC7"],
+      "fuente": "hoja a ojo del banco de coordenadas, 2026-11-27: la caja cae sobre el personaje en las capturas de la hoja"
+    },
+    {
       "juego": "Chuckie Egg",
       "grabacion": "detodo/spectrum/rzx-ritchie333/chuckie.rzx",
       "jugador": [
