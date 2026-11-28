@@ -155,6 +155,12 @@
       "fuente": "hoja a ojo del banco de coordenadas, 2026-11-27: la caja cae sobre el personaje en las capturas de la hoja"
     },
     {
+      "juego": "Saboteur",
+      "grabacion": "detodo/spectrum/rzx-top/4293/saboteur_level8.rzx",
+      "jugador": ["0x9C41", "0x9C40"],
+      "fuente": "desensamblado de nzeemin (skoolkit-game-revs, saboteur1-zx): 9C41 Ninja X within the room, 9C40 Ninja Y within the room, 0 at the top, en baldosas de una pantalla de 30x17; 9C42 es Y*30+X; la sala no es un numero sino la direccion de sus datos en 7184 (Current Room address)"
+    },
+    {
       "juego": "Chuckie Egg",
       "grabacion": "detodo/spectrum/rzx-ritchie333/chuckie.rzx",
       "jugador": [

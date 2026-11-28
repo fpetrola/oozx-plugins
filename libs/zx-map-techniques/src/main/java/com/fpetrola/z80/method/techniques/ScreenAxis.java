@@ -40,8 +40,10 @@ import java.util.Map;
  * where a number says is found this way, the player and everything else that moves, each with how
  * its number is read and how wide or high the drawing is.
  *
- * <p>A cell that never takes the drawing further than twice its own size is not offered: read flat
- * enough, any small number stays inside a band where something is always drawn.
+ * <p>A cell that never takes the drawing further than its own size is not offered: read flat enough,
+ * any small number stays inside a band where something is always drawn. Up to twice its size is still a
+ * place -Saboteur's ninja, tall, in a level of few floors-; what is always drawn there is told apart by
+ * the box moved elsewhere, as the pairs do.
  *
  * <p>It says nothing yet of which column goes with which row, nor of whose they are: a counter that
  * only moves while something is drawn near one edge passes for a column. {@link OnScreenPairs} is
@@ -61,8 +63,8 @@ public final class ScreenAxis implements Technique {
           + " column or a row at all; from here to all of them it is ambiguous, and only all of them is proven"))
       .knob(Knob.of("drawn.share", 0.9, "a column or row next to the best one belongs to the drawing when the screen"
           + " changes there nearly as often: a sprite does not change every one of its rows at every step"))
-      .caution("a thing that never goes further along a way than twice its own size cannot be told along it: a jump"
-          + " of sixteen pixels by a sprite twelve high leaves no place far enough to compare with")
+      .caution("a thing that never goes further along a way than twice its own size is offered but makes no pair: a jump"
+          + " of sixteen pixels by a sprite twelve high leaves no place far enough to move the box to and compare with")
       .caution("measured by video frames instead of the game's ticks the same cells reach 0.64 to 0.81: the drawing lands a frame or two after the value")
       .frozenIn("CoordinatesTest");
 
@@ -149,7 +151,7 @@ public final class ScreenAxis implements Technique {
       nearest = Math.min(nearest, at);
       furthest = Math.max(furthest, at);
     }
-    if (furthest - nearest < 2 * size)
+    if (furthest - nearest <= size)
       return null;
     Proof proof = most == samples ? Proof.proven("the screen changes there in every one of its " + samples + " changes")
         : Proof.ambiguous("the screen changes there in " + most + " of its " + samples + " changes");

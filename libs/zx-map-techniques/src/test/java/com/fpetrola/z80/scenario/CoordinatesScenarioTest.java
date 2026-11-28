@@ -155,6 +155,17 @@ class CoordinatesScenarioTest {
     assertEquals(List.of("9001"), said(run, "player_y").stream().map(s -> s.substring(0, 4)).toList());
   }
 
+  /**
+   * Saboteur's ninja is tall and, in a level of few floors, goes up and down little: his row never goes
+   * twice his height away, but further than his height. It is still his row, though not for sure: no
+   * place is far enough to move his box to and see the screen not change there, as a pair asks.
+   */
+  @Test
+  void aTallPlayerWhoGoesUpAndDownLittleStillHasARow() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.LOW_JUMPS)));
+    assertEquals(List.of("9001"), said(run, "player_y").stream().map(s -> s.substring(0, 4)).toList());
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -169,7 +180,7 @@ class CoordinatesScenarioTest {
    * for some of the times he stands, when it holds the guardian's, as Monty on the Run's FF02 holds something else when he is
    * out of play.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -211,7 +222,9 @@ class CoordinatesScenarioTest {
         if ((keys & LEFT) != 0 && x > 1) x--;
       }
       if (play == Play.JUMPS_LATE ? (tick >= 2 && (memory[KEYS_TWO_TICKS_AGO] & 1) != 0) && rising == 0 : (keys & JUMP) != 0 && rising == 0) rising = 40;
-      if (rising > 0) y += rising-- > 20 ? -2 : 2;
+      if (rising > 0 && play == Play.LOW_JUMPS && rising > 16)
+        rising = 16;
+      if (rising > 0) y += rising-- > (play == Play.LOW_JUMPS ? 8 : 20) ? -2 : 2;
       if (guardian == 3 || guardian == 20) way = guardian == 3 ? 1 : -1;
       else if (play == Play.A_GUARDIAN_THE_KEYS_NUDGE && tick % 16 == 0 && keys != 0)
         way = (keys & RIGHT) != 0 ? 1 : (keys & LEFT) != 0 ? -1 : way;
