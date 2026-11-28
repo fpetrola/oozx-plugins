@@ -106,7 +106,7 @@ public final class WaysOut {
    */
   private static int leap(int from, int to, int least, int most, int step) {
     int into = (most - least) / 4;
-    if (into <= step)
+    if (Math.abs(to - from) <= step)
       return 0;
     return from >= most - step && to <= least + into ? 1 : from <= least + step && to >= most - into ? -1 : 0;
   }
