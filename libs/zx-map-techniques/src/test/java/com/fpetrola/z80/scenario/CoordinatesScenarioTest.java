@@ -166,6 +166,17 @@ class CoordinatesScenarioTest {
     assertEquals(List.of("9001"), said(run, "player_y").stream().map(s -> s.substring(0, 4)).toList());
   }
 
+  /**
+   * Finders Keepers keeps the player as the first row of the table its characters are kept in: what
+   * chases him goes where he went, as humanly as he does, and a table of things alike is no player. Of
+   * the rows of a table the one the keys walk is, and a bird the keys do not walk is not.
+   */
+  @Test
+  void aPlayerKeptInTheTableOfWhatChasesHimIsStillThePlayer() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.IN_A_TABLE)));
+    assertEquals(List.of("9000 proven"), said(run, "player_x"));
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -180,7 +191,7 @@ class CoordinatesScenarioTest {
    * for some of the times he stands, when it holds the guardian's, as Monty on the Run's FF02 holds something else when he is
    * out of play.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS, IN_A_TABLE}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -192,8 +203,9 @@ class CoordinatesScenarioTest {
     draw(memory, x, y, 1);
     draw(memory, guardian, height, 1);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
-    boolean byAPerson = play == Play.A_GUARDIAN_THE_KEYS_NUDGE || play == Play.A_METER;
+    boolean byAPerson = play == Play.A_GUARDIAN_THE_KEYS_NUDGE || play == Play.A_METER || play == Play.IN_A_TABLE;
     int meter = 100;
+    int[] was = new int[6000];
     long seed = 12345, held = 0;
     int holding = 0, resting = 0, pixel = x * 8, bird = 120, birdHolding = 0, birdResting = 0, birdWay = 1;
     for (int tick = 0; tick < (byAPerson ? 6000 : 1200); tick++) {
@@ -231,7 +243,7 @@ class CoordinatesScenarioTest {
       guardian += way;
       if (height == 40 || height == 80) fall = height == 40 ? 2 : -2;
       height += fall;
-      if (play == Play.A_BIRD) {
+      if (play == Play.A_BIRD || play == Play.IN_A_TABLE) {
         if (birdHolding > 0 && --birdHolding == 0)
           birdResting = chance % 41;
         else if (birdHolding == 0 && (birdResting == 0 || --birdResting == 0)) {
@@ -253,6 +265,9 @@ class CoordinatesScenarioTest {
       keep(memory, play, x, y);
       if (byAPerson)
         memory[X] = pixel;
+      was[tick] = pixel;
+      for (int row = 1; play == Play.IN_A_TABLE && row < 4; row++)
+        memory[X + row * 0x22] = was[Math.max(0, tick - 5 * row)];
       memory[GUARDIAN_X] = guardian;
       memory[GUARDIAN_Y] = height;
       memory[COUNTER] = tick % 19;

@@ -165,6 +165,9 @@ public final class PlayerPosition implements Technique {
     }
     java.util.Set<Integer> walkers = new java.util.HashSet<>();
     board.ofType("human_moves").forEach(fact -> walkers.add(fact.lo()));
+    // a table of things alike that move as a person is what chases the player, and the player himself when the game keeps him as its first row -Finders Keepers-: the row the keys walk most
+    board.ofType("human_in_a_table").stream().map(Fact::lo).filter(cell -> steered.getOrDefault(cell, 0.0) > 0)
+        .max(Comparator.comparingDouble(cell -> steered.get(cell))).ifPresent(walkers::add);
     walkers.retainAll(board.ofType("screen_column").stream().map(Fact::lo).toList());
     List<Fact> pairs = board.ofType("on_screen");
     boolean walked = pairs.stream().anyMatch(pair -> steered.getOrDefault((Integer) pair.proof().evidence().get("x"), 0.0) > 0);

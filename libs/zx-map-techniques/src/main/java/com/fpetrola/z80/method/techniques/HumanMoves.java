@@ -40,7 +40,8 @@ import java.util.TreeMap;
  * one again, and rests of many lengths; a guardian patrols the same stretch over and over, a counter never
  * rests. Lengths are counted against the logarithm of how many there are, as new ones come ever more
  * seldom. The shots a player fires and what chases him move as humanly as he does, but are many, alike,
- * in a table: a cell with three or more like it at one same distance from each other is not counted.
+ * in a table: a cell with three or more like it at one same distance from each other is told apart, as
+ * a row of a table -which of the rows the player is, if any, only the keys tell-.
  * Told by the sequence alone, without the screen or the keys.
  */
 public final class HumanMoves implements Technique {
@@ -82,14 +83,11 @@ public final class HumanMoves implements Technique {
       if (rowsAlike(cell, human.keySet()) >= DECL.knob("table.rows").value())
         inTables.add(cell);
     List<Fact> facts = new ArrayList<>();
-    human.forEach((cell, said) -> {
-      if (!inTables.contains(cell))
-        facts.add(Fact.of(2, DECL.name(), "human_moves", String.format("%04X", cell), cell, cell, Proof.proven(said)));
-    });
+    human.forEach((cell, said) -> facts.add(Fact.of(2, DECL.name(), inTables.contains(cell) ? "human_in_a_table" : "human_moves", String.format("%04X", cell), cell, cell, Proof.proven(said))));
     Map<String, Object> data = new LinkedHashMap<>();
-    data.put("human", facts.size());
+    data.put("human", facts.size() - inTables.size());
     data.put("in tables", inTables.size());
-    return Result.of(facts, data, String.format("===== HUMAN MOVES =====%n  %d cells, %d more in tables%n", facts.size(), inTables.size()));
+    return Result.of(facts, data, String.format("===== HUMAN MOVES =====%n  %d cells, %d more in tables%n", facts.size() - inTables.size(), inTables.size()));
   }
 
   /** stretches one way, cut by a turn or a leap from one end to the other, and rests between steps; a leap is neither a step nor the end of a rest. */
