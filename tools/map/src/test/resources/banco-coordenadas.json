@@ -3,7 +3,7 @@
   "juegos": [
     {"juego": "Jet Set Willy", "grabacion": "detodo/spectrum/jsw/jsw-full.rzx"},
     {"juego": "Dynamite Dan", "grabacion": "detodo/spectrum/rzx/dynamitedan.rzx"},
-    {"juego": "Dizzy", "grabacion": "detodo/spectrum/dizzy_r1-ext2.rzx"},
+    {"juego": "Dizzy", "grabacion": "detodo/spectrum/dizzy/Dizzy RZX - The Long Way.rzx"},
     {"juego": "Manic Miner", "grabacion": "detodo/spectrum/rzx-top/3012/manic.rzx"},
     {"juego": "Dynamite Dan II", "grabacion": "detodo/spectrum/rzx-top/1553/dynamitedan2.rzx"},
     {"juego": "Everyone's a Wally", "grabacion": "detodo/spectrum/eawally/eawallyCsabaComplete.rzx"},

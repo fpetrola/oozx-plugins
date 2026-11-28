@@ -29,6 +29,7 @@
         "0xE76D",
         "0xE76F"
       ],
+      "fuera_del_banco": "desde 2026-11-28 el banco usa The Long Way: en esta grabacion el ultimo 40% casi no tiene teclas (demostracion o muertes) y Dizzy se mueve solo",
       "fuente": "comprobado a mano el 2026-10-02 (memoria tool-map-prototype): +1 por pantalla a la derecha; X del huevo en unidades de 4 pixeles; la Y (altura contada desde abajo: fila = 174 - v) sale de la prueba de pantalla y se comprobo en la hoja a ojo del banco de coordenadas el 2026-11-24"
     },
     {
@@ -159,6 +160,13 @@
       "grabacion": "detodo/spectrum/rzx-top/4293/saboteur_level8.rzx",
       "jugador": ["0x9C41", "0x9C40"],
       "fuente": "desensamblado de nzeemin (skoolkit-game-revs, saboteur1-zx): 9C41 Ninja X within the room, 9C40 Ninja Y within the room, 0 at the top, en baldosas de una pantalla de 30x17; 9C42 es Y*30+X; la sala no es un numero sino la direccion de sus datos en 7184 (Current Room address)"
+    },
+    {
+      "juego": "Dizzy",
+      "grabacion": "detodo/spectrum/dizzy/Dizzy RZX - The Long Way.rzx",
+      "jugador": ["0xE76E", "0xE770"],
+      "jugador_tambien": ["0xE76D", "0xE76F"],
+      "fuente": "la verdad de la grabacion corta (E76D/E76F, sala D1EC); en esta, E76E y E770 valen lo mismo que E76D y E76F en el 99,9% de los tics: copias del mismo lugar; la sala es D1EC, que el banco de coordenadas encuentra probada, y queda fuera de este campo para que el banco de la traza no recorra los 43 minutos"
     },
     {
       "juego": "Chuckie Egg",
