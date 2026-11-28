@@ -121,16 +121,21 @@ public final class PlayerPosition implements Technique {
    * player's column then, or a tick before or after: the same place kept another way -Monty Mole keeps his
    * on the screen besides in the room, Monty on the Run and Sir Fred where he was, Abu Simbel where he means
    * to go, Auf Wiedersehen Monty in an address of the attributes-. Columns go round the 32 of the screen.
-   * Only as a room is left, as the screen is drawn again, may it name another.
+   * Only as a room is left, as the screen is drawn again, may it name another, or while the player stands
+   * still: Monty on the Run's copy holds something else while he is out of play.
    */
   private static boolean samePlace(Timeline timeline, Blackboard board, boolean[] redrawn, int cell, int player) {
     Line own = lineOf(board, "screen_column", cell), players = lineOf(board, "screen_column", player);
     int[] at = own.trail(timeline, cell), playerAt = players.trail(timeline, player);
     for (int change : timeline.changesOf(cell)) {
       int tick = change >>> 8;
-      boolean leaving = false, inside = false;
+      boolean leaving = false, inside = false, still = true;
       for (int near = Math.max(0, tick - 2); near <= Math.min(redrawn.length - 1, tick + 2); near++)
         leaving |= redrawn[near];
+      for (int near = Math.max(1, tick - 2); near <= Math.min(playerAt.length - 1, tick + 2); near++)
+        still &= playerAt[near] == playerAt[near - 1];
+      if (still)
+        continue;
       for (int other = Math.max(0, tick - 1); other <= Math.min(at.length - 1, tick + 1) && !inside; other++) {
         int apart = Math.floorMod(own.at(at[tick]) - players.at(playerAt[other]), Screen.COLUMNS);
         inside = apart < players.size() || (Screen.COLUMNS - apart) % Screen.COLUMNS < own.size();
@@ -182,11 +187,12 @@ public final class PlayerPosition implements Technique {
     Timeline timeline = capture.timeline();
     boolean[] redrawn = Redraws.around(board, timeline.ticks());
     boolean human = walkers.contains(x);
-    double next = scored.stream().filter(other -> !same.contains(other) && (other.pair.proof().holds() || !player.pair.proof().holds())
+    Scored rival = scored.stream().filter(other -> !same.contains(other) && (other.pair.proof().holds() || !player.pair.proof().holds())
             && (!human || walkers.contains((Integer) other.pair.proof().evidence().get("x")))
             && !samePlace(timeline, board, redrawn, (Integer) other.pair.proof().evidence().get("x"), x))
-        .mapToDouble(Scored::governed).max().orElse(0);
-    String how = String.format("governed %.2f, the next pair %.2f", player.governed, next);
+        .max(Comparator.comparingDouble(Scored::governed)).orElse(null);
+    double next = rival == null ? 0 : rival.governed;
+    String how = String.format("governed %.2f, the next pair %.2f", player.governed, next) + (rival == null || next == 0 ? "" : " (" + rival.pair.key() + ")");
     Proof proof = !player.pair.proof().holds() ? Proof.ambiguous("the screen does not follow the pair in every change; " + how)
         : !walkers.isEmpty() && !human ? Proof.ambiguous("its column does not move as a person moves it, and another does; " + how)
         : next * clear > player.governed ? Proof.ambiguous("another pair is governed nearly as much; " + how)

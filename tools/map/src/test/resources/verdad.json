@@ -117,6 +117,7 @@
         "0xA019",
         "0xA0B0"
       ],
+      "jugador_tambien": ["0xA0AF"],
       "fuente": "hoja a ojo del banco de coordenadas, ampliada, 2026-11-24: la caja cae sobre Rex en los cuatro momentos mirados de cerca"
     },
     {
@@ -132,6 +133,7 @@
       "juego": "Three Weeks in Paradise",
       "grabacion": "detodo/spectrum/rzx-top/5239/threeweeks.rzx",
       "jugador": ["0x6CBF", "0x6CC0"],
+      "jugador_tambien": ["0x6CB6"],
       "fuente": "hoja a ojo del banco de coordenadas, 2026-11-27: la caja cae sobre Wally en los doce momentos de la hoja; un bicho que lo persigue (8020/8021) se mueve como persona y Wally no, camina de a trechos fijos"
     },
     {
