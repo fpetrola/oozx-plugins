@@ -174,6 +174,8 @@ public final class KeyFlow implements ExecutionListener {
       bit(bit, info);
     else if (isRotation(instruction))
       rotation(instruction, info);
+    else if (isArithmetic(instruction))
+      arithmetic(instruction, info);
     else if (instruction instanceof Exx)
       exx();
     else if (instruction instanceof Ex && stores.isEmpty() && dataReads().isEmpty())
@@ -370,6 +372,50 @@ public final class KeyFlow implements ExecutionListener {
     setReg(F, flags, flagsPressed, source.hops, -1);
   }
 
+  private static boolean isArithmetic(Instruction i) {
+    return i instanceof Add || i instanceof Adc || i instanceof Sub || i instanceof Sbc || i instanceof Cp || i instanceof Inc
+        || i instanceof Dec || i instanceof Neg;
+  }
+
+  private static final int NO = -1, KEEP = 8, OWN = 16;
+  private static final int[] SUM = {7, NO, 7, OWN + 3, 3, OWN + 5, 7, 7}, STEP = {KEEP, NO, 7, OWN + 3, 3, OWN + 5, 7, 7};
+
+  private void flagsFrom(int[] sources, long[] keys, long[] pressed, long[] ownKeys, long[] ownPressed, int hops) {
+    long[] flags = flagsNow(), flagsPressed = flagsPressedNow();
+    for (int flag = 0; flag < 8; flag++) {
+      int from = sources[flag];
+      if (from == KEEP)
+        hops = Math.min(hops, regHops[F]);
+      else {
+        flags[flag] = from == NO ? 0 : (from >= OWN ? ownKeys : keys)[from % OWN];
+        flagsPressed[flag] = from == NO ? 0 : (from >= OWN ? ownPressed : pressed)[from % OWN];
+      }
+    }
+    setReg(F, flags, flagsPressed, hops, -1);
+  }
+
+  private void arithmetic(Instruction i, Z80OpcodeInfo info) {
+    expire(F);
+    boolean step = i instanceof Inc || i instanceof Dec, carries = i instanceof Adc || i instanceof Sbc, cp = i instanceof Cp;
+    boolean adds = i instanceof Add || i instanceof Adc, negates = i instanceof Neg;
+    Operand x = step ? operand(info) : negates ? nothing() : register(Channels.R_A);
+    Operand y = step ? nothing() : negates ? register(Channels.R_A) : besideA(info);
+    long chain = carries ? regKeys[F * 8] : 0, chainPressed = carries ? regPressed[F * 8] : 0;
+    long[] keys = new long[8], pressed = new long[8];
+    for (int b = 0; b < 8; b++) {
+      chain |= x.keys[b] | y.keys[b];
+      chainPressed |= x.pressed[b] | y.pressed[b];
+      keys[b] = chain;
+      pressed[b] = chainPressed;
+    }
+    int hops = Math.min(Math.min(x.hops, y.hops), carries ? regHops[F] : NONE);
+    if (!cp) {
+      int slot = step ? target(info) : Channels.R_A;
+      writeTarget(slot, keys, pressed, hops, x.origin >= 0 || !adds ? x.origin : originOfTheOther(info, slot));
+    }
+    flagsFrom(step ? STEP : SUM, keys, pressed, cp ? y.keys : keys, cp ? y.pressed : pressed, hops);
+  }
+
   private void exx() {
     exchange(new int[]{Channels.R_B, Channels.R_BX}, new int[]{Channels.R_C, Channels.R_CX}, new int[]{Channels.R_D, Channels.R_DX},
         new int[]{Channels.R_E, Channels.R_EX}, new int[]{Channels.R_H, Channels.R_HX}, new int[]{Channels.R_L, Channels.R_LX});
@@ -485,9 +531,8 @@ public final class KeyFlow implements ExecutionListener {
     long[] k = new long[8], p = new long[8];
     Arrays.fill(k, keys);
     Arrays.fill(p, pressed);
-    boolean adds = instruction instanceof Add || instruction instanceof Adc || instruction instanceof Add16 || instruction instanceof Adc16;
-    boolean keepsOrigin = adds || instruction instanceof Inc || instruction instanceof Dec || instruction instanceof Sub
-        || instruction instanceof Sbc || instruction instanceof Inc16 || instruction instanceof Dec16 || instruction instanceof Sbc16;
+    boolean adds = instruction instanceof Add16 || instruction instanceof Adc16;
+    boolean keepsOrigin = adds || instruction instanceof Inc16 || instruction instanceof Dec16 || instruction instanceof Sbc16;
     for (int slot : info.writeSlots)
       if (slot < SLOTS && !info.bulk)
         setReg(slot, k, p, hops, !keepsOrigin ? -1 : regOrigin[slot] >= 0 || !adds ? regOrigin[slot] : originOfTheOther(info, slot));

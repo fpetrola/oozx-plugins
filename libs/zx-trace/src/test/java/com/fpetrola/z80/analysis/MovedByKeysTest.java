@@ -26,6 +26,8 @@ import com.fpetrola.z80.method.Trace.KeyWrite;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntUnaryOperator;
 
@@ -64,6 +66,9 @@ class MovedByKeysTest {
     return result.facts().stream().filter(f -> f.type().equals(type))
         .map(f -> f.key() + " " + f.proof().evidence().get("steps")).sorted().toList();
   }
+
+  static final long Q = 1L << 10;
+  static final int[] KEYS_IN_A = {0x01, 0xFE, 0xFB, 0xED, 0x78};
 
   static final int[] POINTER = {
       0x01, 0xFE, 0xFB,         // 8000 LD BC,FBFE   the half row Q W E R T
@@ -609,8 +614,8 @@ class MovedByKeysTest {
     TinyZ80 mapping = new TinyZ80(program).interruptsAt(interruptsAt);
     TinyZ80 following = new TinyZ80(program).interruptsAt(interruptsAt);
     for (int[] block : data) {
-      mapping.load(block[0], java.util.Arrays.copyOfRange(block, 1, block.length));
-      following.load(block[0], java.util.Arrays.copyOfRange(block, 1, block.length));
+      mapping.load(block[0], Arrays.copyOfRange(block, 1, block.length));
+      following.load(block[0], Arrays.copyOfRange(block, 1, block.length));
     }
     CodeMap map = new CodeMap(mapping.state);
     mapping.listen(map);
@@ -621,5 +626,88 @@ class MovedByKeysTest {
     for (IntUnaryOperator keys : frames)
       following.keys(keys).run();
     return flow.writes();
+  }
+
+  /** the keys the cell 9000 got from the instructions after the keys were read, which end with LD (9000),A. */
+  static long keysAt9000(int... body) {
+    int[] program = new int[KEYS_IN_A.length + body.length + 4];
+    System.arraycopy(KEYS_IN_A, 0, program, 0, KEYS_IN_A.length);
+    System.arraycopy(body, 0, program, KEYS_IN_A.length, body.length);
+    System.arraycopy(new int[]{0x32, 0x00, 0x90, 0x76}, 0, program, KEYS_IN_A.length + body.length, 4);
+    long keys = 0;
+    for (KeyWrite write : followOn(program, new int[][]{{0x9000, 0xFF}}, only(0xFBFE, -1)))
+      if (write.address() == 0x9000)
+        keys |= write.keys();
+    return keys;
+  }
+
+  /** the bits of F that carry a key after the body, each read back from the stack through PUSH AF, LD A,(FEFE) and AND mask. */
+  static List<Integer> flagsWithKeys(int... body) {
+    int[] open = new int[body.length + 5];
+    System.arraycopy(body, 0, open, 0, body.length);
+    System.arraycopy(new int[]{0xF5, 0x3A, 0xFE, 0xFE, 0xE6}, 0, open, body.length, 5);
+    List<Integer> bits = new ArrayList<>();
+    for (int bit = 0; bit < 8; bit++) {
+      int[] program = Arrays.copyOf(open, open.length + 1);
+      program[open.length] = 1 << bit;
+      if (keysAt9000(program) != 0)
+        bits.add(bit);
+    }
+    return bits;
+  }
+
+  @Test
+  void incLeavesTheCarryFlagWithTheKeysItHad() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x0F, 0x3E, 0x00, 0x3C, 0x17));
+  }
+
+  @Test
+  void sbcOfAWithItselfDependsOnTheCarryAlone() {
+    assertEquals(0, keysAt9000(0xE6, 0x10, 0x3E, 0x00, 0x9F));
+  }
+
+  @Test
+  void cpWritesNothingToTheAccumulator() {
+    assertEquals(0, keysAt9000(0x5F, 0x3E, 0x55, 0xBB));
+  }
+
+  @Test
+  void aKeyInAHighBitOfAnOperandDoesNotReachTheLowBitsOfASum() {
+    assertEquals(0, keysAt9000(0xE6, 0x10, 0xC6, 0x01, 0xE6, 0x0F));
+  }
+
+  @Test
+  void aKeyInTheLowBitReachesTheHighBitsOfASumThroughTheCarry() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0xC6, 0x0F, 0xE6, 0xF0));
+  }
+
+  @Test
+  void theCarryInOfAnAddWithCarryReachesTheResult() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x0F, 0x3E, 0x00, 0xCE, 0x00, 0xE6, 0x01));
+  }
+
+  @Test
+  void aKeyInAHighBitOfNegReachesNoLowBit() {
+    assertEquals(0, keysAt9000(0xE6, 0x10, 0xED, 0x44, 0xE6, 0x0F));
+  }
+
+  @Test
+  void theFlagsOfASumDependOnTheBitsBelowThem() {
+    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(0xE6, 0x10, 0xC6, 0x01));
+  }
+
+  @Test
+  void theFlagsOfNegDependOnTheBitsBelowThem() {
+    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(0xE6, 0x10, 0xED, 0x44));
+  }
+
+  @Test
+  void incKeepsTheCarryFlagAndTakesTheRestFromTheBitsBelowThem() {
+    assertEquals(List.of(2, 5, 6, 7), flagsWithKeys(0xE6, 0x10, 0x3C));
+  }
+
+  @Test
+  void cpTakesBitsThreeAndFiveFromTheOperandAlone() {
+    assertEquals(List.of(0, 2, 6, 7), flagsWithKeys(0xE6, 0x10, 0x5F, 0x3E, 0x00, 0xBB));
   }
 }
