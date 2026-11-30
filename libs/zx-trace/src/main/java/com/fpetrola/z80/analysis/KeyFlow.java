@@ -509,9 +509,15 @@ public final class KeyFlow implements ExecutionListener {
       int[] high = low == stores.get(0) ? stores.get(1) : stores.get(0);
       int lowSlot = pair == null ? -1 : pair[1], highSlot = pair == null ? -1 : pair[0];
       Operand lo = lowSlot < 0 ? nothing(8) : register(lowSlot), hi = highSlot < 0 ? nothing(8) : register(highSlot);
+      int lowOrigin = lowSlot < 0 ? -1 : regOrigin[lowSlot], highOrigin = highSlot < 0 ? -1 : regOrigin[highSlot];
+      if (!carried(low, high)) {
+        setMem(low, lo.keys, lo.pressed, lo.hops, lowOrigin);
+        setMem(high, hi.keys, hi.pressed, hi.hops, highOrigin);
+        return;
+      }
       long keys = label(low[0], lo.keys, lo.pressed, lo.hops) | label(high[0], hi.keys, hi.pressed, hi.hops);
       long pressed = whole(memPressed, low[0]) | whole(memPressed, high[0]);
-      boolean self = keeps(low[0], lowSlot < 0 ? -1 : regOrigin[lowSlot]) & keeps(high[0], highSlot < 0 ? -1 : regOrigin[highSlot]);
+      boolean self = keeps(low[0], lowOrigin) & keeps(high[0], highOrigin);
       if (keys != 0 && (high[1] != high[2] || low[1] != low[2]))
         writes.add(new KeyWrite(frame.getAsInt(), pc, low[0], 2, high[2] << 8 | low[2], high[1] << 8 | low[1], self, keys,
             pressed, Math.min(storesAway(low[0]), storesAway(high[0])), decided()));
@@ -530,6 +536,11 @@ public final class KeyFlow implements ExecutionListener {
       setReg(pair[1], new long[8], new long[8], NONE, -1);
       setReg(pair[0], new long[8], new long[8], NONE, -1);
     }
+  }
+
+  /** the pair moved by more than its two bytes did each on their own: a byte went into the other. */
+  private static boolean carried(int[] low, int[] high) {
+    return (short) ((high[2] << 8 | low[2]) - (high[1] << 8 | low[1])) != (short) (((byte) (high[2] - high[1]) << 8) + (byte) (low[2] - low[1]));
   }
 
   private static int[] valueSlots(Z80OpcodeInfo info) {

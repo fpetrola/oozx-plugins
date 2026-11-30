@@ -826,4 +826,35 @@ class MovedByKeysTest {
     List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
     assertTrue(writes.stream().anyMatch(w -> w.address() == 0x9000 && w.keys() == Q));
   }
+
+  /** the writes at 9000 of a pair read from there, added to the constant, and stored back under Q. */
+  static List<String> pairAddedUnderQ(int low, int high, int addLow, int addHigh) {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0A,             // 8007 JR NZ,8013
+        0x2A, 0x00, 0x90,       // 8009 LD HL,(9000)
+        0x11, addLow, addHigh,  // 800C LD DE,nn
+        0x19,                   // 800F ADD HL,DE
+        0x22, 0x00, 0x90,       // 8010 LD (9000),HL
+        0x76};                  // 8013 HALT
+    return followOn(program, new int[][]{{0x9000, low, high}}, only(0xFBFE, -1), only(0xFBFE, 0)).stream()
+        .map(w -> w.address() + " x" + w.width() + " " + w.delta() + (w.self() ? " self" : "")).toList();
+  }
+
+  @Test
+  void aPairStoredAtOnceWithNoCarryBetweenItsBytesIsTwoCells() {
+    assertEquals(List.of("36864 x1 2 self", "36865 x1 2 self"), pairAddedUnderQ(0x00, 0x00, 0x02, 0x02));
+  }
+
+  @Test
+  void aPairStoredAtOnceWithACarryBetweenItsBytesStaysOneCell() {
+    assertEquals(List.of("36864 x2 2 self"), pairAddedUnderQ(0xFF, 0x00, 0x02, 0x00));
+  }
+
+  @Test
+  void aPairStoredAtOnceWhereOnlyTheHighByteMovesIsOneCellOfOneByte() {
+    assertEquals(List.of("36865 x1 1 self"), pairAddedUnderQ(0x00, 0x00, 0x00, 0x01));
+  }
 }
