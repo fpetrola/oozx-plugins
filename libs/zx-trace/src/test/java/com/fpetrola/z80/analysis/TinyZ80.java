@@ -37,6 +37,7 @@ final class TinyZ80 {
   final State state;
   final OOZ80 cpu;
   private IntUnaryOperator keyboard = port -> 0xff;
+  private final java.util.Set<Integer> interruptsAt = new java.util.HashSet<>();
   int frame;
 
   TinyZ80(int... program) {
@@ -76,10 +77,31 @@ final class TinyZ80 {
     return this;
   }
 
+  /** the addresses where an interrupt lands each time the program gets there: before the instruction there, after the HALT if it is one. */
+  TinyZ80 interruptsAt(int... addresses) {
+    for (int address : addresses)
+      interruptsAt.add(address);
+    return this;
+  }
+
+  private void interrupt() {
+    int sp = state.getRegister(RegisterName.SP).read();
+    cpu.interruption();
+    for (int steps = 0; steps < 10000 && state.getRegister(RegisterName.SP).read() != sp; steps++)
+      cpu.execute();
+  }
+
   /** the program from its first byte to its HALT: one frame. */
   TinyZ80 run() {
     int[] data = state.getMemory().getData();
-    for (int steps = 0; steps < 10000 && data[state.getPc().read()] != 0x76; steps++) {
+    for (int steps = 0; steps < 10000; steps++) {
+      int pc = state.getPc().read();
+      if (interruptsAt.contains(pc)) {
+        if (data[pc] == 0x76)
+          cpu.execute();
+        interrupt();
+      } else if (data[pc] == 0x76)
+        break;
       cpu.execute();
       if (state.getPc().read() == ORIGIN)
         break;

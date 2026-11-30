@@ -120,7 +120,7 @@ public final class KeyFlow implements ExecutionListener {
     pc = state.getPc().read();
     sp = state.getRegister(RegisterName.SP).read();
     if (expected >= 0 && pc != expected && pc != (expected & 0xffff))
-      interrupts.push(new int[]{expected, spAfter});
+      interrupts.push(new int[]{mirror[sp & 0xffff] | mirror[(sp + 1) & 0xffff] << 8, spAfter});
     if (!interrupts.isEmpty() && pc == interrupts.peek()[0] && sp == interrupts.peek()[1])
       interrupts.pop();
     if (interrupts.isEmpty())

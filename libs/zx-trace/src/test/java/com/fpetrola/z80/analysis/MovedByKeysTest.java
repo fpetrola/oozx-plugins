@@ -342,10 +342,42 @@ class MovedByKeysTest {
         moved(writes, "moved_by_key").stream().filter(f -> f.contains("@36864")).toList());
   }
 
+  static final int[] WAITS = {
+      0x76,                   // 8000 HALT          the frame starts when the interrupt wakes it
+      0x01, 0xFE, 0xFB,       // 8001 LD BC,FBFE
+      0xED, 0x78,             // 8004 IN A,(C)
+      0xE6, 0x01,             // 8006 AND 1         Q
+      0x20, 0x07,             // 8008 JR NZ,8011
+      0x2A, 0x00, 0x90,       // 800A LD HL,(9000)
+      0x23,                   // 800D INC HL
+      0x22, 0x00, 0x90,       // 800E LD (9000),HL
+      0x18, 0xED};            // 8011 JR 8000
+
+  static final int[][] ROUTINE = {{0x38, 0xC9}};
+
+  @Test
+  void aKeyReadAfterAHaltWaitingForTheInterruptStillReachesTheCell() {
+    List<KeyWrite> writes = followOn(WAITS, ROUTINE, new int[]{0x8000}, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertEquals(List.of("Q@36864 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void anInterruptTakenOutsideAHaltIsStillLeftWhenItsRetReturns() {
+    int[] noHalt = WAITS.clone();
+    noHalt[0] = 0x00;
+    List<KeyWrite> writes = followOn(noHalt, ROUTINE, new int[]{0x8004}, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertEquals(List.of("Q@36864 [1]"), moved(writes, "moved_by_key"));
+  }
+
   /** both passes, with data loaded beside the program: {address, bytes...}. */
   static List<KeyWrite> followOn(int[] program, int[][] data, IntUnaryOperator... frames) {
-    TinyZ80 mapping = new TinyZ80(program);
-    TinyZ80 following = new TinyZ80(program);
+    return followOn(program, data, new int[0], frames);
+  }
+
+  /** the same, with an interrupt landing at each of the addresses. */
+  static List<KeyWrite> followOn(int[] program, int[][] data, int[] interruptsAt, IntUnaryOperator... frames) {
+    TinyZ80 mapping = new TinyZ80(program).interruptsAt(interruptsAt);
+    TinyZ80 following = new TinyZ80(program).interruptsAt(interruptsAt);
     for (int[] block : data) {
       mapping.load(block[0], java.util.Arrays.copyOfRange(block, 1, block.length));
       following.load(block[0], java.util.Arrays.copyOfRange(block, 1, block.length));
