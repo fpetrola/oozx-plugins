@@ -176,6 +176,8 @@ public final class KeyFlow implements ExecutionListener {
       rotation(instruction, info);
     else if (instruction instanceof Exx)
       exx();
+    else if (instruction instanceof Ex && stores.isEmpty() && dataReads().isEmpty())
+      ex(info);
     else if (instruction instanceof Ld && !info.bulk && byteLoad(info) && stores.size() < 2)
       load(info);
     else if (instruction instanceof Ld && !info.bulk)
@@ -369,8 +371,20 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private void exx() {
-    for (int[] swap : new int[][]{{Channels.R_B, Channels.R_BX}, {Channels.R_C, Channels.R_CX}, {Channels.R_D, Channels.R_DX},
-        {Channels.R_E, Channels.R_EX}, {Channels.R_H, Channels.R_HX}, {Channels.R_L, Channels.R_LX}})
+    exchange(new int[]{Channels.R_B, Channels.R_BX}, new int[]{Channels.R_C, Channels.R_CX}, new int[]{Channels.R_D, Channels.R_DX},
+        new int[]{Channels.R_E, Channels.R_EX}, new int[]{Channels.R_H, Channels.R_HX}, new int[]{Channels.R_L, Channels.R_LX});
+  }
+
+  /** EX DE,HL and EX AF,AF': each register takes what the other carried. */
+  private void ex(Z80OpcodeInfo info) {
+    if (Arrays.stream(info.writeSlots).anyMatch(slot -> slot == Channels.R_A))
+      exchange(new int[]{Channels.R_A, Channels.R_AX}, new int[]{F, Channels.R_FX});
+    else
+      exchange(new int[]{Channels.R_D, Channels.R_H}, new int[]{Channels.R_E, Channels.R_L});
+  }
+
+  private void exchange(int[]... swaps) {
+    for (int[] swap : swaps)
       swap(swap[0], swap[1]);
   }
 
@@ -382,11 +396,13 @@ public final class KeyFlow implements ExecutionListener {
       regKeys[b * 8 + bit] = k;
       regPressed[b * 8 + bit] = p;
     }
-    int h = regHops[a], o = regOrigin[a];
+    int h = regHops[a], o = regOrigin[a], m = regMask[a];
     regHops[a] = regHops[b];
     regOrigin[a] = regOrigin[b];
+    regMask[a] = regMask[b];
     regHops[b] = h;
     regOrigin[b] = o;
+    regMask[b] = m;
   }
 
   /** a load of one byte: its bits travel as they are. */
@@ -469,13 +485,12 @@ public final class KeyFlow implements ExecutionListener {
     long[] k = new long[8], p = new long[8];
     Arrays.fill(k, keys);
     Arrays.fill(p, pressed);
-    boolean keepsOrigin = instruction instanceof Inc || instruction instanceof Dec || instruction instanceof Add
-        || instruction instanceof Sub || instruction instanceof Adc || instruction instanceof Sbc
-        || instruction instanceof Inc16 || instruction instanceof Dec16 || instruction instanceof Add16
-        || instruction instanceof Adc16 || instruction instanceof Sbc16;
+    boolean adds = instruction instanceof Add || instruction instanceof Adc || instruction instanceof Add16 || instruction instanceof Adc16;
+    boolean keepsOrigin = adds || instruction instanceof Inc || instruction instanceof Dec || instruction instanceof Sub
+        || instruction instanceof Sbc || instruction instanceof Inc16 || instruction instanceof Dec16 || instruction instanceof Sbc16;
     for (int slot : info.writeSlots)
       if (slot < SLOTS)
-        setReg(slot, k, p, hops, keepsOrigin ? regOrigin[slot] : -1);
+        setReg(slot, k, p, hops, !keepsOrigin ? -1 : regOrigin[slot] >= 0 || !adds ? regOrigin[slot] : originOfTheOther(info, slot));
     int self = -1;
     for (int[] read : dataReads())
       self = read[0];
@@ -620,6 +635,26 @@ public final class KeyFlow implements ExecutionListener {
         setMem(store, keys, pressed, hops, origin);
     } else if (slot >= 0)
       setReg(slot, keys, pressed, hops, origin);
+  }
+
+  /** a sum does not care which side the cell is on: 2 + X is X + 2. */
+  private int originOfTheOther(Z80OpcodeInfo info, int written) {
+    for (int[] read : dataReads())
+      return read[0];
+    int half = -1;
+    for (int[] pair : PAIRS)
+      half = pair[0] == written ? 0 : pair[1] == written ? 1 : half;
+    for (int i = 0; i < info.readSlots.length; i++) {
+      int slot = info.readSlots[i];
+      if (slot >= SLOTS || slot == written || slot == F || (info.valReads >> slot & 1) == 0 || Arrays.stream(info.writeSlots).anyMatch(w -> w == slot))
+        continue;
+      if (half < 0)
+        return regOrigin[slot];
+      for (int[] pair : PAIRS)
+        if (pair[half] == slot)
+          return regOrigin[slot];
+    }
+    return -1;
   }
 
   private boolean originOfValueFor(Z80OpcodeInfo info, int address) {

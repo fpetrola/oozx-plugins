@@ -21,6 +21,7 @@ import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Fact;
 import com.fpetrola.z80.method.Technique;
+import com.fpetrola.z80.method.Trace.Decided;
 import com.fpetrola.z80.method.Trace.KeyWrite;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import org.junit.jupiter.api.Test;
@@ -172,6 +173,95 @@ class MovedByKeysTest {
     List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
     assertEquals(List.of(1), writes.stream().filter(w -> w.address() == 0x9000 && w.self()).map(KeyWrite::delta).distinct().toList());
     assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && !w.self()).toList());
+  }
+
+  private static void assertSelfSteps(List<KeyWrite> writes, int delta) {
+    assertEquals(List.of(delta), writes.stream().filter(w -> w.address() == 0x9000 && w.self()).map(KeyWrite::delta).distinct().toList());
+  }
+
+  @Test
+  void aCellAddedToAConstantThroughAnExchangeOfRegistersIsStillItself() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0B,             // 8007 JR NZ,8014
+        0x2A, 0x00, 0x90,       // 8009 LD HL,(9000)  compiled code, as Abu Simbel's AD54
+        0xEB,                   // 800C EX DE,HL
+        0x21, 0x02, 0x00,       // 800D LD HL,2
+        0x19,                   // 8010 ADD HL,DE     2 + the cell
+        0x22, 0x00, 0x90,       // 8011 LD (9000),HL
+        0x18, 0xEA};            // 8014 JR 8000
+    assertSelfSteps(follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1)), 2);
+  }
+
+  @Test
+  void aCellAddedToAConstantWrittenFirstIsStillItself() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0B,             // 8007 JR NZ,8014
+        0xED, 0x5B, 0x00, 0x90, // 8009 LD DE,(9000)
+        0x21, 0x02, 0x00,       // 800D LD HL,2
+        0x19,                   // 8010 ADD HL,DE     2 + the cell
+        0x22, 0x00, 0x90,       // 8011 LD (9000),HL
+        0x18, 0xEA};            // 8014 JR 8000
+    assertSelfSteps(follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1)), 2);
+  }
+
+  @Test
+  void aCellKeptInTheAlternateAccumulatorIsStillItself() {
+    int[] program = {
+        0x3A, 0x00, 0x90,       // 8000 LD A,(9000)   the cell
+        0x08,                   // 8003 EX AF,AF'     parked
+        0x01, 0xFE, 0xFB,       // 8004 LD BC,FBFE
+        0xED, 0x78,             // 8007 IN A,(C)
+        0xE6, 0x01,             // 8009 AND 1         Q
+        0x20, 0x05,             // 800B JR NZ,8012
+        0x08,                   // 800D EX AF,AF'     the cell is back
+        0x3C,                   // 800E INC A
+        0x32, 0x00, 0x90,       // 800F LD (9000),A
+        0x18, 0xEC};            // 8012 JR 8000
+    assertSelfSteps(follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1)), 1);
+  }
+
+  @Test
+  void aCellAddedToAnotherCellIsNotItself() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0B,             // 8007 JR NZ,8014
+        0xED, 0x5B, 0x01, 0x90, // 8009 LD DE,(9001)  another cell
+        0x21, 0x02, 0x00,       // 800D LD HL,2
+        0x19,                   // 8010 ADD HL,DE
+        0x22, 0x00, 0x90,       // 8011 LD (9000),HL
+        0x18, 0xEA};            // 8014 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && w.self()).toList());
+  }
+
+  @Test
+  void theBitsAConditionTestedStayWithTheCellAfterTheFlagsAreExchanged() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0x32, 0x00, 0x90,       // 8005 LD (9000),A   the cell holds the key
+        0x3A, 0x00, 0x90,       // 8008 LD A,(9000)
+        0xE6, 0x01,             // 800B AND 1         tests bit 0 of 9000
+        0x08,                   // 800D EX AF,AF'     parked
+        0x3A, 0x01, 0x90,       // 800E LD A,(9001)
+        0xE6, 0x02,             // 8011 AND 2         tests bit 1 of 9001
+        0x08,                   // 8013 EX AF,AF'     the first flags are back
+        0x20, 0x04,             // 8014 JR NZ,801A
+        0x21, 0x02, 0x90,       // 8016 LD HL,9002
+        0x34,                   // 8019 INC (HL)
+        0x18, 0xE2};            // 801A JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    List<Decided> by = writes.stream().filter(w -> w.address() == 0x9002).flatMap(w -> w.by().stream()).distinct().toList();
+    assertEquals(List.of(0x9000), by.stream().map(Decided::cell).distinct().toList());
+    assertEquals(List.of(1), by.stream().map(Decided::mask).distinct().toList());
   }
 
   @Test
