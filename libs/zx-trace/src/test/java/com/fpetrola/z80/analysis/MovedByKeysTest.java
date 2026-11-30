@@ -156,6 +156,40 @@ class MovedByKeysTest {
   }
 
   @Test
+  void aCellMovedOnACopyToWorkOnAndWrittenBackIsStillItself() {
+    int[] program = {
+        0x3A, 0x00, 0x90,       // 8000 LD A,(9000)   the cell
+        0x32, 0x00, 0x91,       // 8003 LD (9100),A   its copy to work on
+        0x01, 0xFE, 0xFB,       // 8006 LD BC,FBFE
+        0xED, 0x78,             // 8009 IN A,(C)
+        0xE6, 0x01,             // 800B AND 1         Q
+        0x20, 0x04,             // 800D JR NZ,8013
+        0x21, 0x00, 0x91,       // 800F LD HL,9100
+        0x34,                   // 8012 INC (HL)
+        0x3A, 0x00, 0x91,       // 8013 LD A,(9100)
+        0x32, 0x00, 0x90,       // 8016 LD (9000),A   written back
+        0x18, 0xE5};            // 8019 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertEquals(List.of(1), writes.stream().filter(w -> w.address() == 0x9000 && w.self()).map(KeyWrite::delta).distinct().toList());
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && !w.self()).toList());
+  }
+
+  @Test
+  void aWorkCellHoldingSomethingUnrelatedWrittenToTheCellIsNotItself() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x32, 0x00, 0x91,       // 8007 LD (9100),A   unrelated to 9000
+        0x3A, 0x00, 0x91,       // 800A LD A,(9100)
+        0x32, 0x00, 0x90,       // 800D LD (9000),A
+        0x18, 0xEE};            // 8010 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && w.self()).toList());
+    assertEquals(false, writes.stream().noneMatch(w -> w.address() == 0x9000));
+  }
+
+  @Test
   void aCellCarriedThroughThePushAndPopOfItsRegisterAcrossACallIsStillItself() {
     int[] program = {
         0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE

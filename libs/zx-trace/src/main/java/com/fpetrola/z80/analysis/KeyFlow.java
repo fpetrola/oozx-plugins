@@ -413,7 +413,7 @@ public final class KeyFlow implements ExecutionListener {
       Operand lo = lowSlot < 0 ? nothing() : register(lowSlot), hi = highSlot < 0 ? nothing() : register(highSlot);
       long keys = label(low[0], lo.keys, lo.pressed, lo.hops) | label(high[0], hi.keys, hi.pressed, hi.hops);
       long pressed = whole(memPressed, low[0]) | whole(memPressed, high[0]);
-      boolean self = lowSlot >= 0 && regOrigin[lowSlot] == low[0] && regOrigin[highSlot] == high[0];
+      boolean self = keeps(low[0], lowSlot < 0 ? -1 : regOrigin[lowSlot]) & keeps(high[0], highSlot < 0 ? -1 : regOrigin[highSlot]);
       if (keys != 0 && (high[1] != high[2] || low[1] != low[2]))
         writes.add(new KeyWrite(frame.getAsInt(), pc, low[0], 2, high[2] << 8 | low[2], high[1] << 8 | low[1], self, keys,
             pressed, Math.min(storesAway(low[0]), storesAway(high[0])), decided()));
@@ -477,7 +477,7 @@ public final class KeyFlow implements ExecutionListener {
     for (int[] read : dataReads())
       self = read[0];
     for (int[] store : stores)
-      setMem(store, k, p, hops, store[0] == self || originOfValueFor(info, store[0]));
+      setMem(store, k, p, hops, store[0] == self || originOfValueFor(info, store[0]) ? store[0] : -1);
   }
 
   // ---------------- the stack: what was pushed is what is popped ----------------
@@ -515,7 +515,7 @@ public final class KeyFlow implements ExecutionListener {
       memPressed[address * 8 + b] = slot < 0 ? 0 : regPressed[slot * 8 + b];
     }
     memHops[address] = slot < 0 ? NONE : regHops[slot];
-    memOrigin[address] = slot < 0 ? -1 : regOrigin[slot];
+    memOrigin[address] = slot < 0 || descends(regOrigin[slot], address) ? -1 : regOrigin[slot];
     memWritten[address] = serial;
   }
 
@@ -614,7 +614,7 @@ public final class KeyFlow implements ExecutionListener {
   private void writeTarget(int slot, long[] keys, long[] pressed, int hops, int origin) {
     if (!stores.isEmpty()) {
       for (int[] store : stores)
-        setMem(store, keys, pressed, hops, origin == store[0]);
+        setMem(store, keys, pressed, hops, origin);
     } else if (slot >= 0)
       setReg(slot, keys, pressed, hops, origin);
   }
@@ -645,11 +645,25 @@ public final class KeyFlow implements ExecutionListener {
     regWritten[slot] = serial;
   }
 
-  private void setMem(int[] store, long[] keys, long[] pressed, int hops, boolean self) {
+  private void setMem(int[] store, long[] keys, long[] pressed, int hops, int origin) {
     long all = label(store[0], keys, pressed, hops);
+    boolean self = keeps(store[0], origin);
     if (all != 0 && store[1] != store[2])
       writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,
           whole(memPressed, store[0]), storesAway(store[0]), decided()));
+  }
+
+  private boolean keeps(int address, int origin) {
+    boolean self = descends(origin, address);
+    if (origin != address)
+      memOrigin[address] = self ? -1 : origin;
+    return self;
+  }
+
+  private boolean descends(int origin, int address) {
+    while (origin >= 0 && origin != address)
+      origin = memOrigin[origin];
+    return origin == address;
   }
 
   /** the decisions open now, innermost first. */
