@@ -47,8 +47,10 @@ import java.util.function.IntSupplier;
  * by control: a decision taken on a flag that carries keys opens a stretch, and everything written
  * there takes those keys too, until the decision's two ways meet again ({@link CodeMap}), its
  * activation is left, or it is taken again. An interrupt suspends the stretches open until it
- * returns. What a store carries expires once the keys it carries are read again: a key held down is
- * read anew every frame, and what an old reading left in memory is not this frame's doing.
+ * returns, and what its own routine decides governs only inside it: a keyboard read from the
+ * interrupt reaches the program through what the routine leaves in memory. What a store carries
+ * expires once the keys it carries are read again: a key held down is read anew every frame, and
+ * what an old reading left in memory is not this frame's doing.
  *
  * <p>What it leaves is every write the keys reached that took a cell from its own value to another
  * ({@link KeyWrite}): what a key can be said to move. Deciding which ones it does move is a
@@ -86,7 +88,8 @@ public final class KeyFlow implements ExecutionListener {
   private final long[] keyRead = new long[64];
   private long serial;
 
-  private final ArrayDeque<Stretch> stretches = new ArrayDeque<>();
+  private ArrayDeque<Stretch> stretches = new ArrayDeque<>();
+  private final ArrayDeque<ArrayDeque<Stretch>> suspended = new ArrayDeque<>();
   private final ArrayDeque<int[]> interrupts = new ArrayDeque<>();
   private int expected = -1, spAfter = -1;
 
@@ -119,12 +122,16 @@ public final class KeyFlow implements ExecutionListener {
   public void beforeExecution(Instruction instruction) {
     pc = state.getPc().read();
     sp = state.getRegister(RegisterName.SP).read();
-    if (expected >= 0 && pc != expected && pc != (expected & 0xffff))
+    if (expected >= 0 && pc != expected && pc != (expected & 0xffff)) {
       interrupts.push(new int[]{mirror[sp & 0xffff] | mirror[(sp + 1) & 0xffff] << 8, spAfter});
-    if (!interrupts.isEmpty() && pc == interrupts.peek()[0] && sp == interrupts.peek()[1])
+      suspended.push(stretches);
+      stretches = new ArrayDeque<>();
+    }
+    if (!interrupts.isEmpty() && pc == interrupts.peek()[0] && sp == interrupts.peek()[1]) {
       interrupts.pop();
-    if (interrupts.isEmpty())
-      closeStretches();
+      stretches = suspended.pop();
+    }
+    closeStretches();
     for (int slot = 0; slot < NAMES.length; slot++)
       before[slot] = state.getRegister(NAMES[slot]).read() & 0xff;
     length = Math.max(1, instruction.getLength());
@@ -204,26 +211,23 @@ public final class KeyFlow implements ExecutionListener {
 
   private long stretchKeys() {
     long keys = 0;
-    if (interrupts.isEmpty())
-      for (Stretch s : stretches)
-        keys |= s.keys;
+    for (Stretch s : stretches)
+      keys |= s.keys;
     return keys;
   }
 
   private long stretchPressed() {
     long pressed = 0;
-    if (interrupts.isEmpty())
-      for (Stretch s : stretches)
-        pressed |= s.pressed;
+    for (Stretch s : stretches)
+      pressed |= s.pressed;
     return pressed;
   }
 
   private int stretchHops() {
     int hops = NONE;
-    if (interrupts.isEmpty())
-      for (Stretch s : stretches)
-        if (s.pressed != 0)
-          hops = Math.min(hops, s.hops);
+    for (Stretch s : stretches)
+      if (s.pressed != 0)
+        hops = Math.min(hops, s.hops);
     return hops;
   }
 
@@ -254,8 +258,7 @@ public final class KeyFlow implements ExecutionListener {
         if ((value >> bit & 1) == 1)
           pressed[bit] |= 1L << key;
       }
-    if (interrupts.isEmpty())
-      closeStretches();
+    closeStretches();
     setReg(target, keys, pressed, 0, -1);
     if (target != Channels.R_A || info.writeSlots.length > 1)
       setFlagsFromWhole(keys, pressed, 0);
@@ -668,7 +671,7 @@ public final class KeyFlow implements ExecutionListener {
 
   /** the decisions open now, innermost first. */
   private List<Decided> decided() {
-    return interrupts.isEmpty() ? stretches.stream().map(Stretch::decided).toList() : List.of();
+    return stretches.stream().map(Stretch::decided).toList();
   }
 
   /** how many stores the keys a byte just written carries went through before this one. */

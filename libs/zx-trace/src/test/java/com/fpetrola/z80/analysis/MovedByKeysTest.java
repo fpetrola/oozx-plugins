@@ -403,6 +403,49 @@ class MovedByKeysTest {
     assertEquals(List.of("Q@36864 [1]"), moved(writes, "moved_by_key"));
   }
 
+  @Test
+  void aKeyReadInsideTheInterruptAndLeftInAByteMovesTheCellThatReadsTheByte() {
+    int[] program = {
+        0x76,                   // 8000 HALT
+        0x3A, 0x00, 0x91,       // 8001 LD A,(9100)   what the interrupt left
+        0xB7,                   // 8004 OR A
+        0x28, 0x07,             // 8005 JR Z,800E
+        0x2A, 0x00, 0x90,       // 8007 LD HL,(9000)
+        0x23,                   // 800A INC HL
+        0x22, 0x00, 0x90,       // 800B LD (9000),HL
+        0x18, 0xF0};            // 800E JR 8000
+    int[][] routine = {{0x38,
+        0x06, 0x00,             // 0038 LD B,0
+        0xDB, 0x1F,             // 003A IN A,(1F)     Kempston
+        0xE6, 0x01,             // 003C AND 1         right
+        0x28, 0x02,             // 003E JR Z,0042
+        0x06, 0x01,             // 0040 LD B,1
+        0x78,                   // 0042 LD A,B
+        0x32, 0x00, 0x91,       // 0043 LD (9100),A
+        0xC9}};                 // 0046 RET
+    IntUnaryOperator right = p -> (p & 0xff) == 0x1f ? 1 : 0xff, none = p -> (p & 0xff) == 0x1f ? 0 : 0xff;
+    List<KeyWrite> writes = followOn(program, routine, new int[]{0x8000}, none, right, none, right, right);
+    assertEquals(List.of("KEMPSTON RIGHT@36864 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void theStretchesTheGameHadOpenAreBackWhenTheInterruptReturns() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x08,             // 8007 JR NZ,8011
+        0x00,                   // 8009 NOP           the interrupt lands here, inside the stretch
+        0x3A, 0x00, 0x90,       // 800A LD A,(9000)
+        0x3C,                   // 800D INC A
+        0x32, 0x00, 0x90,       // 800E LD (9000),A
+        0x18, 0xED};            // 8011 JR 8000
+    int[][] routine = {{0x38, 0x3E, 0x05, 0x32, 0x00, 0x92, 0xC9}};
+    List<KeyWrite> writes = followOn(program, routine, new int[]{0x8009}, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9200).toList());
+    assertTrue(writes.stream().anyMatch(w -> w.address() == 0x9000));
+  }
+
   /** both passes, with data loaded beside the program: {address, bytes...}. */
   static List<KeyWrite> followOn(int[] program, int[][] data, IntUnaryOperator... frames) {
     return followOn(program, data, new int[0], frames);
