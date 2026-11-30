@@ -163,7 +163,7 @@ public final class KeyFlow implements ExecutionListener {
         expire(slot);
     if (instruction instanceof ConditionalInstruction<?>)
       expire(F);
-    if (info.suppressMem || instruction instanceof Push || instruction instanceof Pop
+    if (info.suppressMem && !info.bulk || instruction instanceof Push || instruction instanceof Pop
         || instruction instanceof Call || instruction instanceof RST)
       stack(instruction, info);
     else if (instruction instanceof In)
@@ -472,7 +472,7 @@ public final class KeyFlow implements ExecutionListener {
     long keys = 0, pressed = 0;
     int hops = NONE;
     for (int slot : info.readSlots)
-      if (slot < SLOTS) {
+      if (slot < SLOTS && !info.bulk) {
         keys |= whole(regKeys, slot);
         pressed |= whole(regPressed, slot);
         hops = Math.min(hops, regHops[slot]);
@@ -489,13 +489,13 @@ public final class KeyFlow implements ExecutionListener {
     boolean keepsOrigin = adds || instruction instanceof Inc || instruction instanceof Dec || instruction instanceof Sub
         || instruction instanceof Sbc || instruction instanceof Inc16 || instruction instanceof Dec16 || instruction instanceof Sbc16;
     for (int slot : info.writeSlots)
-      if (slot < SLOTS)
+      if (slot < SLOTS && !info.bulk)
         setReg(slot, k, p, hops, !keepsOrigin ? -1 : regOrigin[slot] >= 0 || !adds ? regOrigin[slot] : originOfTheOther(info, slot));
     int self = -1;
     for (int[] read : dataReads())
       self = read[0];
     for (int[] store : stores)
-      setMem(store, k, p, hops, store[0] == self || originOfValueFor(info, store[0]) ? store[0] : -1);
+      setMem(store, k, p, hops, info.bulk ? self : store[0] == self || originOfValueFor(info, store[0]) ? store[0] : -1);
   }
 
   // ---------------- the stack: what was pushed is what is popped ----------------

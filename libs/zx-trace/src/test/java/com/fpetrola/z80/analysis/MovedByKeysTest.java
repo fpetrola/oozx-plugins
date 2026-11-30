@@ -175,6 +175,69 @@ class MovedByKeysTest {
     assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && !w.self()).toList());
   }
 
+  @Test
+  void aCellCopiedByABlockMoveAndWrittenBackByAnotherIsStillItself() {
+    int[] program = {
+        0x21, 0x00, 0x90,       // 8000 LD HL,9000    the cell
+        0x11, 0x00, 0x91,       // 8003 LD DE,9100    its copy to work on
+        0x01, 0x01, 0x00,       // 8006 LD BC,1
+        0xED, 0xB0,             // 8009 LDIR
+        0x01, 0xFE, 0xFB,       // 800B LD BC,FBFE
+        0xED, 0x78,             // 800E IN A,(C)
+        0xE6, 0x01,             // 8010 AND 1         Q
+        0x20, 0x04,             // 8012 JR NZ,8018
+        0x21, 0x00, 0x91,       // 8014 LD HL,9100
+        0x34,                   // 8017 INC (HL)
+        0x21, 0x00, 0x91,       // 8018 LD HL,9100
+        0x11, 0x00, 0x90,       // 801B LD DE,9000
+        0x01, 0x01, 0x00,       // 801E LD BC,1
+        0xED, 0xB0,             // 8021 LDIR          written back
+        0x18, 0xD9};            // 8023 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertSelfSteps(writes, 1);
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && !w.self()).toList());
+  }
+
+  @Test
+  void aBlockMoveCarriesTheKeysOfEachByteNotOfTheRegistersItAdvances() {
+    int[] program = {
+        0x21, 0x01, 0x90,       // 8000 LD HL,9001    unrelated cell
+        0x34,                   // 8003 INC (HL)
+        0x01, 0xFE, 0xFB,       // 8004 LD BC,FBFE
+        0xED, 0x78,             // 8007 IN A,(C)
+        0xE6, 0x01,             // 8009 AND 1         Q
+        0x20, 0x04,             // 800B JR NZ,8011
+        0x21, 0x00, 0x90,       // 800D LD HL,9000
+        0x34,                   // 8010 INC (HL)
+        0x21, 0x00, 0x90,       // 8011 LD HL,9000
+        0x11, 0x00, 0x91,       // 8014 LD DE,9100
+        0x01, 0x02, 0x00,       // 8017 LD BC,2
+        0xED, 0xB0,             // 801A LDIR
+        0x18, 0xE2};            // 801C JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9101).toList());
+  }
+
+  @Test
+  void aBackwardsBlockMoveCarriesTheKeysOfEachByteNotOfTheRegistersItAdvances() {
+    int[] program = {
+        0x21, 0x00, 0x90,       // 8000 LD HL,9000    unrelated cell
+        0x34,                   // 8003 INC (HL)
+        0x01, 0xFE, 0xFB,       // 8004 LD BC,FBFE
+        0xED, 0x78,             // 8007 IN A,(C)
+        0xE6, 0x01,             // 8009 AND 1         Q
+        0x20, 0x04,             // 800B JR NZ,8011
+        0x21, 0x01, 0x90,       // 800D LD HL,9001
+        0x34,                   // 8010 INC (HL)
+        0x21, 0x01, 0x90,       // 8011 LD HL,9001
+        0x11, 0x01, 0x91,       // 8014 LD DE,9101
+        0x01, 0x02, 0x00,       // 8017 LD BC,2
+        0xED, 0xB8,             // 801A LDDR
+        0x18, 0xE2};            // 801C JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9100).toList());
+  }
+
   private static void assertSelfSteps(List<KeyWrite> writes, int delta) {
     assertEquals(List.of(delta), writes.stream().filter(w -> w.address() == 0x9000 && w.self()).map(KeyWrite::delta).distinct().toList());
   }
