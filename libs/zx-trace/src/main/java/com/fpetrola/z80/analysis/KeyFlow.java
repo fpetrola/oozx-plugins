@@ -608,6 +608,10 @@ public final class KeyFlow implements ExecutionListener {
       int[] pair = pairOf(info.writeSlots);
       for (int half = 0; half < 2; half++)
         copyFromMemory((sp + half) & 0xffff, pair == null ? -1 : pair[1 - half]);
+    } else if (instruction instanceof Ex) {
+      int[] pair = pairOf(info.writeSlots);
+      for (int half = 0; half < 2; half++)
+        swapWithMemory(pair[1 - half], (sp + half) & 0xffff);
     } else if (spNow == (sp - 2 & 0xffff)) {
       copyToMemory(-1, spNow);
       copyToMemory(-1, (spNow + 1) & 0xffff);
@@ -639,15 +643,17 @@ public final class KeyFlow implements ExecutionListener {
     memWritten[address] = serial;
   }
 
+  private void swapWithMemory(int slot, int address) {
+    long[] keys = memKeysOf(address), pressed = memPressedOf(address);
+    int hops = memHops[address], origin = memOrigin[address];
+    copyToMemory(slot, address);
+    setReg(slot, keys, pressed, hops, origin);
+  }
+
   private void copyFromMemory(int address, int slot) {
     if (slot < 0)
       return;
-    for (int b = 0; b < 8; b++) {
-      regKeys[slot * 8 + b] = memKeys[address * 8 + b];
-      regPressed[slot * 8 + b] = memPressed[address * 8 + b];
-    }
-    regHops[slot] = memHops[address];
-    regOrigin[slot] = memOrigin[address];
+    setReg(slot, memKeysOf(address), memPressedOf(address), memHops[address], memOrigin[address]);
   }
 
   // ---------------- operands, targets and the stores ----------------

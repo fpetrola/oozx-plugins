@@ -941,4 +941,14 @@ class MovedByKeysTest {
     int[] body = {0x06, 0x00, 0x5F, 0xE6, 0x01, 0x28, 0x04, 0xCB, 0xC0, 0x0E, 0x00};
     assertEquals(List.of(Q, 0L, Q), List.of(keysOfBit(0, 0x78, body), keysOfBit(7, 0x78, body), keysOfBit(7, 0x79, body)));
   }
+
+  @Test
+  void aKeyThatComesBackToARegisterThroughPopSurvivesItsFirstRead() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0xF5, 0xD1, 0x7A));
+  }
+
+  @Test
+  void exchangingWithTheTopOfTheStackSwapsTheKeysOfHAndTheStackByte() {
+    assertEquals(List.of(0L, Q), List.of(keysAt9000(0xE6, 0x01, 0x67, 0xE3, 0x7C), keysAt9000(0xE6, 0x01, 0xF5, 0x21, 0x00, 0x00, 0xE3, 0x7C)));
+  }
 }
