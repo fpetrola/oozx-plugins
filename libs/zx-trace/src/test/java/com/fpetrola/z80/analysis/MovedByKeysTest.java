@@ -631,12 +631,16 @@ class MovedByKeysTest {
 
   /** the keys the cell 9000 got from the instructions after the keys were read, which end with LD (9000),A. */
   static long keysAt9000(int... body) {
+    return keysAt9000On(new IntUnaryOperator[]{only(0xFBFE, -1)}, body);
+  }
+
+  static long keysAt9000On(IntUnaryOperator[] frames, int... body) {
     int[] program = new int[KEYS_IN_A.length + body.length + 4];
     System.arraycopy(KEYS_IN_A, 0, program, 0, KEYS_IN_A.length);
     System.arraycopy(body, 0, program, KEYS_IN_A.length, body.length);
     System.arraycopy(new int[]{0x32, 0x00, 0x90, 0x76}, 0, program, KEYS_IN_A.length + body.length, 4);
     long keys = 0;
-    for (KeyWrite write : followOn(program, new int[][]{{0x9000, 0xFF}}, only(0xFBFE, -1)))
+    for (KeyWrite write : followOn(program, new int[][]{{0x9000, 0xFF}}, frames))
       if (write.address() == 0x9000)
         keys |= write.keys();
     return keys;
@@ -856,5 +860,85 @@ class MovedByKeysTest {
   @Test
   void aPairStoredAtOnceWhereOnlyTheHighByteMovesIsOneCellOfOneByte() {
     assertEquals(List.of("36865 x1 1 self"), pairAddedUnderQ(0x00, 0x00, 0x00, 0x01));
+  }
+
+  static final long W = Q << 1;
+  static final int[] TWO_KEYS_IN_E = {0x5F, 0xE6, 0x01, 0x28, 0x02};
+
+  /** the keys of one bit of B or of (HL) after the body, read back with LD A,r and AND mask. */
+  private static long keysOfBit(int bit, int reader, int... body) {
+    return keysAt9000On(new IntUnaryOperator[]{p -> p == 0xFBFE ? 0xFC : 0xFF, only(0xFBFE, -1)}, then(body, reader, 0xE6, 1 << bit));
+  }
+
+  private static int[] setUnderEachKey(int set, int setOne) {
+    return then(TWO_KEYS_IN_E, 0xCB, set, 0x7B, 0xE6, 0x02, 0x28, 0x02, 0xCB, setOne);
+  }
+
+  @Test
+  void aSetBitTakesOnlyTheLabelOfTheKeyThatDecidedIt() {
+    int[] body = then(new int[]{0x06, 0x00}, setUnderEachKey(0xC0, 0xC8));
+    assertEquals(List.of(Q, W, 0L, 0L), List.of(keysOfBit(0, 0x78, body), keysOfBit(1, 0x78, body), keysOfBit(2, 0x78, body), keysOfBit(7, 0x78, body)));
+  }
+
+  @Test
+  void aResetBitLeavesTheOtherBitsOfTheRegisterAsTheyWere() {
+    int[] body = {0xE6, 0x03, 0x47, 0xCB, 0x80};
+    assertEquals(List.of(0L, W, 0L), List.of(keysOfBit(0, 0x78, body), keysOfBit(1, 0x78, body), keysOfBit(2, 0x78, body)));
+  }
+
+  @Test
+  void aSetBitOfACellThatWasASelfStepStopsBeingASelfStep() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x11,             // 8007 JR NZ,801A
+        0x3A, 0x00, 0x91,       // 8009 LD A,(9100)
+        0xFE, 0x02,             // 800C CP 2
+        0x20, 0x04,             // 800E JR NZ,8014
+        0xCB, 0xE7,             // 8010 SET 4,A       the edge: not a step of the cell
+        0x18, 0x01,             // 8012 JR 8015
+        0x3C,                   // 8014 INC A
+        0x32, 0x00, 0x91,       // 8015 LD (9100),A
+        0x18, 0xE6};            // 8018 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertEquals(List.of("Q@37120 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void aSetBitOfACellInMemoryTakesOnlyTheLabelOfTheKeyThatDecidedIt() {
+    int[] body = then(new int[]{0x21, 0x00, 0x91}, setUnderEachKey(0xC6, 0xCE));
+    assertEquals(List.of(Q, W, 0L, 0L), List.of(keysOfBit(0, 0x7E, body), keysOfBit(1, 0x7E, body), keysOfBit(2, 0x7E, body), keysOfBit(7, 0x7E, body)));
+  }
+
+  @Test
+  void aResetBitOfACellInMemoryLeavesTheOtherBitsAsTheyWere() {
+    int[] body = {0xE6, 0x03, 0x21, 0x00, 0x91, 0x77, 0xCB, 0x86};
+    assertEquals(List.of(0L, W, 0L), List.of(keysOfBit(0, 0x7E, body), keysOfBit(1, 0x7E, body), keysOfBit(2, 0x7E, body)));
+  }
+
+  @Test
+  void aSetBitOfAnInPlaceCellInMemoryStopsBeingASelfStep() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0F,             // 8007 JR NZ,8018
+        0x21, 0x00, 0x91,       // 8009 LD HL,9100
+        0x7E,                   // 800C LD A,(HL)
+        0xFE, 0x02,             // 800D CP 2
+        0x20, 0x04,             // 800F JR NZ,8015
+        0xCB, 0xE6,             // 8011 SET 4,(HL)    the edge: not a step of the cell
+        0x18, 0x01,             // 8013 JR 8016
+        0x34,                   // 8015 INC (HL)
+        0x18, 0xE8};            // 8016 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertEquals(List.of("Q@37120 [1]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void aSetBitLabelsOnlyItsBitAndTheNextInstructionUnderTheStretchLabelsAllOfItsBits() {
+    int[] body = {0x06, 0x00, 0x5F, 0xE6, 0x01, 0x28, 0x04, 0xCB, 0xC0, 0x0E, 0x00};
+    assertEquals(List.of(Q, 0L, Q), List.of(keysOfBit(0, 0x78, body), keysOfBit(7, 0x78, body), keysOfBit(7, 0x79, body)));
   }
 }

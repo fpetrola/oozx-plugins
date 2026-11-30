@@ -20,6 +20,7 @@ package com.fpetrola.z80.analysis;
 import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.instructions.impl.*;
 import com.fpetrola.z80.instructions.types.AbstractInstruction;
+import com.fpetrola.z80.instructions.types.BitOperation;
 import com.fpetrola.z80.instructions.types.ConditionalInstruction;
 import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.method.Trace.Decided;
@@ -77,6 +78,7 @@ public final class KeyFlow implements ExecutionListener {
   private final Map<Integer, Z80OpcodeInfo> catalog = new HashMap<>();
 
   private final long[] regKeys = new long[SLOTS * 8], regPressed = new long[SLOTS * 8];
+  private int touched = 0xff;
   private final int[] regHops = new int[SLOTS], regOrigin = new int[SLOTS];
   /** the bits of a register that are still those of the cell it was loaded from, as they were. */
   private final int[] regMask = new int[SLOTS];
@@ -173,6 +175,8 @@ public final class KeyFlow implements ExecutionListener {
       logic(instruction, info);
     else if (instruction instanceof BIT bit)
       bit(bit, info);
+    else if (instruction instanceof BitOperation set)
+      setBit(set.getN(), info);
     else if (isRotation(instruction))
       rotation(instruction, info);
     else if (isArithmetic(instruction, info))
@@ -330,6 +334,13 @@ public final class KeyFlow implements ExecutionListener {
     pressed[4] = pressed[1] = 0;
     setReg(F, keys, pressed, source.hops, -1);
     testing(F, source.origin, source.origin < 0 ? 0 : source.mask & 1 << n);
+  }
+
+  private void setBit(int n, Z80OpcodeInfo info) {
+    Operand source = operand(info);
+    source.keys[n] = source.pressed[n] = 0;
+    touched = 1 << n;
+    try { writeTarget(target(info), source.keys, source.pressed, source.hops, -1); } finally { touched = 0xff; }
   }
 
   private static boolean isRotation(Instruction i) {
@@ -765,8 +776,8 @@ public final class KeyFlow implements ExecutionListener {
     long sk = stretchKeys(), sp = stretchPressed();
     hops = whole(pressed, 0) == 0 ? NONE : hops;
     for (int b = 0; b < 8; b++) {
-      regKeys[slot * 8 + b] = keys[b] | sk;
-      regPressed[slot * 8 + b] = pressed[b] | sp;
+      regKeys[slot * 8 + b] = keys[b] | sk * (touched >> b & 1);
+      regPressed[slot * 8 + b] = pressed[b] | sp * (touched >> b & 1);
     }
     regHops[slot] = Math.min(hops, stretchHops());
     regOrigin[slot] = origin;
@@ -809,9 +820,9 @@ public final class KeyFlow implements ExecutionListener {
   private long label(int address, long[] keys, long[] pressed, int hops) {
     long sk = stretchKeys(), sp = stretchPressed(), all = 0;
     for (int b = 0; b < 8; b++) {
-      memKeys[address * 8 + b] = keys[b] | sk;
-      memPressed[address * 8 + b] = pressed[b] | sp;
-      all |= keys[b] | sk;
+      memKeys[address * 8 + b] = keys[b] | sk * (touched >> b & 1);
+      memPressed[address * 8 + b] = pressed[b] | sp * (touched >> b & 1);
+      all |= memKeys[address * 8 + b];
     }
     int carried = Math.min(whole(pressed, 0) == 0 ? NONE : hops, stretchHops());
     memHops[address] = carried == NONE ? NONE : carried + 1;
