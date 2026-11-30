@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -709,5 +710,73 @@ class MovedByKeysTest {
   @Test
   void cpTakesBitsThreeAndFiveFromTheOperandAlone() {
     assertEquals(List.of(0, 2, 6, 7), flagsWithKeys(0xE6, 0x10, 0x5F, 0x3E, 0x00, 0xBB));
+  }
+
+  static final int[] KEY_IN_H = {0xE6, 0x10, 0x67, 0x2E, 0x00, 0x11, 0x00, 0x00}, KEY_IN_E = {0xE6, 0x01, 0x5F, 0x16, 0x00, 0x21, 0xFF, 0x00};
+
+  static int[] then(int[] before, int... after) {
+    return IntStream.concat(Arrays.stream(before), Arrays.stream(after)).toArray();
+  }
+
+  @Test
+  void aKeyInTheHighByteDoesNotReachTheLowByteOfASixteenBitSum() {
+    assertEquals(0, keysAt9000(then(KEY_IN_H, 0x19, 0x7D)));
+  }
+
+  @Test
+  void aKeyInTheLowByteReachesTheHighByteOfASixteenBitSumThroughTheCarry() {
+    assertEquals(Q, keysAt9000(then(KEY_IN_E, 0x19, 0x7C)));
+  }
+
+  @Test
+  void aSixteenBitSumTouchesOnlyTheFlagsItSets() {
+    assertEquals(List.of(2, 6, 7), flagsWithKeys(0xE6, 0x10, 0x21, 0x00, 0x00, 0x11, 0x00, 0x00, 0x19));
+  }
+
+  @Test
+  void theFlagsOfASixteenBitSumDependOnTheBitsBelowThem() {
+    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(then(KEY_IN_H, 0x19)));
+  }
+
+  @Test
+  void aSixteenBitAddOrSubtractWithCarryReadsTheCarryFlagAlone() {
+    assertEquals(0, keysAt9000(0xE6, 0x10, 0x21, 0x00, 0x00, 0x11, 0x00, 0x00, 0xED, 0x5A, 0x7D));
+    assertEquals(0, keysAt9000(0xE6, 0x10, 0x21, 0x00, 0x00, 0x11, 0x00, 0x00, 0xED, 0x52, 0x7D));
+  }
+
+  @Test
+  void theCarryInOfASixteenBitAddWithCarryReachesTheLowByte() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x0F, 0x21, 0x00, 0x00, 0x11, 0x00, 0x00, 0xED, 0x5A, 0x7D));
+  }
+
+  @Test
+  void aSixteenBitSubtractionWithCarryTakesAllTheFlagsFromTheResult() {
+    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(then(KEY_IN_H, 0xED, 0x52)));
+  }
+
+  @Test
+  void incrementingAPairLeavesTheFlagsAsTheyWere() {
+    assertEquals(flagsWithKeys(0xE6, 0x10), flagsWithKeys(0xE6, 0x10, 0x23));
+  }
+
+  @Test
+  void incrementingAPairCarriesAKeyOfTheLowByteToTheHighByte() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x6F, 0x26, 0x00, 0x23, 0x7C));
+  }
+
+  @Test
+  void steppingAPairDoesNotMoveAKeyOfTheHighByteToTheLowByte() {
+    assertEquals(0, keysAt9000(0xE6, 0x10, 0x67, 0x2E, 0x00, 0x23, 0x7D));
+    assertEquals(0, keysAt9000(0xE6, 0x10, 0x67, 0x2E, 0x00, 0x2B, 0x7D));
+  }
+
+  @Test
+  void stepsOfTheStackPointerLeaveTheKeysOfTheAccumulatorAlone() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x33, 0x3B, 0x21, 0x00, 0x00, 0x39));
+  }
+
+  @Test
+  void aKeyInTheCarryGoesThroughAShiftAndSubtractStepOfADivision() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x21, 0x00, 0x00, 0x11, 0x03, 0x00, 0x17, 0xED, 0x6A, 0xED, 0x52, 0x30, 0x01, 0x19, 0x3F, 0x17));
   }
 }
