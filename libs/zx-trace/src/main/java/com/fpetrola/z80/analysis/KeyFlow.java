@@ -375,7 +375,7 @@ public final class KeyFlow implements ExecutionListener {
 
   private static boolean isArithmetic(Instruction i, Z80OpcodeInfo info) {
     return i instanceof Add || i instanceof Adc || i instanceof Sub || i instanceof Sbc || i instanceof Cp || i instanceof Inc
-        || i instanceof Dec || i instanceof Neg || isWide(i) && pairOf(info.writeSlots) != null;
+        || i instanceof Dec || i instanceof Neg || i instanceof DJNZ || isWide(i) && pairOf(info.writeSlots) != null;
   }
 
   private static boolean isWide(Instruction i) {
@@ -415,12 +415,12 @@ public final class KeyFlow implements ExecutionListener {
 
   private void arithmetic(Instruction i, Z80OpcodeInfo info) {
     expire(F);
-    boolean step = i instanceof Inc || i instanceof Dec || i instanceof Inc16 || i instanceof Dec16, cp = i instanceof Cp;
+    boolean step = i instanceof Inc || i instanceof Dec || i instanceof Inc16 || i instanceof Dec16 || i instanceof DJNZ, cp = i instanceof Cp;
     boolean carries = i instanceof Adc || i instanceof Sbc || i instanceof Adc16 || i instanceof Sbc16, negates = i instanceof Neg;
-    boolean adds = i instanceof Add || i instanceof Adc, flagless = i instanceof Inc16 || i instanceof Dec16;
+    boolean adds = i instanceof Add || i instanceof Adc, flagless = i instanceof Inc16 || i instanceof Dec16 || i instanceof DJNZ;
     int[] pair = pairOf(info.writeSlots), addend = pairOf(info.readSlots, pair);
     boolean sixteen = isWide(i);
-    Operand x = sixteen ? wide(pair) : step ? operand(info) : negates ? nothing(8) : register(Channels.R_A);
+    Operand x = sixteen ? wide(pair) : i instanceof DJNZ ? register(Channels.R_B) : step ? operand(info) : negates ? nothing(8) : register(Channels.R_A);
     Operand y = step ? nothing(x.keys.length) : negates ? register(Channels.R_A) : sixteen ? wide(addend == null ? pair : addend) : besideA(info);
     int width = x.keys.length;
     long chain = carries ? regKeys[F * 8] : 0, chainPressed = carries ? regPressed[F * 8] : 0;
@@ -445,7 +445,8 @@ public final class KeyFlow implements ExecutionListener {
       int slot = step ? target(info) : Channels.R_A;
       writeTarget(slot, keys, pressed, hops, x.origin >= 0 || !adds ? x.origin : originOfTheOther(info, slot));
     }
-    flagsFrom(step ? STEP : SUM, keys, pressed, cp ? y.keys : keys, cp ? y.pressed : pressed, hops);
+    if (!flagless)
+      flagsFrom(step ? STEP : SUM, keys, pressed, cp ? y.keys : keys, cp ? y.pressed : pressed, hops);
   }
 
   private void exx() {

@@ -779,4 +779,51 @@ class MovedByKeysTest {
   void aKeyInTheCarryGoesThroughAShiftAndSubtractStepOfADivision() {
     assertEquals(Q, keysAt9000(0xE6, 0x01, 0x21, 0x00, 0x00, 0x11, 0x03, 0x00, 0x17, 0xED, 0x6A, 0xED, 0x52, 0x30, 0x01, 0x19, 0x3F, 0x17));
   }
+
+  @Test
+  void aCellCountedDownByDjnzInBAndWrittenBackIsStillItself() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0A,             // 8007 JR NZ,8013
+        0x3A, 0x00, 0x90,       // 8009 LD A,(9000)   the cell
+        0x47,                   // 800C LD B,A
+        0x10, 0x00,             // 800D DJNZ 800F     B - 1, whatever B was
+        0x78,                   // 800F LD A,B
+        0x32, 0x00, 0x90,       // 8010 LD (9000),A
+        0x18, 0xEB};            // 8013 JR 8000
+    assertSelfSteps(followOn(program, new int[][]{{0x9000, 0x05}}, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1)), -1);
+  }
+
+  @Test
+  void aKeyInTheLowBitOfBReachesTheHighBitsOfBThroughDjnz() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x47, 0x10, 0x00, 0x78, 0xE6, 0x80));
+  }
+
+  @Test
+  void aKeyInAHighBitOfBDoesNotReachTheLowBitsOfBThroughDjnz() {
+    assertEquals(0, keysAt9000(0xE6, 0x10, 0x47, 0x10, 0x00, 0x78, 0xE6, 0x0F));
+  }
+
+  @Test
+  void djnzLeavesTheFlagsAsTheyWere() {
+    assertEquals(flagsWithKeys(0xE6, 0x10), flagsWithKeys(0xE6, 0x10, 0x47, 0x10, 0x00));
+  }
+
+  @Test
+  void aKeyInBGovernsWhatTheLoopDoes() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x47,                   // 8007 LD B,A
+        0x3E, 0x00,             // 8008 LD A,0
+        0x10, 0x02,             // 800A DJNZ 800E
+        0x3E, 0x07,             // 800C LD A,7
+        0x32, 0x00, 0x90,       // 800E LD (9000),A
+        0x18, 0xED};            // 8011 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    assertTrue(writes.stream().anyMatch(w -> w.address() == 0x9000 && w.keys() == Q));
+  }
 }
