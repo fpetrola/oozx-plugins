@@ -311,6 +311,153 @@ class MovedByKeysTest {
     assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && w.self()).toList());
   }
 
+  private static final int[] STEP_THEN_LOAN = {
+      0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+      0xED, 0x78,             // 8003 IN A,(C)
+      0xE6, 0x01,             // 8005 AND 1         Q
+      0x20, 0x07,             // 8007 JR NZ,8010
+      0x3A, 0x00, 0x90,       // 8009 LD A,(9000)
+      0x3C,                   // 800C INC A         the step, under Q
+      0x32, 0x00, 0x90,       // 800D LD (9000),A
+      0x3A, 0x00, 0x90,       // 8010 LD A,(9000)
+      0xC6, 0x0F,             // 8013 ADD A,15      lent, no decision open
+      0x32, 0x00, 0x90,       // 8015 LD (9000),A
+      0xD6, 0x0F,             // 8018 SUB 15        paid back
+      0x32, 0x00, 0x90,       // 801A LD (9000),A
+      0x18, 0xE1};            // 801D JR 8000
+
+  @Test
+  void aCellLoanedAndPaidBackWithNoDecisionOpenIsNotTheKeysDoing() {
+    List<KeyWrite> writes = follow(STEP_THEN_LOAN, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.delta() == 15 || w.delta() == -15).toList());
+    assertEquals(List.of(Q), writes.stream().filter(w -> w.delta() == 1).map(KeyWrite::keys).distinct().toList());
+  }
+
+  @Test
+  void aStepOfACellKeepsItsKeyWhenTheBaseCarriedAnotherOne() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0x5F,                   // 8005 LD E,A
+        0xE6, 0x01,             // 8006 AND 1         Q
+        0x20, 0x07,             // 8008 JR NZ,8011
+        0x3A, 0x00, 0x90,       // 800A LD A,(9000)
+        0x3C,                   // 800D INC A
+        0x32, 0x00, 0x90,       // 800E LD (9000),A
+        0x7B,                   // 8011 LD A,E
+        0xE6, 0x02,             // 8012 AND 2         W
+        0x20, 0x07,             // 8014 JR NZ,801D
+        0x3A, 0x00, 0x90,       // 8016 LD A,(9000)   carries Q
+        0x3C,                   // 8019 INC A
+        0x32, 0x00, 0x90,       // 801A LD (9000),A
+        0x18, 0xE1};            // 801D JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), port -> port == 0xFBFE ? 0xFC : 0xFF, only(0xFBFE, -1));
+    assertEquals(List.of(Q << 1), writes.stream().filter(w -> w.pc() == 0x801A).map(KeyWrite::keys).distinct().toList());
+  }
+
+  @Test
+  void aCellAddedToAConstantStillCarriesTheDecisionOfItsStretch() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x08,             // 8007 JR NZ,8011
+        0x3A, 0x00, 0x90,       // 8009 LD A,(9000)
+        0xC6, 0x02,             // 800C ADD A,2
+        0x32, 0x00, 0x90,       // 800E LD (9000),A
+        0x18, 0xED};            // 8011 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertEquals(List.of(Q), writes.stream().filter(w -> w.delta() == 2).map(KeyWrite::keys).distinct().toList());
+  }
+
+  @Test
+  void aCellAddedToAConstantAndStoredInAnotherCellStillCarriesTheKeysOfTheSource() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x07,             // 8007 JR NZ,8010
+        0x3A, 0x00, 0x90,       // 8009 LD A,(9000)
+        0x3C,                   // 800C INC A         under Q
+        0x32, 0x00, 0x90,       // 800D LD (9000),A
+        0x3A, 0x00, 0x90,       // 8010 LD A,(9000)   carries Q
+        0xC6, 0x02,             // 8013 ADD A,2
+        0x32, 0x01, 0x90,       // 8015 LD (9001),A   another cell
+        0x18, 0xE6};            // 8018 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertEquals(List.of(Q), writes.stream().filter(w -> w.address() == 0x9001).map(KeyWrite::keys).distinct().toList());
+  }
+
+  @Test
+  void aPairLoanedAndPaidBackWithNoDecisionOpenIsNotTheKeysDoing() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x07,             // 8007 JR NZ,8010
+        0x2A, 0x00, 0x90,       // 8009 LD HL,(9000)
+        0x23,                   // 800C INC HL        the step, under Q
+        0x22, 0x00, 0x90,       // 800D LD (9000),HL
+        0x2A, 0x00, 0x90,       // 8010 LD HL,(9000)
+        0x11, 0x0F, 0x00,       // 8013 LD DE,15
+        0x19,                   // 8016 ADD HL,DE     lent, no decision open
+        0x22, 0x00, 0x90,       // 8017 LD (9000),HL
+        0xB7,                   // 801A OR A
+        0xED, 0x52,             // 801B SBC HL,DE     paid back
+        0x22, 0x00, 0x90,       // 801D LD (9000),HL
+        0x18, 0xDE};            // 8020 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.delta() == 15 || w.delta() == -15).toList());
+    assertEquals(List.of(Q), writes.stream().filter(w -> w.delta() == 1).map(KeyWrite::keys).distinct().toList());
+  }
+
+  @Test
+  void aStepOfAPairKeepsItsKeyWhenTheBaseCarriedAnotherOne() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0x5F,                   // 8005 LD E,A
+        0xE6, 0x01,             // 8006 AND 1         Q
+        0x20, 0x07,             // 8008 JR NZ,8011
+        0x2A, 0x00, 0x90,       // 800A LD HL,(9000)
+        0x23,                   // 800D INC HL
+        0x22, 0x00, 0x90,       // 800E LD (9000),HL
+        0x7B,                   // 8011 LD A,E
+        0xE6, 0x02,             // 8012 AND 2         W
+        0x20, 0x07,             // 8014 JR NZ,801D
+        0x2A, 0x00, 0x90,       // 8016 LD HL,(9000)  carries Q
+        0x23,                   // 8019 INC HL
+        0x22, 0x00, 0x90,       // 801A LD (9000),HL
+        0x18, 0xE1};            // 801D JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), port -> port == 0xFBFE ? 0xFC : 0xFF, only(0xFBFE, -1));
+    assertEquals(List.of(Q << 1), writes.stream().filter(w -> w.pc() == 0x801A).map(KeyWrite::keys).distinct().toList());
+  }
+
+  @Test
+  void aStepKeptInTheAlternateAccumulatorKeepsItsKeyWhenTheBaseCarriedAnotherOne() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0x5F,                   // 8005 LD E,A
+        0xE6, 0x01,             // 8006 AND 1         Q
+        0x20, 0x07,             // 8008 JR NZ,8011
+        0x3A, 0x00, 0x90,       // 800A LD A,(9000)
+        0x3C,                   // 800D INC A
+        0x32, 0x00, 0x90,       // 800E LD (9000),A
+        0x7B,                   // 8011 LD A,E
+        0xE6, 0x02,             // 8012 AND 2         W
+        0x20, 0x0A,             // 8014 JR NZ,8020
+        0x3A, 0x00, 0x90,       // 8016 LD A,(9000)   carries Q
+        0x3C,                   // 8019 INC A
+        0x08,                   // 801A EX AF,AF'     the step parked
+        0x7B,                   // 801B LD A,E
+        0x08,                   // 801C EX AF,AF'     and back
+        0x32, 0x00, 0x90,       // 801D LD (9000),A
+        0x18, 0xDE};            // 8020 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), port -> port == 0xFBFE ? 0xFC : 0xFF, only(0xFBFE, -1));
+    assertEquals(List.of(Q << 1), writes.stream().filter(w -> w.pc() == 0x801D).map(KeyWrite::keys).distinct().toList());
+  }
+
   @Test
   void theBitsAConditionTestedStayWithTheCellAfterTheFlagsAreExchanged() {
     int[] program = {
