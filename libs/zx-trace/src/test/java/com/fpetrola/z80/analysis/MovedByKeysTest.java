@@ -20,6 +20,7 @@ package com.fpetrola.z80.analysis;
 import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Fact;
+import com.fpetrola.z80.method.Keys;
 import com.fpetrola.z80.method.Technique;
 import com.fpetrola.z80.method.Trace.Decided;
 import com.fpetrola.z80.method.Trace.KeyWrite;
@@ -1097,5 +1098,40 @@ class MovedByKeysTest {
   @Test
   void exchangingWithTheTopOfTheStackSwapsTheKeysOfHAndTheStackByte() {
     assertEquals(List.of(0L, Q), List.of(keysAt9000(0xE6, 0x01, 0x67, 0xE3, 0x7C), keysAt9000(0xE6, 0x01, 0xF5, 0x21, 0x00, 0x00, 0xE3, 0x7C)));
+  }
+
+  private static IntUnaryOperator kempston(int value) {
+    return p -> (p & 0xff) == 0x1f ? value : 0xff;
+  }
+
+  private static List<Integer> stepsOf(List<KeyWrite> writes, int address, int key) {
+    return writes.stream().filter(w -> w.address() == address && w.self() && w.onlyPressedKey() == key).map(KeyWrite::delta).distinct().toList();
+  }
+
+  @Test
+  void aKeyThatPressedJumpsOverTheInstructionThatWouldHaveMarkedItStillMoves() {
+    int[] program = {
+        0xDB, 0x1F,             // 8000 IN A,(1F)     Kempston, as Crimbo's 9A55
+        0x06, 0x00,             // 8002 LD B,0
+        0xCB, 0x47,             // 8004 BIT 0,A       right
+        0x20, 0x02,             // 8006 JR NZ,800A    pressed: over the mark
+        0xCB, 0xC8,             // 8008 SET 1,B       not pressed: marked
+        0xCB, 0x4F,             // 800A BIT 1,A       left
+        0x20, 0x02,             // 800C JR NZ,8010
+        0xCB, 0xD0,             // 800E SET 2,B
+        0xCB, 0x48,             // 8010 BIT 1,B       right not marked is right pressed
+        0x20, 0x07,             // 8012 JR NZ,801B
+        0x3A, 0x00, 0x90,       // 8014 LD A,(9000)
+        0x3C,                   // 8017 INC A
+        0x32, 0x00, 0x90,       // 8018 LD (9000),A
+        0xCB, 0x50,             // 801B BIT 2,B
+        0x20, 0x07,             // 801D JR NZ,8026
+        0x3A, 0x00, 0x90,       // 801F LD A,(9000)
+        0x3D,                   // 8022 DEC A
+        0x32, 0x00, 0x90,       // 8023 LD (9000),A
+        0x18, 0xD8};            // 8026 JR 8000
+    List<KeyWrite> writes = follow(program, kempston(0), kempston(1), kempston(1), kempston(0), kempston(2), kempston(2));
+    assertEquals(List.of(1), stepsOf(writes, 0x9000, Keys.KEMPSTON));
+    assertEquals(List.of(-1), stepsOf(writes, 0x9000, Keys.KEMPSTON + 1));
   }
 }

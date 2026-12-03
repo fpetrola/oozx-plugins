@@ -35,6 +35,7 @@ import com.fpetrola.z80.spy.ExecutionListener;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,8 +68,8 @@ public final class KeyFlow implements ExecutionListener {
   private static final int[][] PAIRS = {{Channels.R_B, Channels.R_C}, {Channels.R_D, Channels.R_E},
       {Channels.R_H, Channels.R_L}, {Channels.R_IXH, Channels.R_IXL}, {Channels.R_IYH, Channels.R_IYL}};
 
-  /** a stretch of code a decision on keys governs. */
-  private record Stretch(int decision, int join, int sp, long keys, long pressed, int hops, long opened, Decided decided) {
+  /** a stretch of code a decision on keys governs, and what that decision has been seen to write on its ways: a register or a byte of memory each. */
+  private record Stretch(int decision, int join, int sp, long keys, long pressed, int hops, long opened, Decided decided, BitSet could) {
   }
 
   private final State state;
@@ -92,6 +93,7 @@ public final class KeyFlow implements ExecutionListener {
   private final long[] keyRead = new long[64];
   private long serial;
 
+  private final Map<Integer, BitSet> couldWrite = new HashMap<>();
   private ArrayDeque<Stretch> stretches = new ArrayDeque<>();
   private final ArrayDeque<ArrayDeque<Stretch>> suspended = new ArrayDeque<>();
   private final ArrayDeque<int[]> interrupts = new ArrayDeque<>();
@@ -144,15 +146,40 @@ public final class KeyFlow implements ExecutionListener {
 
   /** a stretch ends where its ways meet or its activation is left; a key read again leaves it on its own. */
   private void closeStretches() {
-    List<Stretch> open = new ArrayList<>(stretches.size());
+    List<Stretch> open = new ArrayList<>(stretches.size()), met = new ArrayList<>();
     for (Stretch s : stretches) {
       long stale = readSince(s.opened) & s.keys;
-      if (sp > s.sp || pc == s.decision && sp == s.sp || s.join >= 0 && pc == s.join && sp >= s.sp || stale == s.keys)
+      if (pc == s.decision && sp == s.sp || stale == s.keys)
         continue;
-      open.add(stale == 0 ? s : new Stretch(s.decision, s.join, s.sp, s.keys & ~stale, s.pressed & ~stale, s.hops, serial, s.decided));
+      Stretch left = stale == 0 ? s : new Stretch(s.decision, s.join, s.sp, s.keys & ~stale, s.pressed & ~stale, s.hops, serial, s.decided, s.could);
+      (sp > s.sp || s.join >= 0 && pc == s.join && sp >= s.sp ? met : open).add(left);
     }
     stretches.clear();
     stretches.addAll(open);
+    met.forEach(this::wouldHaveWritten);
+  }
+
+  /** where the ways of a decision meet, what the way not taken was seen to write kept its value because of the keys. */
+  private void wouldHaveWritten(Stretch s) {
+    for (int bit = s.could.nextSetBit(0); bit >= 0; bit = s.could.nextSetBit(bit / 8 * 8 + 8)) {
+      boolean mem = bit >= SLOTS * 8; int at = bit / 8 - (mem ? SLOTS : 0), first = at * 8, base = bit / 8 * 8;
+      long[] keys = mem ? memKeys : regKeys, pressed = mem ? memPressed : regPressed, written = mem ? memWritten : regWritten;
+      long stale = readSince(written[at]);
+      int[] hops = mem ? memHops : regHops;
+      for (int i = 0; i < 8; i++)
+        if (s.could.get(base + i)) {
+          keys[first + i] = keys[first + i] & ~stale | s.keys;
+          pressed[first + i] = pressed[first + i] & ~stale | s.pressed;
+        }
+      if (s.pressed != 0 && s.hops != NONE) hops[at] = Math.min(hops[at], s.hops + (mem ? 1 : 0));
+      written[at] = serial;
+    }
+  }
+
+  private void couldWrite(int first) {
+    for (Stretch s : stretches)
+      for (int i = 0; i < 8; i++)
+        if ((touched >> i & 1) == 1) s.could.set(first + i);
   }
 
   @Override
@@ -216,7 +243,8 @@ public final class KeyFlow implements ExecutionListener {
     int cell = regMask[F] != 0 ? regOrigin[F] : -1;
     if (keys != 0)
       stretches.push(new Stretch(pc, map.joinOf(pc), sp, keys, pressed, hops, serial,
-          new Decided(pc, expected, cell, cell < 0 ? 0 : regMask[F], cell < 0 ? 0 : mirror[cell] & regMask[F])));
+          new Decided(pc, expected, cell, cell < 0 ? 0 : regMask[F], cell < 0 ? 0 : mirror[cell] & regMask[F]),
+          couldWrite.computeIfAbsent(pc, k -> new BitSet())));
   }
 
   private long stretchKeys() {
@@ -814,6 +842,7 @@ public final class KeyFlow implements ExecutionListener {
 
   private void setReg(int slot, long[] keys, long[] pressed, long[][] step, int hops, int origin) {
     long sk = stretchKeys(), sp = stretchPressed();
+    couldWrite(slot * 8);
     hops = whole(pressed, 0) == 0 ? NONE : hops;
     System.arraycopy(stretched(keys, sk), 0, regKeys, slot * 8, 8);
     System.arraycopy(stretched(pressed, sp), 0, regPressed, slot * 8, 8);
@@ -864,6 +893,7 @@ public final class KeyFlow implements ExecutionListener {
 
   /** the byte of memory takes the keys, and those of the stretches open; the keys it now carries. */
   private long label(int address, long[] keys, long[] pressed, int hops) {
+    couldWrite((SLOTS + address) * 8);
     long[] k = stretched(keys, stretchKeys());
     System.arraycopy(k, 0, memKeys, address * 8, 8);
     System.arraycopy(stretched(pressed, stretchPressed()), 0, memPressed, address * 8, 8);
