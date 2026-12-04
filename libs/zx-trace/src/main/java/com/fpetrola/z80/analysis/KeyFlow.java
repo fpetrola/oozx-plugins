@@ -112,6 +112,8 @@ public final class KeyFlow implements ExecutionListener {
   private final int[] mirror;
   private final int[] cells;
   private final long[] place;
+  private final int[] lastRead = new int[0x10000], varied = new int[0x10000];
+  private final long[][] memReach = new long[0x10000][];
   private final Map<ScreenReach, Long> reaches = new LinkedHashMap<>();
 
   public KeyFlow(State state, CodeMap map, IntSupplier frame, int[] cells) {
@@ -128,6 +130,7 @@ public final class KeyFlow implements ExecutionListener {
     Arrays.fill(memHops, NONE);
     Arrays.fill(regOrigin, -1);
     Arrays.fill(memOrigin, -1);
+    Arrays.fill(lastRead, -1);
     this.effects = new InstructionEffects(state);
     this.reads = effects.reads;
     this.stores = effects.stores;
@@ -604,7 +607,7 @@ public final class KeyFlow implements ExecutionListener {
         setMem(high, hi.keys, hi.pressed, hi.step, hi.hops, highOrigin);
         return;
       }
-      long keys = label(low[0], lo.keys, lo.pressed, lo.hops) | label(high[0], hi.keys, hi.pressed, hi.hops);
+      long keys = label(low[0], lo.keys, lo.pressed, lo.hops, lowOrigin) | label(high[0], hi.keys, hi.pressed, hi.hops, highOrigin);
       long pressed = whole(memPressed, low[0]) | whole(memPressed, high[0]);
       boolean self = keeps(low[0], lowOrigin) & keeps(high[0], highOrigin);
       if (keys != 0 && (high[1] != high[2] || low[1] != low[2]))
@@ -712,7 +715,7 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private void copyToMemory(int slot, int address) {
-    reachScreen(address, slot < 0 ? 0 : whole(regKeys, slot));
+    reach(address, slot < 0 ? 0 : whole(regKeys, slot), slot < 0 ? -1 : regOrigin[slot]);
     for (int b = 0; b < 8; b++) {
       memKeys[address * 8 + b] = slot < 0 ? 0 : regKeys[slot * 8 + b];
       memPressed[address * 8 + b] = slot < 0 ? 0 : regPressed[slot * 8 + b];
@@ -796,11 +799,22 @@ public final class KeyFlow implements ExecutionListener {
         if ((whole(regKeys, slot) & KEYS) != 0)
           hops = Math.min(hops, regHops[slot]);
       }
+    int varies = variation(read);
     for (int b = 0; b < 8; b++) {
-      keys[b] |= indexKeys;
+      keys[b] |= (varies >> b & 1) == 1 ? indexKeys : indexKeys & KEYS;
       pressed[b] |= indexPressed;
     }
     return new Operand(keys, pressed, hops, read[1], read[0], 0xff, null);
+  }
+
+  private int variation(int[] read) {
+    if (cells.length == 0)
+      return 0;
+    int last = lastRead[pc];
+    if (last >= 0 && last >> 8 != read[0])
+      varied[pc] |= (last ^ read[1]) & 0xff;
+    lastRead[pc] = read[0] << 8 | read[1] & 0xff;
+    return varied[pc];
   }
 
   /** whether a value read other than A's is there: for A op r the operand is r, not A. */
@@ -882,24 +896,25 @@ public final class KeyFlow implements ExecutionListener {
 
   private void setMem(int[] store, long[] keys, long[] pressed, long[][] step, int hops, int origin) {
     boolean self = keeps(store[0], origin);
-    long all = self && step != null ? label(store[0], step[0], step[1], hops) : label(store[0], keys, pressed, hops);
+    long all = self && step != null ? label(store[0], step[0], step[1], hops, origin) : label(store[0], keys, pressed, hops, origin);
     if (all != 0 && store[1] != store[2])
       writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,
           whole(memPressed, store[0]), storesAway(store[0]), decided()));
   }
 
-  private void reachScreen(int address, long value) {
-    if (cells.length == 0 || address < 0x4000 || address >= 0x5B00)
+  private void reach(int address, long value, int origin) {
+    if (cells.length == 0)
       return;
     Z80OpcodeInfo info = catalog.get(pc);
-    long[] area = new long[2];
+    long[] area = origin < 0 || memReach[origin] == null ? new long[2] : memReach[origin].clone();
     for (int[] pair : PAIRS)
       for (int half = 0; half < 2; half++)
         if ((info.addrReads >> pair[1 - half] & 1) == 1 && (!info.bulk || pair == PAIRS[1]))
           for (int b = 0; b < 8; b++)
             if (half * 8 + b < 13)
               area[half * 8 + b < 5 ? 0 : 1] |= regKeys[pair[1 - half] * 8 + b];
-    if (((area[0] | area[1] | value) & ~KEYS) != 0)
+    memReach[address] = ((area[0] | area[1]) & ~KEYS) != 0 ? area : null;
+    if (address >= 0x4000 && address < 0x5B00 && ((area[0] | area[1] | value) & ~KEYS) != 0)
       reaches.merge(new ScreenReach(pc, address >= 0x5800, cellsOf(area[0]), cellsOf(area[1]), cellsOf(value), 0), 1L, Long::sum);
   }
 
@@ -931,8 +946,8 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   /** the byte of memory takes the keys, and those of the stretches open; the keys it now carries. */
-  private long label(int address, long[] keys, long[] pressed, int hops) {
-    reachScreen(address, whole(keys, 0));
+  private long label(int address, long[] keys, long[] pressed, int hops, int origin) {
+    reach(address, whole(keys, 0), origin);
     long[] k = stretched(keys, stretchKeys());
     System.arraycopy(k, 0, memKeys, address * 8, 8);
     System.arraycopy(stretched(pressed, stretchPressed()), 0, memPressed, address * 8, 8);

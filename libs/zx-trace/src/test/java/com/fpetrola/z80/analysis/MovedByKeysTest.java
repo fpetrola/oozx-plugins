@@ -50,12 +50,20 @@ class MovedByKeysTest {
 
   /** both passes over the same frames: the map of the code, then the keys followed through it, the cells given kept apart. */
   static KeyFlow flow(int[] program, int[] cells, IntUnaryOperator... frames) {
+    return flow(program, new int[0][], cells, frames);
+  }
+
+  static KeyFlow flow(int[] program, int[][] data, int[] cells, IntUnaryOperator... frames) {
     TinyZ80 mapping = new TinyZ80(program);
+    TinyZ80 following = new TinyZ80(program);
+    for (int[] block : data) {
+      mapping.load(block[0], Arrays.copyOfRange(block, 1, block.length));
+      following.load(block[0], Arrays.copyOfRange(block, 1, block.length));
+    }
     CodeMap map = new CodeMap(mapping.state);
     mapping.listen(map);
     for (IntUnaryOperator keys : frames)
       mapping.keys(keys).run();
-    TinyZ80 following = new TinyZ80(program);
     KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame, cells);
     following.listen(flow);
     for (IntUnaryOperator keys : frames)

@@ -70,12 +70,12 @@ class ScreenReachTest {
 
   static final IntUnaryOperator[] FRAMES = {only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0)};
 
-  static List<ScreenReach> reaches(int[] program) {
-    return MovedByKeysTest.flow(program, new int[]{CELL}, FRAMES).screenReaches();
+  static List<ScreenReach> reaches(int[] program, int[]... data) {
+    return MovedByKeysTest.flow(program, data, new int[]{CELL}, FRAMES).screenReaches();
   }
 
-  static ScreenReach theOne(int[] program) {
-    List<ScreenReach> reaches = reaches(program);
+  static ScreenReach theOne(int[] program, int[]... data) {
+    List<ScreenReach> reaches = reaches(program, data);
     assertEquals(1, reaches.size(), reaches.toString());
     return reaches.get(0);
   }
@@ -212,5 +212,91 @@ class ScreenReachTest {
   void theCandidatesAreFollowedInBatchesOfThePlacesThereAreAndNoMoreThanTheCap() {
     assertEquals(List.of(19, 19, 2), KeyTrace.batches(new int[40]).stream().map(batch -> batch.length).toList());
     assertEquals(KeyTrace.MAX_BATCHES, KeyTrace.batches(new int[19 * KeyTrace.MAX_BATCHES * 3]).size());
+  }
+
+  static final int[] ROWS = {0x9800, 0x00, 0x40, 0x20, 0x40, 0x40, 0x40, 0x60, 0x40};
+  static final int[] COLUMNS = {0x9800, 0x00, 0x40, 0x01, 0x40, 0x02, 0x40, 0x03, 0x40};
+  static final int[] TABLE_OF_THE_CELL = {0x87, 0x6F, 0x26, 0x98, 0x5E, 0x2C, 0x56, 0x3E, 0xFF, 0x12};
+
+  @Test
+  void aRowTableIndexedByTheCellGivesVerticalReachOnly() {
+    ScreenReach reach = theOne(program(READ_CELL, TABLE_OF_THE_CELL), ROWS);
+    assertEquals(List.of(CELL), reach.vertical());
+    assertEquals(List.of(), reach.horizontal());
+  }
+
+  @Test
+  void aTableThatVariesTheColumnBitsGivesHorizontalReachOnly() {
+    ScreenReach reach = theOne(program(READ_CELL, TABLE_OF_THE_CELL), COLUMNS);
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void anIxTableOfRowAddressesGivesVerticalReach() {
+    int[] indexed = {0x87, 0xDD, 0x6F, 0xDD, 0x26, 0x98, 0xDD, 0x5E, 0x00, 0xDD, 0x56, 0x01, 0x3E, 0xFF, 0x12};
+    ScreenReach reach = theOne(program(READ_CELL, indexed), ROWS);
+    assertEquals(List.of(CELL), reach.vertical());
+    assertEquals(List.of(), reach.horizontal());
+  }
+
+  @Test
+  void anAddressSavedInMemoryAndReloadedKeepsItsCells() {
+    int[] saved = {0x6F, 0x26, 0x40, 0x22, 0x00, 0x91, 0x21, 0x00, 0x00, 0x2A, 0x00, 0x91, 0x36, 0xFF};
+    assertEquals(List.of(CELL), theOne(program(READ_CELL, COLUMN, saved)).horizontal());
+  }
+
+  @Test
+  void anAddressPushedAndPoppedKeepsItsCells() {
+    int[] pushed = {0x6F, 0x26, 0x40, 0xE5, 0x21, 0x00, 0x00, 0xE1, 0x36, 0xFF};
+    assertEquals(List.of(CELL), theOne(program(READ_CELL, COLUMN, pushed)).horizontal());
+  }
+
+  static final int[] SPRITE_INTO_BUFFER = {0xE6, 0x03, 0x6F, 0x26, 0x98, 0x36, 0xFF};
+  static final int[] LDIR_FOUR = {0x01, 0x04, 0x00, 0xED, 0xB0}, HL_BUFFER = {0x21, 0x00, 0x98}, DE_BITMAP = {0x11, 0x00, 0x40}, DE_ATTRIBUTES = {0x11, 0x00, 0x58};
+
+  @Test
+  void aSpriteDrawnIntoABufferAndCopiedWithLdirReachesTheScreenAlongTheSameAxes() {
+    ScreenReach reach = theOne(program(READ_CELL, SPRITE_INTO_BUFFER, HL_BUFFER, DE_BITMAP, LDIR_FOUR));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void aBufferCopiedWithTheSameOffsetEveryFrameHasNoCells() {
+    assertEquals(List.of(), reaches(program(READ_CELL, new int[]{0x36, 0xFF}, HL_BUFFER, DE_BITMAP, LDIR_FOUR)));
+  }
+
+  @Test
+  void aRegionOfAttributesBehindABufferKeepsTheAttributeReach() {
+    ScreenReach reach = theOne(program(READ_CELL, SPRITE_INTO_BUFFER, HL_BUFFER, DE_ATTRIBUTES, LDIR_FOUR));
+    assertTrue(reach.attributes());
+    assertEquals(List.of(CELL), reach.horizontal());
+  }
+
+  @Test
+  void aTableWithTheSameContentAtEveryIndexReachesNothing() {
+    int[] same = {0x9800, 0x20, 0x40, 0x20, 0x40, 0x20, 0x40, 0x20, 0x40};
+    assertEquals(List.of(), reaches(program(READ_CELL, TABLE_OF_THE_CELL), same));
+  }
+
+  @Test
+  void aReadOfTheSameAddressWhoseContentChangesByAnotherCauseReachesNothing() {
+    int[] counted = {0xAF, 0x6F, 0x26, 0x98, 0x34, 0x5E, 0x16, 0x40, 0x3E, 0xFF, 0x12};
+    assertEquals(List.of(), reaches(program(READ_CELL, counted)));
+  }
+
+  @Test
+  void aTableReadOnlyOnceHasNotBeenSeenToVaryYetAndReachesOnlyByValue() {
+    List<ScreenReach> reaches = MovedByKeysTest.flow(program(READ_CELL, TABLE_OF_THE_CELL), new int[][]{ROWS}, new int[]{CELL}, only(0xFBFE, 0)).screenReaches();
+    assertTrue(reaches.stream().allMatch(r -> r.horizontal().isEmpty() && r.vertical().isEmpty()), reaches.toString());
+  }
+
+  @Test
+  void aByteLoadedFromTheBufferAndStoredToTheScreenReachesOnceAlongTheAxesOfTheBuffer() {
+    int[] copy = {0x21, 0x01, 0x98, 0x7E, 0x11, 0x00, 0x40, 0x12};
+    ScreenReach reach = theOne(program(READ_CELL, SPRITE_INTO_BUFFER, copy));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(3, reach.writes());
   }
 }
