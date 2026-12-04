@@ -48,23 +48,31 @@ class MovedByKeysTest {
     return p -> p == port && pressedBit >= 0 ? 0xff & ~(1 << pressedBit) : 0xff;
   }
 
-  /** both passes over the same frames: the map of the code, then the keys followed through it. */
-  static List<KeyWrite> follow(int[] program, IntUnaryOperator... frames) {
+  /** both passes over the same frames: the map of the code, then the keys followed through it, the cells given kept apart. */
+  static KeyFlow flow(int[] program, int[] cells, IntUnaryOperator... frames) {
     TinyZ80 mapping = new TinyZ80(program);
     CodeMap map = new CodeMap(mapping.state);
     mapping.listen(map);
     for (IntUnaryOperator keys : frames)
       mapping.keys(keys).run();
     TinyZ80 following = new TinyZ80(program);
-    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame);
+    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame, cells);
     following.listen(flow);
     for (IntUnaryOperator keys : frames)
       following.keys(keys).run();
-    return flow.writes();
+    return flow;
+  }
+
+  static List<KeyWrite> follow(int[] program, IntUnaryOperator... frames) {
+    List<KeyWrite> writes = flow(program, new int[0], frames).writes();
+    List<int[]> batches = KeyTrace.batches(KeyTrace.candidates(writes));
+    if (!batches.isEmpty())
+      assertEquals(writes, flow(program, batches.get(0), frames).writes(), "the cells kept apart change what the keys moved");
+    return writes;
   }
 
   static List<String> moved(List<KeyWrite> writes, String type) {
-    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes)), Blackboard.EMPTY);
+    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes, List.of())), Blackboard.EMPTY);
     return result.facts().stream().filter(f -> f.type().equals(type))
         .map(f -> f.key() + " " + f.proof().evidence().get("steps")).sorted().toList();
   }
@@ -156,7 +164,7 @@ class MovedByKeysTest {
         0x34,                   // 8012 INC (HL)
         0x18, 0xEB};            // 8013 JR 8000
     List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
-    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes)), Blackboard.EMPTY);
+    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes, List.of())), Blackboard.EMPTY);
     List<Fact> moved = result.facts().stream().filter(f -> f.type().equals("moved_by_key")).toList();
     assertEquals(1, moved.size(), result.report());
     assertEquals(0x9000, moved.get(0).lo());
@@ -770,7 +778,7 @@ class MovedByKeysTest {
     mapping.listen(map);
     for (IntUnaryOperator keys : frames)
       mapping.keys(keys).run();
-    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame);
+    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame, new int[0]);
     following.listen(flow);
     for (IntUnaryOperator keys : frames)
       following.keys(keys).run();

@@ -24,7 +24,9 @@ import com.fpetrola.z80.instructions.types.BitOperation;
 import com.fpetrola.z80.instructions.types.ConditionalInstruction;
 import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.method.Trace.Decided;
+import com.fpetrola.z80.method.Keys;
 import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.ScreenReach;
 import com.fpetrola.z80.opcodeinfo.Channels;
 import com.fpetrola.z80.opcodeinfo.Z80OpcodeInfo;
 import com.fpetrola.z80.opcodes.references.BNotZeroCondition;
@@ -37,9 +39,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
+import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
 /**
@@ -60,6 +64,8 @@ import java.util.stream.LongStream;
  * technique's business, not this one's.
  */
 public final class KeyFlow implements ExecutionListener {
+  public static final int PLACES = 64 - Keys.COUNT;
+  private static final long KEYS = (1L << Keys.COUNT) - 1;
   private static final int SLOTS = Channels.REG_SLOTS, F = Channels.R_F, NONE = Integer.MAX_VALUE, IMMEDIATE = -2;
   private static final RegisterName[] NAMES = {RegisterName.A, RegisterName.F, RegisterName.B, RegisterName.C,
       RegisterName.D, RegisterName.E, RegisterName.H, RegisterName.L, RegisterName.IXH, RegisterName.IXL,
@@ -104,8 +110,17 @@ public final class KeyFlow implements ExecutionListener {
   private final InstructionEffects effects;
   private final List<int[]> reads, stores;
   private final int[] mirror;
+  private final int[] cells;
+  private final long[] place;
+  private final Map<ScreenReach, Long> reaches = new LinkedHashMap<>();
 
-  public KeyFlow(State state, CodeMap map, IntSupplier frame) {
+  public KeyFlow(State state, CodeMap map, IntSupplier frame, int[] cells) {
+    if (cells.length > PLACES)
+      throw new IllegalArgumentException(cells.length + " cells for " + PLACES + " places");
+    this.cells = cells;
+    place = cells.length == 0 ? null : new long[0x10000];
+    for (int i = 0; i < cells.length; i++)
+      place[cells[i]] |= 1L << Keys.COUNT + i;
     this.state = state;
     this.map = map;
     this.frame = frame;
@@ -122,6 +137,11 @@ public final class KeyFlow implements ExecutionListener {
   /** every write the keys reached that took a cell from its own value to another, in the order they happened. */
   public List<KeyWrite> writes() {
     return writes;
+  }
+
+  public List<ScreenReach> screenReaches() {
+    return reaches.entrySet().stream().map(e -> new ScreenReach(e.getKey().pc(), e.getKey().attributes(), e.getKey().horizontal(),
+        e.getKey().vertical(), e.getKey().value(), e.getValue())).toList();
   }
 
   @Override
@@ -239,6 +259,7 @@ public final class KeyFlow implements ExecutionListener {
       hops = regHops[Channels.R_B];
     }
     int cell = regMask[F] != 0 ? regOrigin[F] : -1;
+    keys &= KEYS;
     if (keys != 0)
       stretches.push(new Stretch(pc, map.joinOf(pc), sp, keys, pressed, hops, serial,
           new Decided(pc, expected, cell, cell < 0 ? 0 : regMask[F], cell < 0 ? 0 : mirror[cell] & regMask[F]),
@@ -691,6 +712,7 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private void copyToMemory(int slot, int address) {
+    reachScreen(address, slot < 0 ? 0 : whole(regKeys, slot));
     for (int b = 0; b < 8; b++) {
       memKeys[address * 8 + b] = slot < 0 ? 0 : regKeys[slot * 8 + b];
       memPressed[address * 8 + b] = slot < 0 ? 0 : regPressed[slot * 8 + b];
@@ -771,7 +793,7 @@ public final class KeyFlow implements ExecutionListener {
       if (slot < SLOTS && (info.addrReads >> slot & 1) == 1) {
         indexKeys |= whole(regKeys, slot);
         indexPressed |= whole(regPressed, slot);
-        if (whole(regKeys, slot) != 0)
+        if ((whole(regKeys, slot) & KEYS) != 0)
           hops = Math.min(hops, regHops[slot]);
       }
     for (int b = 0; b < 8; b++) {
@@ -866,6 +888,25 @@ public final class KeyFlow implements ExecutionListener {
           whole(memPressed, store[0]), storesAway(store[0]), decided()));
   }
 
+  private void reachScreen(int address, long value) {
+    if (cells.length == 0 || address < 0x4000 || address >= 0x5B00)
+      return;
+    Z80OpcodeInfo info = catalog.get(pc);
+    long[] area = new long[2];
+    for (int[] pair : PAIRS)
+      for (int half = 0; half < 2; half++)
+        if ((info.addrReads >> pair[1 - half] & 1) == 1 && (!info.bulk || pair == PAIRS[1]))
+          for (int b = 0; b < 8; b++)
+            if (half * 8 + b < 13)
+              area[half * 8 + b < 5 ? 0 : 1] |= regKeys[pair[1 - half] * 8 + b];
+    if (((area[0] | area[1] | value) & ~KEYS) != 0)
+      reaches.merge(new ScreenReach(pc, address >= 0x5800, cellsOf(area[0]), cellsOf(area[1]), cellsOf(value), 0), 1L, Long::sum);
+  }
+
+  private List<Integer> cellsOf(long places) {
+    return IntStream.range(0, cells.length).filter(i -> (places >> Keys.COUNT + i & 1) == 1).mapToObj(i -> cells[i]).toList();
+  }
+
   private boolean keeps(int address, int origin) {
     boolean self = descends(origin, address);
     if (origin != address)
@@ -891,18 +932,23 @@ public final class KeyFlow implements ExecutionListener {
 
   /** the byte of memory takes the keys, and those of the stretches open; the keys it now carries. */
   private long label(int address, long[] keys, long[] pressed, int hops) {
+    reachScreen(address, whole(keys, 0));
     long[] k = stretched(keys, stretchKeys());
     System.arraycopy(k, 0, memKeys, address * 8, 8);
     System.arraycopy(stretched(pressed, stretchPressed()), 0, memPressed, address * 8, 8);
     int carried = Math.min(whole(pressed, 0) == 0 ? NONE : hops, stretchHops());
     memHops[address] = carried == NONE ? NONE : carried + 1;
     memWritten[address] = serial;
-    return whole(k, 0);
+    return whole(k, 0) & KEYS;
   }
 
   /** what a byte of memory carries now: the keys read again since it was written are gone. */
   private long[] memKeysOf(int address) {
-    return without(slice(memKeys, address), stale(address));
+    long[] keys = without(slice(memKeys, address), stale(address));
+    if (place != null && place[address] != 0)
+      for (int b = 0; b < 8; b++)
+        keys[b] |= place[address];
+    return keys;
   }
 
   private long[] memPressedOf(int address) {

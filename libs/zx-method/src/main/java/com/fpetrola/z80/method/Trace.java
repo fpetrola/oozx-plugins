@@ -441,6 +441,14 @@ public interface Trace {
     return java.util.List.of();
   }
 
+  record ScreenReach(int pc, boolean attributes, java.util.List<Integer> horizontal, java.util.List<Integer> vertical,
+                     java.util.List<Integer> value, long writes) {
+  }
+
+  default java.util.List<ScreenReach> screenReaches() {
+    return java.util.List.of();
+  }
+
   record Edge(int src, int dst, String role, long count, String label) {
     /** without a label: the walks that only follow the graph do not need it. */
     public Edge(int src, int dst, String role, long count) {

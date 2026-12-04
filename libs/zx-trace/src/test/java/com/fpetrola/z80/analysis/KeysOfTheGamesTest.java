@@ -50,7 +50,7 @@ class KeysOfTheGamesTest {
     Runtime runtime = Runtime.getRuntime();
     System.out.printf("%s: %d writes reached by keys, %d s, %d MB%n", recording.getName(), writes.size(),
         (System.currentTimeMillis() - started) / 1000, (runtime.totalMemory() - runtime.freeMemory()) >> 20);
-    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes)), Blackboard.EMPTY);
+    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes, List.of())), Blackboard.EMPTY);
     System.out.println(result.report());
     return result;
   }

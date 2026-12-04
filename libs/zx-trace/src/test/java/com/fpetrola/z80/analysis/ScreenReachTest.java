@@ -1,0 +1,216 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.analysis;
+
+import com.fpetrola.z80.method.Keys;
+import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.ScreenReach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.function.IntUnaryOperator;
+import java.util.stream.IntStream;
+
+import static com.fpetrola.z80.analysis.MovedByKeysTest.only;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** From the cells a key moves to the address of what is drawn: which bits of a screen address each one reached. */
+class ScreenReachTest {
+  static final int CELL = 0x9000;
+  static final int[] KEY_MOVES_CELL = {
+      0x01, 0xFE, 0xFB,         // 8000 LD BC,FBFE   the half row Q W E R T
+      0xED, 0x78,               // 8003 IN A,(C)
+      0xE6, 0x01,               // 8005 AND 1        Q
+      0x20, 0x07,               // 8007 JR NZ,8010
+      0x3A, 0x00, 0x90,         // 8009 LD A,(9000)
+      0x3C,                     // 800C INC A
+      0x32, 0x00, 0x90};        // 800D LD (9000),A
+
+  static int[] program(int[]... body) {
+    int length = KEY_MOVES_CELL.length + 2;
+    for (int[] part : body)
+      length += part.length;
+    int[] program = new int[length];
+    System.arraycopy(KEY_MOVES_CELL, 0, program, 0, KEY_MOVES_CELL.length);
+    int at = KEY_MOVES_CELL.length;
+    for (int[] part : body) {
+      System.arraycopy(part, 0, program, at, part.length);
+      at += part.length;
+    }
+    program[length - 2] = 0x18;
+    program[length - 1] = -length & 0xff;
+    return program;
+  }
+
+  static final int[] READ_CELL = {0x3A, 0x00, 0x90};           // LD A,(9000)
+  static final int[] COLUMN = {0xE6, 0x1F};                    // AND 31
+  static final int[] THREE_BITS = {0xE6, 0x07};                // AND 7
+  static final int[] TO_ROW = {0x0F, 0x0F, 0x0F};              // RRCA x3: bits 0-2 to 5-7
+  static final int[] TO_THIRD = {0xE6, 0x03, 0x07, 0x07, 0x07}; // AND 3, RLCA x3: bits 0-1 to 3-4
+  static final int[] A_TO_L = {0x6F}, A_TO_H = {0x67}, OR_BITMAP = {0xF6, 0x40};
+  static final int[] H_BITMAP = {0x26, 0x40}, L_ZERO = {0x2E, 0x00}, H_ATTRIBUTES = {0x26, 0x58}, H_OUTSIDE = {0x26, 0x91};
+  static final int[] STORE_FF = {0x36, 0xFF}, STORE_ATTRIBUTE = {0x36, 0x07};
+
+  static final IntUnaryOperator[] FRAMES = {only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0)};
+
+  static List<ScreenReach> reaches(int[] program) {
+    return MovedByKeysTest.flow(program, new int[]{CELL}, FRAMES).screenReaches();
+  }
+
+  static ScreenReach theOne(int[] program) {
+    List<ScreenReach> reaches = reaches(program);
+    assertEquals(1, reaches.size(), reaches.toString());
+    return reaches.get(0);
+  }
+
+  @Test
+  void aCellThatBuildsTheColumnOfAScreenAddressReachesTheHorizontalBits() {
+    ScreenReach reach = theOne(program(READ_CELL, COLUMN, A_TO_L, H_BITMAP, STORE_FF));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+    assertEquals(List.of(), reach.value());
+    assertEquals(3, reach.writes());
+  }
+
+  @Test
+  void aCellThatBuildsTheLineOfAScreenAddressReachesTheVerticalBits() {
+    ScreenReach reach = theOne(program(READ_CELL, THREE_BITS, OR_BITMAP, A_TO_H, L_ZERO, STORE_FF));
+    assertEquals(List.of(CELL), reach.vertical());
+    assertEquals(List.of(), reach.horizontal());
+  }
+
+  @Test
+  void aCellThatBuildsTheRowOfAScreenAddressReachesTheVerticalBits() {
+    ScreenReach reach = theOne(program(READ_CELL, THREE_BITS, TO_ROW, A_TO_L, H_BITMAP, STORE_FF));
+    assertEquals(List.of(CELL), reach.vertical());
+    assertEquals(List.of(), reach.horizontal());
+  }
+
+  @Test
+  void aCellThatBuildsTheThirdOfAScreenAddressReachesTheVerticalBits() {
+    ScreenReach reach = theOne(program(READ_CELL, TO_THIRD, OR_BITMAP, A_TO_H, L_ZERO, STORE_FF));
+    assertEquals(List.of(CELL), reach.vertical());
+    assertEquals(List.of(), reach.horizontal());
+  }
+
+  @Test
+  void aCellThatOnlyFillsWhatIsDrawnReachesOnlyTheValue() {
+    ScreenReach reach = theOne(program(READ_CELL, new int[]{0x21, 0x00, 0x40, 0x77}));
+    assertEquals(List.of(CELL), reach.value());
+    assertEquals(List.of(), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void aStoreThroughAConstantAddressHasNoCellInIt() {
+    assertEquals(List.of(), reaches(program(READ_CELL, new int[]{0x3E, 0xFF, 0x32, 0x00, 0x40})));
+  }
+
+  @Test
+  void aStoreOutsideTheScreenHasNoReach() {
+    assertEquals(List.of(), reaches(program(READ_CELL, COLUMN, A_TO_L, H_OUTSIDE, STORE_FF)));
+  }
+
+  @Test
+  void anAttributeStoreIsToldApart() {
+    ScreenReach column = theOne(program(READ_CELL, COLUMN, A_TO_L, H_ATTRIBUTES, STORE_ATTRIBUTE));
+    assertTrue(column.attributes());
+    assertEquals(List.of(CELL), column.horizontal());
+    ScreenReach row = theOne(program(READ_CELL, THREE_BITS, TO_ROW, A_TO_L, H_ATTRIBUTES, STORE_ATTRIBUTE));
+    assertTrue(row.attributes());
+    assertEquals(List.of(CELL), row.vertical());
+    assertEquals(List.of(), row.horizontal());
+  }
+
+  @Test
+  void aBlockCopyTakesTheAddressOfTheScreenFromDEAndNotFromHL() {
+    int[] copy = {0x01, 0x01, 0x00, 0xED, 0xB0};
+    ScreenReach toTheColumn = theOne(program(READ_CELL, COLUMN, new int[]{0x5F, 0x16, 0x40, 0x21, 0x00, 0x92}, copy));
+    assertEquals(List.of(CELL), toTheColumn.horizontal());
+    assertEquals(List.of(), reaches(program(READ_CELL, COLUMN, new int[]{0x6F, 0x26, 0x92, 0x11, 0x00, 0x40}, copy)));
+  }
+
+  @Test
+  void aCellMovedByNoKeyIsNotACandidate() {
+    int[] enemy = {0x3A, 0x00, 0x91, 0x3C, 0x32, 0x00, 0x91};
+    List<KeyWrite> writes = MovedByKeysTest.follow(program(enemy), FRAMES);
+    assertArrayEquals(new int[]{CELL}, KeyTrace.candidates(writes));
+  }
+
+  @Test
+  void theKeyWritesAreTheSameWithTheCellsKeptApart() {
+    int[] program = program(READ_CELL, COLUMN, A_TO_L, H_BITMAP, STORE_FF);
+    List<KeyWrite> writes = MovedByKeysTest.follow(program, FRAMES);
+    assertTrue(!writes.isEmpty());
+    assertEquals(writes, MovedByKeysTest.flow(program, new int[]{CELL}, FRAMES).writes());
+  }
+
+  @Test
+  void aPairStoredWithACarryBetweenItsBytesReachesTheScreenToo() {
+    int[] word = {0x6F, 0x26, 0x00, 0x11, 0xFE, 0x00, 0x19, 0x22, 0x00, 0x40};
+    List<ScreenReach> reaches = reaches(program(READ_CELL, word));
+    assertEquals(6, reaches.stream().filter(r -> r.value().equals(List.of(CELL))).mapToLong(ScreenReach::writes).sum(), reaches.toString());
+  }
+
+  @Test
+  void aPlaceBitInAFlagDecidesNothing() {
+    int[] decided = {0xE6, 0x01, 0x28, 0x05, 0x3E, 0x01, 0x32, 0x00, 0x91, 0x3E, 0x02, 0x32, 0x01, 0x91};
+    int[] program = program(READ_CELL, decided);
+    List<KeyWrite> writes = MovedByKeysTest.follow(program, FRAMES);
+    List<KeyWrite> apart = MovedByKeysTest.flow(program, new int[]{CELL}, FRAMES).writes();
+    assertTrue(apart.stream().anyMatch(w -> w.address() == 0x9100), apart.toString());
+    assertEquals(writes, apart);
+    assertTrue(apart.stream().allMatch(w -> w.keys() >>> Keys.COUNT == 0), apart.toString());
+  }
+
+  @Test
+  void aPushToTheScreenReachesOnlyByValueSinceTheStackPointerIsNoPlace() {
+    int[] push = {0x6F, 0x31, 0x00, 0x41, 0xE5};
+    List<ScreenReach> reaches = reaches(program(READ_CELL, push));
+    assertTrue(reaches.stream().anyMatch(r -> r.value().equals(List.of(CELL))), reaches.toString());
+    assertTrue(reaches.stream().allMatch(r -> r.horizontal().isEmpty() && r.vertical().isEmpty()), reaches.toString());
+  }
+
+  @Test
+  void anIndexedAddressTakesTheLabelsOfTheBitsOfTheRegisterAndNotOfTheCarryOfTheDisplacement() {
+    int[] indexed = {0xDD, 0x6F, 0xDD, 0x26, 0x40, 0xDD, 0x36, 0x7F, 0xFF};
+    ScreenReach reach = theOne(program(READ_CELL, COLUMN, indexed));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void theCellsTheKeysMovedAreFollowedToTheScreenInBatchesAndTheOnesLeftOverAreCounted() {
+    int[] program = program(READ_CELL, COLUMN, A_TO_L, H_BITMAP, STORE_FF);
+    KeyTrace.Reached reached = KeyTrace.reached(MovedByKeysTest.follow(program, FRAMES),
+        cells -> MovedByKeysTest.flow(program, cells, FRAMES).screenReaches());
+    assertEquals(List.of(CELL), reached.reaches().get(0).horizontal());
+    assertEquals(0, reached.unexamined());
+    List<KeyWrite> many = IntStream.range(0, KeyFlow.PLACES * KeyTrace.MAX_BATCHES + 5)
+        .mapToObj(i -> new KeyWrite(1, 0x8000, 0x9000 + i, 1, 0, 1, true, 1, 1, 0, List.of())).toList();
+    assertEquals(5, KeyTrace.reached(many, cells -> List.of()).unexamined());
+  }
+
+  @Test
+  void theCandidatesAreFollowedInBatchesOfThePlacesThereAreAndNoMoreThanTheCap() {
+    assertEquals(List.of(19, 19, 2), KeyTrace.batches(new int[40]).stream().map(batch -> batch.length).toList());
+    assertEquals(KeyTrace.MAX_BATCHES, KeyTrace.batches(new int[19 * KeyTrace.MAX_BATCHES * 3]).size());
+  }
+}

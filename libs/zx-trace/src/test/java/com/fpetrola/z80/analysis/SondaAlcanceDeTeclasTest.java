@@ -96,7 +96,7 @@ class SondaAlcanceDeTeclasTest {
     System.out.printf("SONDA bajo decisiones que miran una celda pedida se escriben %d celdas; las de menos escrituras:%n", under.size());
     under.entrySet().stream().sorted((x, y) -> x.getValue()[0] - y.getValue()[0]).limit(Integer.getInteger("sonda.bajo", 14)).forEach(e -> System.out.printf("SONDA    bajo %04X: %d escrituras, %d valores distintos, sitios %s%n",
         e.getKey(), e.getValue()[0], values.get(e.getKey()).size(), from.get(e.getKey()).stream().map(pc -> String.format("%04X", pc)).toList()));
-    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes)), Blackboard.EMPTY);
+    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes, List.of())), Blackboard.EMPTY);
     System.out.printf("SONDA MovedByKeys dice %d hechos; de las celdas pedidas: %s%n", result.facts().size(),
         result.facts().stream().filter(f -> asked.contains(f.lo())).map(f -> f.type() + " " + f.key() + " " + f.proof().evidence().get("steps")).toList());
   }
