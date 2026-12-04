@@ -1134,4 +1134,21 @@ class MovedByKeysTest {
     assertEquals(List.of(1), stepsOf(writes, 0x9000, Keys.KEMPSTON));
     assertEquals(List.of(-1), stepsOf(writes, 0x9000, Keys.KEMPSTON + 1));
   }
+
+  @Test
+  void aByteThePressedKeyWroteAndTheOtherFramesLeftAloneDoesNotLabelWhatReadsIt() {
+    int[] program = {
+        0xDB, 0x1F,             // 8000 IN A,(1F)
+        0x21, 0x00, 0x90,       // 8002 LD HL,9000
+        0xCB, 0x47,             // 8005 BIT 0,A
+        0x28, 0x01,             // 8007 JR Z,800A
+        0x34,                   // 8009 INC (HL)
+        0x3A, 0x00, 0x90,       // 800A LD A,(9000)
+        0x21, 0x01, 0x90,       // 800D LD HL,9001
+        0x86,                   // 8010 ADD A,(HL)
+        0x77,                   // 8011 LD (HL),A
+        0x18, 0xEC};            // 8012 JR 8000
+    List<KeyWrite> writes = follow(program, kempston(1), kempston(0), kempston(0));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9001 && w.pressed() == 0).toList());
+  }
 }

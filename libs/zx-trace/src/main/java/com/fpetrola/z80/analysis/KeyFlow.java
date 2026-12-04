@@ -68,7 +68,7 @@ public final class KeyFlow implements ExecutionListener {
   private static final int[][] PAIRS = {{Channels.R_B, Channels.R_C}, {Channels.R_D, Channels.R_E},
       {Channels.R_H, Channels.R_L}, {Channels.R_IXH, Channels.R_IXL}, {Channels.R_IYH, Channels.R_IYL}};
 
-  /** a stretch of code a decision on keys governs, and what that decision has been seen to write on its ways: a register or a byte of memory each. */
+  /** a stretch of code a decision on keys governs, and what that decision has been seen to write in registers on its ways. */
   private record Stretch(int decision, int join, int sp, long keys, long pressed, int hops, long opened, Decided decided, BitSet could) {
   }
 
@@ -159,20 +159,18 @@ public final class KeyFlow implements ExecutionListener {
     met.forEach(this::wouldHaveWritten);
   }
 
-  /** where the ways of a decision meet, what the way not taken was seen to write kept its value because of the keys. */
+  /** where the ways of a decision meet, what the way not taken was seen to write in a register kept its value because of the keys. */
   private void wouldHaveWritten(Stretch s) {
     for (int bit = s.could.nextSetBit(0); bit >= 0; bit = s.could.nextSetBit(bit / 8 * 8 + 8)) {
-      boolean mem = bit >= SLOTS * 8; int at = bit / 8 - (mem ? SLOTS : 0), first = at * 8, base = bit / 8 * 8;
-      long[] keys = mem ? memKeys : regKeys, pressed = mem ? memPressed : regPressed, written = mem ? memWritten : regWritten;
-      long stale = readSince(written[at]);
-      int[] hops = mem ? memHops : regHops;
+      int slot = bit / 8;
+      long stale = readSince(regWritten[slot]);
       for (int i = 0; i < 8; i++)
-        if (s.could.get(base + i)) {
-          keys[first + i] = keys[first + i] & ~stale | s.keys;
-          pressed[first + i] = pressed[first + i] & ~stale | s.pressed;
+        if (s.could.get(slot * 8 + i)) {
+          regKeys[slot * 8 + i] = regKeys[slot * 8 + i] & ~stale | s.keys;
+          regPressed[slot * 8 + i] = regPressed[slot * 8 + i] & ~stale | s.pressed;
         }
-      if (s.pressed != 0 && s.hops != NONE) hops[at] = Math.min(hops[at], s.hops + (mem ? 1 : 0));
-      written[at] = serial;
+      if (s.pressed != 0 && s.hops != NONE) regHops[slot] = Math.min(regHops[slot], s.hops);
+      regWritten[slot] = serial;
     }
   }
 
@@ -893,7 +891,6 @@ public final class KeyFlow implements ExecutionListener {
 
   /** the byte of memory takes the keys, and those of the stretches open; the keys it now carries. */
   private long label(int address, long[] keys, long[] pressed, int hops) {
-    couldWrite((SLOTS + address) * 8);
     long[] k = stretched(keys, stretchKeys());
     System.arraycopy(k, 0, memKeys, address * 8, 8);
     System.arraycopy(stretched(pressed, stretchPressed()), 0, memPressed, address * 8, 8);
