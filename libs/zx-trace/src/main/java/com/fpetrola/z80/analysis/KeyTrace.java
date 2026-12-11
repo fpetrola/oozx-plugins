@@ -27,6 +27,8 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.Function;
 
 /**
@@ -35,8 +37,11 @@ import java.util.function.Function;
  */
 public final class KeyTrace {
   static final int MAX_BATCHES = 32;
+  /** how many batches are followed at once: each one is a replay of its own. */
+  static final int AT_ONCE = Integer.getInteger("keytrace.threads", 3);
   private final RzxFile recording;
   private CodeMap map;
+  private List<KeyWrite> writes;
 
   public KeyTrace(RzxFile recording) {
     this.recording = recording;
@@ -71,7 +76,9 @@ public final class KeyTrace {
 
   /** every write to memory the keys reached, in the order they happened. */
   public List<KeyWrite> writes() {
-    return follow(true).writes();
+    if (writes == null)
+      writes = List.copyOf(follow(true).writes());
+    return writes;
   }
 
   public record Reached(List<ScreenReach> reaches, int unexamined) {
@@ -85,14 +92,25 @@ public final class KeyTrace {
   }
 
   static Reached reached(int[] cells, Function<int[], List<ScreenReach>> replay) {
-    List<ScreenReach> reaches = new ArrayList<>();
     List<int[]> batches = batches(cells);
-    for (int[] batch : batches)
-      reaches.addAll(replay.apply(batch));
+    List<ScreenReach> reaches = new ArrayList<>();
+    ForkJoinPool pool = new ForkJoinPool(Math.max(1, Math.min(AT_ONCE, batches.size())));
+    try {
+      pool.submit(() -> batches.parallelStream().map(replay).toList()).get().forEach(reaches::addAll);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    } catch (ExecutionException e) {
+      throw new IllegalStateException(e.getCause());
+    } finally {
+      pool.shutdown();
+    }
     return new Reached(reaches, cells.length - batches.stream().mapToInt(batch -> batch.length).sum());
   }
 
   public Reached screenReaches() {
-    return reached(candidates(writes()), cells -> follow(false, cells).screenReaches());
+    int[] cells = candidates(writes());
+    map.joinOf(0); // the joins are worked out once, before the batches share the map
+    return reached(cells, batch -> follow(false, batch).screenReaches());
   }
 }

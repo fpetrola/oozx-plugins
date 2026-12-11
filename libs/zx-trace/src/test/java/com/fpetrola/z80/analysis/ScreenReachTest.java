@@ -209,6 +209,23 @@ class ScreenReachTest {
   }
 
   @Test
+  void theBatchesAreFollowedAtTheSameTimeAndTheirReachesKeepTheOrderOfTheBatches() {
+    java.util.concurrent.atomic.AtomicInteger running = new java.util.concurrent.atomic.AtomicInteger(), most = new java.util.concurrent.atomic.AtomicInteger();
+    KeyTrace.Reached reached = KeyTrace.reached(IntStream.range(0, KeyFlow.PLACES * 3).toArray(), cells -> {
+      most.accumulateAndGet(running.incrementAndGet(), Math::max);
+      try {
+        Thread.sleep(200 - cells[0]);
+      } catch (InterruptedException e) {
+        throw new IllegalStateException(e);
+      }
+      running.decrementAndGet();
+      return List.of(new ScreenReach(cells[0], false, List.of(), List.of(), List.of(), 1));
+    });
+    assertEquals(List.of(0, KeyFlow.PLACES, KeyFlow.PLACES * 2), reached.reaches().stream().map(ScreenReach::pc).toList());
+    assertTrue(most.get() > 1);
+  }
+
+  @Test
   void theCandidatesAreFollowedInBatchesOfThePlacesThereAreAndNoMoreThanTheCap() {
     assertEquals(List.of(19, 19, 2), KeyTrace.batches(new int[40]).stream().map(batch -> batch.length).toList());
     assertEquals(KeyTrace.MAX_BATCHES, KeyTrace.batches(new int[19 * KeyTrace.MAX_BATCHES * 3]).size());
