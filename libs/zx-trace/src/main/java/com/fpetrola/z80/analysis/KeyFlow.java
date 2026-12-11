@@ -82,6 +82,7 @@ public final class KeyFlow implements ExecutionListener {
   private final CodeMap map;
   private final IntSupplier frame;
   private final List<KeyWrite> writes = new ArrayList<>();
+  private boolean keeping = true;
   private final Map<Integer, Z80OpcodeInfo> catalog = new HashMap<>();
 
   private final long[] regKeys = new long[SLOTS * 8], regPressed = new long[SLOTS * 8];
@@ -140,6 +141,11 @@ public final class KeyFlow implements ExecutionListener {
   /** every write the keys reached that took a cell from its own value to another, in the order they happened. */
   public List<KeyWrite> writes() {
     return writes;
+  }
+
+  /** for the replays that only want the reach of the screen: the writes are not kept. */
+  public void forgetWrites() {
+    keeping = false;
   }
 
   public List<ScreenReach> screenReaches() {
@@ -610,7 +616,7 @@ public final class KeyFlow implements ExecutionListener {
       long keys = label(low[0], lo.keys, lo.pressed, lo.hops, lowOrigin) | label(high[0], hi.keys, hi.pressed, hi.hops, highOrigin);
       long pressed = whole(memPressed, low[0]) | whole(memPressed, high[0]);
       boolean self = keeps(low[0], lowOrigin) & keeps(high[0], highOrigin);
-      if (keys != 0 && (high[1] != high[2] || low[1] != low[2]))
+      if (keeping && keys != 0 && (high[1] != high[2] || low[1] != low[2]))
         writes.add(new KeyWrite(frame.getAsInt(), pc, low[0], 2, high[2] << 8 | low[2], high[1] << 8 | low[1], self, keys,
             pressed, Math.min(storesAway(low[0]), storesAway(high[0])), decided()));
       return;
@@ -897,7 +903,7 @@ public final class KeyFlow implements ExecutionListener {
   private void setMem(int[] store, long[] keys, long[] pressed, long[][] step, int hops, int origin) {
     boolean self = keeps(store[0], origin);
     long all = self && step != null ? label(store[0], step[0], step[1], hops, origin) : label(store[0], keys, pressed, hops, origin);
-    if (all != 0 && store[1] != store[2])
+    if (keeping && all != 0 && store[1] != store[2])
       writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,
           whole(memPressed, store[0]), storesAway(store[0]), decided()));
   }

@@ -199,13 +199,13 @@ class ScreenReachTest {
   @Test
   void theCellsTheKeysMovedAreFollowedToTheScreenInBatchesAndTheOnesLeftOverAreCounted() {
     int[] program = program(READ_CELL, COLUMN, A_TO_L, H_BITMAP, STORE_FF);
-    KeyTrace.Reached reached = KeyTrace.reached(MovedByKeysTest.follow(program, FRAMES),
+    KeyTrace.Reached reached = KeyTrace.reached(KeyTrace.candidates(MovedByKeysTest.follow(program, FRAMES)),
         cells -> MovedByKeysTest.flow(program, cells, FRAMES).screenReaches());
     assertEquals(List.of(CELL), reached.reaches().get(0).horizontal());
     assertEquals(0, reached.unexamined());
     List<KeyWrite> many = IntStream.range(0, KeyFlow.PLACES * KeyTrace.MAX_BATCHES + 5)
         .mapToObj(i -> new KeyWrite(1, 0x8000, 0x9000 + i, 1, 0, 1, true, 1, 1, 0, List.of())).toList();
-    assertEquals(5, KeyTrace.reached(many, cells -> List.of()).unexamined());
+    assertEquals(5, KeyTrace.reached(KeyTrace.candidates(many), cells -> List.of()).unexamined());
   }
 
   @Test
@@ -298,5 +298,15 @@ class ScreenReachTest {
     ScreenReach reach = theOne(program(READ_CELL, SPRITE_INTO_BUFFER, copy));
     assertEquals(List.of(CELL), reach.horizontal());
     assertEquals(3, reach.writes());
+  }
+
+  @Test
+  void aFlowThatForgetsTheWritesReachesTheSameScreen() {
+    int[] program = program(READ_CELL, COLUMN, A_TO_L, H_BITMAP, STORE_FF);
+    KeyFlow keeping = MovedByKeysTest.flow(program, new int[0][], new int[]{CELL}, true, FRAMES);
+    KeyFlow forgetting = MovedByKeysTest.flow(program, new int[0][], new int[]{CELL}, false, FRAMES);
+    assertTrue(keeping.writes().size() > 0);
+    assertEquals(List.of(), forgetting.writes());
+    assertEquals(keeping.screenReaches(), forgetting.screenReaches());
   }
 }

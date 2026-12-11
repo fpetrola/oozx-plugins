@@ -55,7 +55,7 @@ public final class KeyTrace {
     return bytes.stream().mapToInt(Integer::intValue).toArray();
   }
 
-  private KeyFlow follow(int... cells) {
+  private KeyFlow follow(boolean keepingWrites, int... cells) {
     if (map == null) {
       Z80Replay mapping = new Z80Replay(recording);
       map = new CodeMap(mapping.state());
@@ -63,13 +63,15 @@ public final class KeyTrace {
     }
     Z80Replay following = new Z80Replay(recording);
     KeyFlow flow = new KeyFlow(following.state(), map, following::frame, cells);
+    if (!keepingWrites)
+      flow.forgetWrites();
     following.play(flow);
     return flow;
   }
 
   /** every write to memory the keys reached, in the order they happened. */
   public List<KeyWrite> writes() {
-    return follow().writes();
+    return follow(true).writes();
   }
 
   public record Reached(List<ScreenReach> reaches, int unexamined) {
@@ -82,8 +84,7 @@ public final class KeyTrace {
     return batches;
   }
 
-  static Reached reached(List<KeyWrite> writes, Function<int[], List<ScreenReach>> replay) {
-    int[] cells = candidates(writes);
+  static Reached reached(int[] cells, Function<int[], List<ScreenReach>> replay) {
     List<ScreenReach> reaches = new ArrayList<>();
     List<int[]> batches = batches(cells);
     for (int[] batch : batches)
@@ -92,6 +93,6 @@ public final class KeyTrace {
   }
 
   public Reached screenReaches() {
-    return reached(writes(), cells -> follow(cells).screenReaches());
+    return reached(candidates(writes()), cells -> follow(false, cells).screenReaches());
   }
 }

@@ -24,6 +24,7 @@ import com.fpetrola.z80.method.Keys;
 import com.fpetrola.z80.method.Technique;
 import com.fpetrola.z80.method.Trace.Decided;
 import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.ScreenReach;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import org.junit.jupiter.api.Test;
 
@@ -54,6 +55,10 @@ class MovedByKeysTest {
   }
 
   static KeyFlow flow(int[] program, int[][] data, int[] cells, IntUnaryOperator... frames) {
+    return flow(program, data, cells, true, frames);
+  }
+
+  static KeyFlow flow(int[] program, int[][] data, int[] cells, boolean keepingWrites, IntUnaryOperator... frames) {
     TinyZ80 mapping = new TinyZ80(program);
     TinyZ80 following = new TinyZ80(program);
     for (int[] block : data) {
@@ -65,6 +70,8 @@ class MovedByKeysTest {
     for (IntUnaryOperator keys : frames)
       mapping.keys(keys).run();
     KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame, cells);
+    if (!keepingWrites)
+      flow.forgetWrites();
     following.listen(flow);
     for (IntUnaryOperator keys : frames)
       following.keys(keys).run();
@@ -1166,5 +1173,146 @@ class MovedByKeysTest {
         0x18, 0xEC};            // 8012 JR 8000
     List<KeyWrite> writes = follow(program, kempston(1), kempston(0), kempston(0));
     assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9001 && w.pressed() == 0).toList());
+  }
+
+  static KeyWrite step(int cell, int key, int before, int after) {
+    return new KeyWrite(0, 0x8000, cell, 1, before, after, true, 1L << key, 1L << key, 0, List.of());
+  }
+
+  static ScreenReach reach(int pc, List<Integer> horizontal, List<Integer> vertical) {
+    return new ScreenReach(pc, false, horizontal, vertical, List.of(), 1);
+  }
+
+  static List<Fact> positions(List<KeyWrite> writes, ScreenReach... reaches) {
+    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), writes, List.of(reaches))), Blackboard.EMPTY);
+    return result.facts().stream().filter(f -> f.type().startsWith("position_")).sorted(java.util.Comparator.comparingInt(Fact::lo)).toList();
+  }
+
+  static List<String> where(List<KeyWrite> writes, ScreenReach... reaches) {
+    return positions(writes, reaches).stream().map(f -> f.type() + "@" + f.lo()).toList();
+  }
+
+  static final List<KeyWrite> WALKS = List.of(step(0x9000, 10, 5, 6), step(0x9000, 11, 6, 5));
+
+  @Test
+  void aCellMovedByAKeyAndReachingTheColumnIsTheX() {
+    assertEquals(List.of("position_x@36864"), where(WALKS, reach(0x9100, List.of(0x9000), List.of())));
+  }
+
+  @Test
+  void aCellMovedByAKeyAndReachingTheRowsIsTheY() {
+    assertEquals(List.of("position_y@36864"), where(WALKS, reach(0x9100, List.of(), List.of(0x9000))));
+  }
+
+  @Test
+  void aCellMovedByAKeyThatNeverReachesTheScreenIsNotAPosition() {
+    assertEquals(List.of(), where(WALKS));
+    assertEquals(List.of(), where(WALKS, new ScreenReach(0x9100, false, List.of(), List.of(), List.of(0x9000), 1)));
+  }
+
+  @Test
+  void aCellThatReachesTheScreenAndNoKeyMovesIsNotAPosition() {
+    assertEquals(List.of(), where(WALKS, reach(0x9100, List.of(0x9100), List.of(0x9101))));
+  }
+
+  @Test
+  void aCellWithOneSingleStepOfOneSideStillIsTheYWhenItReachesTheRows() {
+    assertEquals(List.of("position_y@36864"), where(List.of(step(0x9000, 9, 68, 30)), reach(0x9100, List.of(), List.of(0x9000))));
+  }
+
+  @Test
+  void aCopyOfTheXIsNotTheRoot() {
+    KeyWrite copy = new KeyWrite(0, 0x8000, 0x9200, 1, 5, 6, false, 1L << 10, 1L << 10, 0, List.of());
+    assertEquals(List.of("position_x@36864"), where(List.of(WALKS.get(0), copy), reach(0x9100, List.of(0x9000, 0x9200), List.of())));
+  }
+
+  @Test
+  void twoSelfCellsInAChainAreToldAmbiguous() {
+    List<KeyWrite> chain = List.of(step(0x9000, 10, 5, 6), step(0x9002, 10, 70, 71));
+    List<Fact> found = positions(chain, reach(0x9100, List.of(0x9000, 0x9002), List.of()));
+    assertEquals(List.of("position_x@36864", "position_x@36866"), found.stream().map(f -> f.type() + "@" + f.lo()).toList());
+    assertTrue(found.stream().noneMatch(f -> f.proof().holds()), found.toString());
+  }
+
+  @Test
+  void anXAndAnYMovedByDifferentKeysAreEachTheRootOfItsAxis() {
+    List<KeyWrite> both = List.of(step(0x9000, 10, 5, 6), step(0x9001, 12, 70, 71));
+    List<Fact> found = positions(both, reach(0x9100, List.of(0x9000), List.of(0x9001)));
+    assertEquals(List.of("position_x@36864", "position_y@36865"), found.stream().map(f -> f.type() + "@" + f.lo()).toList());
+    assertTrue(found.stream().allMatch(f -> f.proof().holds()), found.toString());
+  }
+
+  @Test
+  void aCellReachingBothTheColumnAndTheRowsWhileAnotherOneReachesTheRowsAloneIsTheX() {
+    List<KeyWrite> both = List.of(step(0x9000, 10, 5, 6), step(0x9001, 12, 70, 71));
+    assertEquals(List.of("position_x@36864", "position_y@36865"),
+        where(both, reach(0x9100, List.of(0x9000), List.of(0x9000, 0x9001))));
+  }
+
+  @Test
+  void aKeyKeptBehindAnIntermediateByteOfTheKeyIsStillReported() {
+    KeyWrite far = new KeyWrite(0, 0x8000, 0x9000, 1, 5, 6, true, 1L << 10, 1L << 10, 3, List.of());
+    KeyWrite near = new KeyWrite(0, 0x8000, 0x9001, 1, 5, 6, true, 1L << 10, 1L << 10, 0, List.of());
+    Technique.Result result = new MovedByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), List.of(far, near), List.of())), Blackboard.EMPTY);
+    assertEquals(List.of(0x9000, 0x9001), result.facts().stream().filter(f -> f.type().equals("moved_by_key")).map(Fact::lo).sorted().toList());
+  }
+
+  @Test
+  void aCellReachingTheColumnAndTheRowsWithNoOtherOneOnTheRowsAloneGivesBothAxes() {
+    assertEquals(List.of("position_xy@36864"), where(WALKS, reach(0x9100, List.of(0x9000), List.of(0x9000))));
+  }
+
+  @Test
+  void twoCellsReachingBothTheColumnAndTheRowsAtEveryDrawingAreEachBothAxes() {
+    List<KeyWrite> both = List.of(step(0x9000, 10, 5, 6), step(0x9001, 12, 70, 71));
+    List<Fact> found = positions(both, reach(0x9100, List.of(0x9000, 0x9001), List.of(0x9000, 0x9001)));
+    assertEquals(List.of("position_xy@36864", "position_xy@36865"), found.stream().map(f -> f.type() + "@" + f.lo()).toList());
+  }
+
+  @Test
+  void aCellThatReachesOnlyTheAttributesIsNotAPosition() {
+    assertEquals(List.of(), where(WALKS, new ScreenReach(0x9100, true, List.of(0x9000), List.of(), List.of(), 1)));
+  }
+
+  @Test
+  void theCellOnTheRowsAloneCountsEvenWhenItWasFollowedInAnotherReplayOfTheSameDrawing() {
+    List<KeyWrite> both = List.of(step(0x9000, 10, 5, 6), step(0x9001, 12, 70, 71));
+    assertEquals(List.of("position_x@36864", "position_y@36865"),
+        where(both, reach(0x9100, List.of(0x9000), List.of(0x9000)), reach(0x9100, List.of(), List.of(0x9001))));
+  }
+
+  @Test
+  void aCellOnTheRowsAloneMovedByTheSameKeysIsNoPartner() {
+    List<KeyWrite> same = List.of(step(0x9000, 10, 5, 6), step(0x9001, 10, 70, 71));
+    assertEquals(List.of("position_xy@36864", "position_y@36865"),
+        where(same, reach(0x9100, List.of(0x9000), List.of(0x9000, 0x9001))));
+  }
+
+  @Test
+  void aCellOnTheRowsAloneThatNoKeyAloneMovesIsNoPartner() {
+    KeyWrite weak = new KeyWrite(0, 0x8000, 0x9001, 1, 70, 71, true, 1L << 12, 0, 0, List.of());
+    assertEquals(List.of("position_xy@36864", "position_y@36865"),
+        where(List.of(WALKS.get(0), weak), reach(0x9100, List.of(0x9000), List.of(0x9000, 0x9001))));
+  }
+
+  @Test
+  void aPackedCellAndAnXInAChainMovedByOneKeyShareTheirXAndAreToldAmbiguous() {
+    List<KeyWrite> chain = List.of(step(0x9000, 10, 5, 6), step(0x9002, 10, 70, 71));
+    List<Fact> found = positions(chain, reach(0x9100, List.of(0x9000, 0x9002), List.of(0x9000)));
+    assertEquals(List.of("position_xy@36864", "position_x@36866"), found.stream().map(f -> f.type() + "@" + f.lo()).toList());
+    assertTrue(found.stream().noneMatch(f -> f.proof().holds()), found.toString());
+  }
+
+  @Test
+  void twoXsOfOneKeyDrawnAtDifferentSitesAreEachTheRootOfItsOwn() {
+    List<KeyWrite> apart = List.of(step(0x9000, 10, 5, 6), step(0x9002, 10, 70, 71));
+    List<Fact> found = positions(apart, reach(0x9100, List.of(0x9000), List.of()), reach(0x9200, List.of(0x9002), List.of()));
+    assertTrue(found.stream().allMatch(f -> f.proof().holds()), found.toString());
+  }
+
+  @Test
+  void aPointerOfTwoBytesWithTheColumnInTheLowAndTheRowsInTheHighIsBothAxes() {
+    KeyWrite pointer = new KeyWrite(0, 0x8000, 0x9000, 2, 0x6005, 0x6006, true, 1L << 10, 1L << 10, 0, List.of());
+    assertEquals(List.of("position_xy@36864"), where(List.of(pointer), reach(0x9100, List.of(0x9000), List.of(0x9001))));
   }
 }
