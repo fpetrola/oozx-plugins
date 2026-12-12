@@ -37,6 +37,28 @@ class CodeMapTest {
   }
 
   @Test
+  void aJumpWhoseTargetCodeRewroteDecidesAndMeetsWhereItsWaysDo() {
+    // 8000 LD A,(9000) / LD (8007),A / JP 8010 ; 8010 INC B / JR 8020 ; 8018 INC C / 8019 JR 8020 ; 8020 LD D,A / HALT
+    TinyZ80 machine = new TinyZ80(0x3A, 0x00, 0x90, 0x32, 0x07, 0x80, 0xC3, 0x10, 0x80)
+        .load(0x8010, 0x04, 0x18, 0x0D).load(0x8018, 0x0C, 0x18, 0x05).load(0x8020, 0x57, 0x76)
+        .load(0x9000, 0x10);
+    CodeMap map = new CodeMap(machine.state);
+    machine.listen(map).run();
+    machine.load(0x9000, 0x18).run();
+    assertTrue(map.decides(0x8006));
+    assertEquals(0x8020, map.joinOf(0x8006));
+  }
+
+  @Test
+  void aJumpThatAlwaysGoesTheSameWayDecidesNothing() {
+    // 8000 JP 8010 ; 8010 HALT
+    TinyZ80 machine = new TinyZ80(0xC3, 0x10, 0x80).load(0x8010, 0x76);
+    CodeMap map = new CodeMap(machine.state);
+    machine.listen(map).run().run();
+    assertFalse(map.decides(0x8000));
+  }
+
+  @Test
   void aConditionalReturnGovernsUntilTheRoutineReturns() {
     // 8000 CALL 8010 / HALT ... 8010 AND A / RET Z / INC C / RET
     TinyZ80 machine = new TinyZ80(0xCD, 0x10, 0x80, 0x76).load(0x8010, 0xA7, 0xC8, 0x0C, 0xC9);

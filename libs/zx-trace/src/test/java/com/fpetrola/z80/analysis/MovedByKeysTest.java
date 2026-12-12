@@ -666,6 +666,84 @@ class MovedByKeysTest {
   }
 
   @Test
+  void aKeyStoredInTheOperandOfALoadReachesTheCell() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0xEE, 0x01,             // 8007 XOR 1         the step: 1 while Q is down
+        0x32, 0x10, 0x80,       // 8009 LD (8010),A   into the operand of the ADD, as Switchblade's 850D
+        0x3A, 0x00, 0x90,       // 800C LD A,(9000)   the X
+        0xC6, 0x00,             // 800F ADD A,n       n is what the key left there
+        0x32, 0x00, 0x90,       // 8011 LD (9000),A
+        0x18, 0xEA};            // 8014 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").contains("Q@36864 [1]"), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
+  void aKeyThatPicksTheTargetOfAJumpGovernsWhatItRuns() {
+    int[] program = new int[0x36];
+    int[][] parts = {
+        {0x8000, 0x01, 0xFE, 0xFB},       // LD BC,FBFE
+        {0x8003, 0xED, 0x78},             // IN A,(C)
+        {0x8005, 0xE6, 0x01},             // AND 1         Q
+        {0x8007, 0x21, 0x20, 0x80},       // LD HL,8020    where to go while Q is up
+        {0x800A, 0x20, 0x03},             // JR NZ,800F
+        {0x800C, 0x21, 0x30, 0x80},       // LD HL,8030    and while it is down
+        {0x800F, 0x22, 0x13, 0x80},       // LD (8013),HL  into the operand of the JP, as Saboteur's C165
+        {0x8012, 0xC3, 0x20, 0x80},       // JP nn         the way the key picked
+        {0x8020, 0x18, 0xDE},             // JR 8000       nothing moves
+        {0x8030, 0x21, 0x00, 0x90},       // LD HL,9000
+        {0x8033, 0x34},                   // INC (HL)      the X
+        {0x8034, 0x18, 0xCA}};            // JR 8000
+    for (int[] part : parts)
+      for (int i = 1; i < part.length; i++)
+        program[part[0] - 0x8000 + i - 1] = part[i];
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").contains("Q@36864 [1]"), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
+  void aKeyStoredInTheOperandOfALoadOfAPairReachesTheCell() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0xEE, 0x01,             // 8007 XOR 1         the step: 1 while Q is down
+        0x32, 0x0D, 0x80,       // 8009 LD (800D),A   into the low byte of the LD DE,nn
+        0x11, 0x00, 0x00,       // 800C LD DE,nn
+        0x2A, 0x00, 0x90,       // 800F LD HL,(9000)  the X, a word
+        0x19,                   // 8012 ADD HL,DE
+        0x22, 0x00, 0x90,       // 8013 LD (9000),HL
+        0x18, 0xE8};            // 8016 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").stream().anyMatch(m -> m.startsWith("Q@36864")), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
+  void aKeyInTheOperandOfAJumpThatAlwaysGoesTheSameWayDecidesNothing() {
+    int[] program = new int[0x36];
+    int[][] parts = {
+        {0x8000, 0x01, 0xFE, 0xFB},       // LD BC,FBFE
+        {0x8003, 0xED, 0x78},             // IN A,(C)
+        {0x8005, 0xE6, 0x01},             // AND 1         Q
+        {0x8007, 0x3E, 0x30},             // LD A,30
+        {0x8009, 0x20, 0x02},             // JR NZ,800D
+        {0x800B, 0x3E, 0x30},             // LD A,30       the same on both ways, but now it carries Q
+        {0x800D, 0x32, 0x11, 0x80},       // LD (8011),A   the target, always 8030
+        {0x8010, 0xC3, 0x30, 0x80},       // JP 8030
+        {0x8030, 0x21, 0x00, 0x90},       // LD HL,9000
+        {0x8033, 0x34},                   // INC (HL)      moves whatever the key
+        {0x8034, 0x18, 0xCA}};            // JR 8000
+    for (int[] part : parts)
+      for (int i = 1; i < part.length; i++)
+        program[part[0] - 0x8000 + i - 1] = part[i];
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").isEmpty(), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
   void aJumpStartedByAKeyHeldKeepsMovingTheYWithIt() {
     int[] program = {
         0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE

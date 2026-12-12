@@ -81,6 +81,8 @@ public final class CodeMap implements ExecutionListener {
     Site site = sites.get(pc);
     int next = ((AbstractInstruction) instruction).getNextPC();
     site.next.add(next != -1 ? next & 0xffff : (pc + site.length) & 0xffff);
+    if (site.next.size() > 1 && !site.call && !site.ret)
+      site.decides = true;
   }
 
   private static Site kindOf(Instruction instruction) {
@@ -93,7 +95,7 @@ public final class CodeMap implements ExecutionListener {
     return site;
   }
 
-  /** whether the instruction at {@code pc} chose between two ways in this run. */
+  /** whether the instruction at {@code pc} chose between two ways in this run: a condition, or a jump whose target changed. */
   public boolean decides(int pc) {
     Site site = sites.get(pc);
     return site != null && site.decides;

@@ -278,8 +278,19 @@ public final class KeyFlow implements ExecutionListener {
         pressed |= regPressed[Channels.R_B * 8 + b];
       }
       hops = regHops[Channels.R_B];
-    }
-    int cell = regMask[F] != 0 ? regOrigin[F] : -1;
+    } else
+      for (int[] read : reads)
+        if (effects.ofTheInstruction(read)) {
+          long[] k = memKeysOf(read[0]), p = memPressedOf(read[0]);
+          for (int b = 0; b < 8; b++) {
+            keys |= k[b];
+            pressed |= p[b];
+          }
+          if ((whole(k, 0) & KEYS) != 0)
+            hops = Math.min(hops, memHops[read[0]]);
+        }
+    boolean onAFlag = conditional.getCondition() instanceof ConditionFlag;
+    int cell = onAFlag && regMask[F] != 0 ? regOrigin[F] : -1;
     keys &= KEYS;
     if (keys != 0)
       stretches.push(new Stretch(pc, map.joinOf(pc), sp, keys, pressed, hops, serial,
@@ -651,8 +662,11 @@ public final class KeyFlow implements ExecutionListener {
       setReg(pair[1], memKeysOf(low), memPressedOf(low), null, memHops[low], low);
       setReg(pair[0], memKeysOf(high), memPressedOf(high), null, memHops[high], high);
     } else {
-      setReg(pair[1], new long[8], new long[8], null, NONE, -1);
-      setReg(pair[0], new long[8], new long[8], null, NONE, -1);
+      // LD rr,nn: each half takes its byte of the instruction, which code may have rewritten
+      List<int[]> own = reads.stream().filter(effects::ofTheInstruction).sorted(java.util.Comparator.comparingInt(read -> read[0])).toList();
+      Operand lo = own.size() < 2 ? nothing(8) : immediate(own.get(0)), hi = own.size() < 2 ? nothing(8) : immediate(own.get(1));
+      setReg(pair[1], lo.keys, lo.pressed, null, lo.hops, -1);
+      setReg(pair[0], hi.keys, hi.pressed, null, hi.hops, -1);
     }
   }
 
@@ -790,7 +804,7 @@ public final class KeyFlow implements ExecutionListener {
     }
     for (int[] read : reads)
       if (effects.ofTheInstruction(read))
-        return new Operand(new long[8], new long[8], NONE, read[1], IMMEDIATE, 0, null);
+        return immediate(read);
     return nothing(8);
   }
 
@@ -806,8 +820,20 @@ public final class KeyFlow implements ExecutionListener {
     }
     for (int[] read : reads)
       if (effects.ofTheInstruction(read))
-        return new Operand(new long[8], new long[8], NONE, read[1], IMMEDIATE, 0, null);
+        return immediate(read);
     return register(Channels.R_A);
+  }
+
+  /**
+   * The instruction's own byte: code a store rewrote carries the keys of that store -self-modifying
+   * code keeps a key in the operand of a later instruction.
+   */
+  private Operand immediate(int[] read) {
+    if (whole(memKeys, read[0]) == 0 && (place == null || place[read[0]] == 0))
+      return new Operand(new long[8], new long[8], NONE, read[1], IMMEDIATE, 0, null);
+    long[] keys = memKeysOf(read[0]), pressed = memPressedOf(read[0]);
+    boolean keyed = (whole(keys, 0) & KEYS) != 0;
+    return new Operand(keys, pressed, keyed ? memHops[read[0]] : NONE, read[1], IMMEDIATE, 0, null);
   }
 
   /**
