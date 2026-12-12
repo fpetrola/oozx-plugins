@@ -259,12 +259,12 @@ public final class KeyFlow implements ExecutionListener {
     else
       union(instruction, info);
     if (instruction instanceof ConditionalInstruction<?> conditional && map.decides(pc))
-      decide(conditional);
+      decide(conditional, info);
   }
 
   // ---------------- the stretches a decision on keys governs ----------------
 
-  private void decide(ConditionalInstruction<?> conditional) {
+  private void decide(ConditionalInstruction<?> conditional, Z80OpcodeInfo info) {
     long keys = 0, pressed = 0;
     int hops = NONE;
     if (conditional.getCondition() instanceof ConditionFlag flag) {
@@ -278,7 +278,9 @@ public final class KeyFlow implements ExecutionListener {
         pressed |= regPressed[Channels.R_B * 8 + b];
       }
       hops = regHops[Channels.R_B];
-    } else
+    } else {
+      // an unconditional jump decides when its target changed: by the keys of its own bytes, if code
+      // rewrote them (JP nn), or of the register it jumps to, as a table indexed by a key gives it (JP (HL))
       for (int[] read : reads)
         if (effects.ofTheInstruction(read)) {
           long[] k = memKeysOf(read[0]), p = memPressedOf(read[0]);
@@ -289,6 +291,14 @@ public final class KeyFlow implements ExecutionListener {
           if ((whole(k, 0) & KEYS) != 0)
             hops = Math.min(hops, memHops[read[0]]);
         }
+      for (int slot : info.readSlots)
+        if (slot < SLOTS && (info.addrReads >> slot & 1) == 1) {
+          keys |= whole(regKeys, slot);
+          pressed |= whole(regPressed, slot);
+          if ((whole(regKeys, slot) & KEYS) != 0)
+            hops = Math.min(hops, regHops[slot]);
+        }
+    }
     boolean onAFlag = conditional.getCondition() instanceof ConditionFlag;
     int cell = onAFlag && regMask[F] != 0 ? regOrigin[F] : -1;
     keys &= KEYS;

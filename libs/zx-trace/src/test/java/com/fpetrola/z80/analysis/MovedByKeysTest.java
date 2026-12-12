@@ -744,6 +744,89 @@ class MovedByKeysTest {
   }
 
   @Test
+  void aJumpThroughATableIndexedByTheKeyGovernsWhatItRuns() {
+    int[] program = new int[0x44];
+    int[][] parts = {
+        {0x8000, 0x01, 0xFE, 0xFB},       // LD BC,FBFE
+        {0x8003, 0xED, 0x78},             // IN A,(C)
+        {0x8005, 0xE6, 0x01},             // AND 1         Q: 0 down, 1 up
+        {0x8007, 0x87},                   // ADD A,A
+        {0x8008, 0x5F},                   // LD E,A
+        {0x8009, 0x16, 0x00},             // LD D,0
+        {0x800B, 0x21, 0x40, 0x80},       // LD HL,8040    a table of routines, as King's Valley's states
+        {0x800E, 0x19},                   // ADD HL,DE
+        {0x800F, 0x7E},                   // LD A,(HL)
+        {0x8010, 0x23},                   // INC HL
+        {0x8011, 0x66},                   // LD H,(HL)
+        {0x8012, 0x6F},                   // LD L,A
+        {0x8013, 0xE9},                   // JP (HL)       the routine the key picked
+        {0x8020, 0x18, 0xDE},             // JR 8000       nothing moves
+        {0x8030, 0x21, 0x00, 0x90},       // LD HL,9000
+        {0x8033, 0x34},                   // INC (HL)      the X
+        {0x8034, 0x18, 0xCA},             // JR 8000
+        {0x8040, 0x30, 0x80, 0x20, 0x80}};
+    for (int[] part : parts)
+      for (int i = 1; i < part.length; i++)
+        program[part[0] - 0x8000 + i - 1] = part[i];
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").contains("Q@36864 [1]"), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
+  void aJumpThroughATableIndexedByACounterDoesNotTakeTheKey() {
+    int[] program = new int[0x52];
+    int[][] parts = {
+        {0x8000, 0x01, 0xFE, 0xFB},       // LD BC,FBFE
+        {0x8003, 0xED, 0x78},             // IN A,(C)      the key is read, but not used
+        {0x8005, 0x3A, 0x50, 0x80},       // LD A,(8050)   a counter
+        {0x8008, 0x3C},                   // INC A
+        {0x8009, 0xE6, 0x01},             // AND 1
+        {0x800B, 0x32, 0x50, 0x80},       // LD (8050),A
+        {0x800E, 0x87},                   // ADD A,A
+        {0x800F, 0x5F},                   // LD E,A
+        {0x8010, 0x16, 0x00},             // LD D,0
+        {0x8012, 0x21, 0x40, 0x80},       // LD HL,8040
+        {0x8015, 0x19},                   // ADD HL,DE
+        {0x8016, 0x7E},                   // LD A,(HL)
+        {0x8017, 0x23},                   // INC HL
+        {0x8018, 0x66},                   // LD H,(HL)
+        {0x8019, 0x6F},                   // LD L,A
+        {0x801A, 0xE9},                   // JP (HL)       the routine the counter picked
+        {0x8020, 0x18, 0xDE},             // JR 8000
+        {0x8030, 0x21, 0x00, 0x90},       // LD HL,9000
+        {0x8033, 0x34},                   // INC (HL)
+        {0x8034, 0x18, 0xCA},             // JR 8000
+        {0x8040, 0x30, 0x80, 0x20, 0x80}};
+    for (int[] part : parts)
+      for (int i = 1; i < part.length; i++)
+        program[part[0] - 0x8000 + i - 1] = part[i];
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").isEmpty(), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
+  void aStepReadThroughAPointerAKeyDecidedCarriesTheKey() {
+    int[] program = new int[0x42];
+    int[][] parts = {
+        {0x8000, 0x01, 0xFE, 0xFB},       // LD BC,FBFE
+        {0x8003, 0xED, 0x78},             // IN A,(C)
+        {0x8005, 0xE6, 0x01},             // AND 1         Q
+        {0x8007, 0x21, 0x40, 0x80},       // LD HL,8040    the step while Q is up
+        {0x800A, 0x20, 0x03},             // JR NZ,800F
+        {0x800C, 0x21, 0x41, 0x80},       // LD HL,8041    and while it is down
+        {0x800F, 0x3A, 0x00, 0x90},       // LD A,(9000)   the Y
+        {0x8012, 0x86},                   // ADD A,(HL)    plus the step the pointer finds
+        {0x8013, 0x32, 0x00, 0x90},       // LD (9000),A
+        {0x8016, 0x18, 0xE8},             // JR 8000
+        {0x8040, 0x00, 0x01}};
+    for (int[] part : parts)
+      for (int i = 1; i < part.length; i++)
+        program[part[0] - 0x8000 + i - 1] = part[i];
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").contains("Q@36864 [1]"), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
   void aJumpStartedByAKeyHeldKeepsMovingTheYWithIt() {
     int[] program = {
         0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
