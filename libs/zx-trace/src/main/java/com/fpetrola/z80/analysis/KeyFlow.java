@@ -119,6 +119,11 @@ public final class KeyFlow implements ExecutionListener {
   private int expected = -1, spAfter = -1;
 
   private int pc, sp, length;
+  /** how far XOR r, AND n, XOR r has got with the instructions just run, and how far it had got before this one. */
+  private int merging, merged;
+  /** of that merge: r, the mask, and what A carried before it. */
+  private int mergeOf, mergeMask;
+  private long[] mergeKeys, mergePressed;
   private final int[] before = new int[SLOTS];
   private final InstructionEffects effects;
   private final List<int[]> reads, stores;
@@ -197,6 +202,8 @@ public final class KeyFlow implements ExecutionListener {
     }
     stretches.clear();
     stretches.addAll(open);
+    if (!met.isEmpty())
+      merging = 0;                     // what a decision left in A where its ways meet is not what the merge started with
     met.forEach(this::wouldHaveWritten);
   }
 
@@ -228,6 +235,8 @@ public final class KeyFlow implements ExecutionListener {
     expected = next != -1 ? next & 0xffff : (pc + length) & 0xffff;
     spAfter = state.getRegister(RegisterName.SP).read();
     Z80OpcodeInfo info = catalog.computeIfAbsent(pc, k -> Z80OpcodeInfo.of(instruction));
+    merged = merging;
+    merging = 0;
     for (int slot : info.readSlots)
       if (slot < SLOTS)
         expire(slot);
@@ -401,11 +410,50 @@ public final class KeyFlow implements ExecutionListener {
     int hops = Math.min(regHops[Channels.R_A], source.hops), origin = regOrigin[Channels.R_A], had = regMask[Channels.R_A];
     int mask = source.origin == IMMEDIATE ? masked(instruction, had, source.value)
         : source.origin == origin && !(instruction instanceof Xor) ? had : 0;
-    setReg(Channels.R_A, keys, pressed, null, hops, -1);
+    long[][] own = merge(instruction, info, source, keys, pressed);
+    setReg(Channels.R_A, own[0], own[1], null, hops, -1);
     setFlagsFromWhole(keys, pressed, hops);
     testing(F, origin, mask);
     if (mask == had)
       testing(Channels.R_A, origin, mask);
+  }
+
+  /**
+   * XOR r, AND n, XOR r, one after the other, leaves in A its own bits where n has a one and those of
+   * r where it has a zero: each bit with the keys of the one it came from, not those of both. Anything
+   * run in between, an interrupt too, starts it over. The flags stay with the keys of both.
+   */
+  private long[][] merge(Instruction instruction, Z80OpcodeInfo info, Operand source, long[] keys, long[] pressed) {
+    int of = instruction instanceof Xor ? mergedWith(info) : -1;
+    if (of >= 0 && merged == 2 && of == mergeOf) {
+      long[][] own = new long[2][8];
+      for (int b = 0; b < 8; b++) {
+        own[0][b] = (mergeMask >> b & 1) == 1 ? mergeKeys[b] : source.keys[b];
+        own[1][b] = (mergeMask >> b & 1) == 1 ? mergePressed[b] : source.pressed[b];
+      }
+      return own;
+    }
+    if (of >= 0) {
+      merging = 1;
+      mergeOf = of;
+      mergeKeys = slice(regKeys, Channels.R_A);
+      mergePressed = slice(regPressed, Channels.R_A);
+    } else if (instruction instanceof And && merged == 1 && source.origin == IMMEDIATE && whole(source.keys, 0) == 0) {
+      merging = 2;
+      mergeMask = source.value;
+    }
+    return new long[][]{keys, pressed};
+  }
+
+  /** what A is combined with, to tell it from another: the register, or past them the byte of memory; -1 for A itself or a constant. */
+  private int mergedWith(Z80OpcodeInfo info) {
+    List<int[]> data = dataReads();
+    if (!data.isEmpty())
+      return SLOTS + data.get(data.size() - 1)[0];
+    for (int slot : info.readSlots)
+      if (slot < SLOTS && slot != F && slot != Channels.R_A && (info.valReads >> slot & 1) == 1)
+        return slot;
+    return -1;
   }
 
   /** the bits of the cell that survive an operation with a constant: AND keeps its ones, OR its zeros. */
