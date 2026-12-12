@@ -1164,7 +1164,7 @@ class MovedByKeysTest {
 
   @Test
   void theFlagsOfASumDependOnTheBitsBelowThem() {
-    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(0xE6, 0x10, 0xC6, 0x01));
+    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(0xE6, 0x10, 0xC6, 0xF0));
   }
 
   @Test
@@ -1205,7 +1205,7 @@ class MovedByKeysTest {
 
   @Test
   void theFlagsOfASixteenBitSumDependOnTheBitsBelowThem() {
-    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(then(KEY_IN_H, 0x19)));
+    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(then(KEY_IN_H, 0x16, 0xF0, 0x19)));
   }
 
   @Test
@@ -1221,7 +1221,7 @@ class MovedByKeysTest {
 
   @Test
   void aSixteenBitSubtractionWithCarryTakesAllTheFlagsFromTheResult() {
-    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(then(KEY_IN_H, 0xED, 0x52)));
+    assertEquals(List.of(0, 2, 5, 6, 7), flagsWithKeys(then(KEY_IN_H, 0x16, 0x10, 0xED, 0x52)));
   }
 
   @Test
@@ -1231,7 +1231,8 @@ class MovedByKeysTest {
 
   @Test
   void incrementingAPairCarriesAKeyOfTheLowByteToTheHighByte() {
-    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x6F, 0x26, 0x00, 0x23, 0x7C));
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0xF6, 0xFE, 0x6F, 0x26, 0x00, 0x23, 0x7C));
+    assertEquals(0, keysAt9000(0xE6, 0x01, 0x6F, 0x26, 0x00, 0x23, 0x7C));
   }
 
   @Test

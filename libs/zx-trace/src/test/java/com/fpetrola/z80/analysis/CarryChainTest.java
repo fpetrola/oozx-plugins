@@ -1,0 +1,168 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.analysis;
+
+import com.fpetrola.z80.method.Trace.ScreenReach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.function.IntUnaryOperator;
+
+import static com.fpetrola.z80.analysis.MovedByKeysTest.Q;
+import static com.fpetrola.z80.analysis.MovedByKeysTest.keysAt9000;
+import static com.fpetrola.z80.analysis.MovedByKeysTest.keysAt9000On;
+import static com.fpetrola.z80.analysis.MovedByKeysTest.only;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * A key in the low bits of a sum reaches the bits above only where the carry of this run would have
+ * changed with it: a column stepped inside its row stays a column (Bruce Lee's INC E at C316).
+ */
+class CarryChainTest {
+  static final int[] Q_AT_41_IN_E = {0xE6, 0x01, 0xF6, 0x40, 0x5F};   // AND 1, OR 40, LD E,A: Q in bit 0 of 41
+  static final int[] ROW_AT_5F_IN_E = {0xE6, 0x1F, 0xF6, 0x40, 0x5F}; // AND 1F, OR 40, LD E,A: the keys in bits 0-4 of 5F
+  static final int[] ROW_IN_DE = {0xE6, 0x1F, 0x5F, 0x16, 0x00, 0x21, 0x00, 0x40}; // LD E,A, LD D,0, LD HL,4000
+  static final IntUnaryOperator[] Q_DOWN = {only(0xFBFE, 0)};
+
+  static int[] then(int[] before, int... after) {
+    return MovedByKeysTest.then(before, after);
+  }
+
+  @Test
+  void aStepThatCarriesNothingOutOfTheColumnLeavesTheRowWithoutItsKey() {
+    assertEquals(0, keysAt9000(then(Q_AT_41_IN_E, 0x1C, 0x7B, 0xE6, 0xE0)));
+    assertEquals(Q, keysAt9000(then(Q_AT_41_IN_E, 0x1C, 0x7B, 0xE6, 0x1F)));
+  }
+
+  @Test
+  void aStepThatCarriesOutOfTheColumnTakesItsKeysToTheBitItChanges() {
+    assertEquals(Q, keysAt9000(then(ROW_AT_5F_IN_E, 0x1C, 0x7B, 0xE6, 0x20)) & Q);
+    assertEquals(0, keysAt9000(then(ROW_AT_5F_IN_E, 0x1C, 0x7B, 0xE6, 0xC0)));
+  }
+
+  @Test
+  void aColumnAddedToABaseWithNoLowBitsStaysBelowIt() {
+    assertEquals(0, keysAt9000(0xE6, 0x1F, 0x06, 0x40, 0x80, 0xE6, 0xE0));
+    assertEquals(Q, keysAt9000(0xE6, 0x1F, 0x06, 0x40, 0x80, 0xE6, 0x1F) & Q);
+  }
+
+  @Test
+  void aColumnAddedToASixteenBitBaseWithNoLowBitsStaysBelowIt() {
+    assertEquals(0, keysAt9000(then(ROW_IN_DE, 0x19, 0x7C)));
+    assertEquals(0, keysAt9000(then(ROW_IN_DE, 0x19, 0x7D, 0xE6, 0xE0)));
+    assertEquals(Q, keysAt9000(then(ROW_IN_DE, 0x19, 0x7D, 0xE6, 0x1F)) & Q);
+  }
+
+  @Test
+  void aStepDownTakesTheKeyAsFarAsTheBorrowWouldGo() {
+    assertEquals(Q, keysAt9000(then(Q_AT_41_IN_E, 0x1D, 0x7B, 0xE6, 0x40)));
+    assertEquals(0, keysAt9000(then(Q_AT_41_IN_E, 0x1D, 0x7B, 0xE6, 0x80)));
+  }
+
+  @Test
+  void aStepDownThatBorrowsNothingLeavesTheBitsAboveWithoutTheKey() {
+    int[] qAt43 = {0xE6, 0x01, 0xF6, 0x42, 0x5F};
+    assertEquals(0, keysAt9000(then(qAt43, 0x1D, 0x7B, 0xE6, 0xFC)));
+    assertEquals(Q, keysAt9000(then(qAt43, 0x1D, 0x7B, 0xE6, 0x02)));
+  }
+
+  @Test
+  void aSubtractionTakesTheKeyOnlyWhereItsBorrowDependsOnIt() {
+    assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x02, 0xE6, 0xFE));
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x01, 0xE6, 0x40));
+    assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x01, 0xE6, 0x80));
+  }
+
+  @Test
+  void aSubtractionWithCarryCountsTheCarryItTook() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0x37, 0xDE, 0x00, 0xE6, 0x40));
+    assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0x37, 0x3F, 0xDE, 0x00, 0xE6, 0xFE));
+  }
+
+  @Test
+  void aKeyDownThatWouldStartACarryReachesTheBitsItWouldChange() {
+    assertEquals(Q, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0x20));
+    assertEquals(0, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0xC0));
+  }
+
+  @Test
+  void aColumnAddedToARowBaseAndSteppedReachesOnlyTheHorizontalBits() {
+    ScreenReach reach = ScreenReachTest.theOne(ScreenReachTest.program(ScreenReachTest.READ_CELL, ScreenReachTest.COLUMN,
+        new int[]{0x21, 0x40, 0x40, 0x85, 0x6F, 0x2C}, ScreenReachTest.STORE_FF)); // LD HL,4040, ADD A,L, LD L,A, INC L
+    assertEquals(List.of(ScreenReachTest.CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  static final int[] Q_AT_41 = {0xE6, 0x01, 0xF6, 0x40};              // AND 1, OR 40: Q in bit 0 of 41
+  static final IntUnaryOperator[] ROW_DOWN = {p -> p == 0xFBFE ? 0xE0 : 0xFF};
+
+  @Test
+  void aValueAddedToItselfMovesItsKeyOneBitUpWhateverItHolds() {
+    assertEquals(Q, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0x87, 0xE6, 0x02));
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x87, 0xE6, 0x02));
+    assertEquals(0, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0x87, 0xE6, 0xFD));
+  }
+
+  @Test
+  void aPairAddedToItselfMovesAKeyFromTheTopOfTheLowByteToTheHighByte() {
+    int[] qAtBit7OfL = {0xE6, 0x01, 0x0F, 0x6F, 0x26, 0x00};          // AND 1, RRCA, LD L,A, LD H,0
+    assertEquals(Q, keysAt9000On(Q_DOWN, then(qAtBit7OfL, 0x29, 0x7C, 0xE6, 0x01)));
+    assertEquals(0, keysAt9000On(Q_DOWN, then(qAtBit7OfL, 0x29, 0x7C, 0xE6, 0xFE)));
+    assertEquals(0, keysAt9000On(Q_DOWN, then(qAtBit7OfL, 0x29, 0x7D)));
+  }
+
+  @Test
+  void aRowTurnedIntoAnAddressByFiveDoublingsEndsInTheBitsOfTheRow() {
+    int[] rowTimes32 = {0xE6, 0x1F, 0x6F, 0x26, 0x00, 0x29, 0x29, 0x29, 0x29, 0x29}; // LD L,A, LD H,0, ADD HL,HL x5
+    assertEquals(0, keysAt9000On(ROW_DOWN, then(rowTimes32, 0x7D, 0xE6, 0x1F)));
+    assertEquals(Q * 7, keysAt9000On(ROW_DOWN, then(rowTimes32, 0x7D, 0xE6, 0xE0)));
+    assertEquals(Q * 24, keysAt9000On(ROW_DOWN, then(rowTimes32, 0x7C, 0xE6, 0x03)));
+    assertEquals(0, keysAt9000On(ROW_DOWN, then(rowTimes32, 0x7C, 0xE6, 0xFC)));
+  }
+
+  @Test
+  void theCarryFlagOfASumTakesOnlyTheKeysItsCarryDependsOn() {
+    assertEquals(0, keysAt9000(0xE6, 0x1F, 0x21, 0x40, 0x40, 0x85, 0x6F, 0x7C, 0xCE, 0x00));   // LD HL,4040, ADD A,L, LD L,A, LD A,H, ADC A,0
+    assertEquals(Q, keysAt9000(0xE6, 0x1F, 0x21, 0xE1, 0x40, 0x85, 0x6F, 0x7C, 0xCE, 0x00) & Q);
+  }
+
+  @Test
+  void aNegationTakesTheKeyAsFarAsItsBorrowWouldGo() {
+    assertEquals(Q, keysAt9000(then(Q_AT_41, 0xED, 0x44, 0xE6, 0x40)));
+    assertEquals(0, keysAt9000(then(Q_AT_41, 0xED, 0x44, 0xE6, 0x80)));
+  }
+
+  @Test
+  void anAdditionWithCarryCountsTheCarryItTook() {
+    assertEquals(Q, keysAt9000(then(Q_AT_41, 0x37, 0xCE, 0x1E, 0xE6, 0x20)));
+    assertEquals(0, keysAt9000(then(Q_AT_41, 0x37, 0xCE, 0x1E, 0xE6, 0xC0)));
+    assertEquals(0, keysAt9000(then(Q_AT_41, 0x37, 0x3F, 0xCE, 0x1E, 0xE6, 0xFE)));
+  }
+
+  @Test
+  void aPairSteppedDownTakesTheKeyAsFarAsTheBorrowWouldGo() {
+    int[] qAt4001InHL = {0xE6, 0x01, 0x6F, 0x26, 0x40};
+    assertEquals(Q, keysAt9000(then(qAt4001InHL, 0x2B, 0x7C, 0xE6, 0x40)));
+    assertEquals(0, keysAt9000(then(qAt4001InHL, 0x2B, 0x7C, 0xE6, 0x80)));
+  }
+
+  @Test
+  void aSumWhoseValuesDoNotAddUpStillCarriesEverywhere() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x6F, 0x26, 0x01, 0x39, 0x7C));                     // LD HL,0101, ADD HL,SP: nothing carries, but SP is not followed
+  }
+}

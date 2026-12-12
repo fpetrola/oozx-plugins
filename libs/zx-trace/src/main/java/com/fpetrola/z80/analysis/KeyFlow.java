@@ -502,13 +502,17 @@ public final class KeyFlow implements ExecutionListener {
     return flags;
   }
 
-  private void flagsFrom(int[] sources, long[] keys, long[] pressed, long[] ownKeys, long[] ownPressed, int hops) {
+  /** the flags from the bits below them; the carry, where the sum knew its values, from what its last carry depended on. */
+  private void flagsFrom(int[] sources, long[] keys, long[] pressed, long[] ownKeys, long[] ownPressed, long[] carry, int hops) {
     long[] flags = flagsNow(), flagsPressed = flagsPressedNow();
     for (int flag = 0; flag < 8; flag++) {
       int from = sources[flag];
       if (from == KEEP)
         hops = Math.min(hops, regHops[F]);
-      else {
+      else if (flag == 0 && carry != null && from != NO) {
+        flags[0] = carry[0];
+        flagsPressed[0] = carry[1];
+      } else {
         flags[flag] = from == NO ? 0 : (from >= OWN ? ownKeys : keys)[from % OWN];
         flagsPressed[flag] = from == NO ? 0 : (from >= OWN ? ownPressed : pressed)[from % OWN];
       }
@@ -519,7 +523,7 @@ public final class KeyFlow implements ExecutionListener {
   private Operand wide(int[] pair) {
     Operand lo = register(pair[1]), hi = register(pair[0]);
     Operand lows = lo.stepOnly(), highs = hi.stepOnly();
-    return new Operand(concat(lo.keys, hi.keys), concat(lo.pressed, hi.pressed), Math.min(lo.hops, hi.hops), 0, -1, 0,
+    return new Operand(concat(lo.keys, hi.keys), concat(lo.pressed, hi.pressed), Math.min(lo.hops, hi.hops), hi.value << 8 | lo.value, -1, 0,
         lo.step == null && hi.step == null ? null : new long[][]{concat(lows.keys, highs.keys), concat(lows.pressed, highs.pressed)});
   }
 
@@ -548,6 +552,43 @@ public final class KeyFlow implements ExecutionListener {
     return new long[][]{keys, pressed};
   }
 
+  /**
+   * The sum with the carries this run had: a bit sends its keys up only if the carry out of it would
+   * have been another with that bit flipped, the other two being what they were -a column stepped
+   * inside its row does not reach the row. Each bit is flipped alone, a key spread over several bits
+   * is taken one bit at a time; but for the same bit of both operands, which flipped together change the
+   * carry when they are equal. A value added to itself is its bits one place up, and taken from itself
+   * only the carry it took. Also gives what the last carry depended on.
+   */
+  private static long[][] ripple(Operand x, Operand y, long chain, long chainPressed, int xv, int yv, int carry, boolean same) {
+    long[] keys = new long[x.keys.length], pressed = new long[keys.length];
+    for (int b = 0; b < keys.length; b++) {
+      int xb = xv >> b & 1, yb = yv >> b & 1;
+      long xk = x.keys[b], yk = y.keys[b], xp = x.pressed[b], yp = y.pressed[b];
+      keys[b] = same ? chain : xk | yk | chain;
+      pressed[b] = same ? chainPressed : xp | yp | chainPressed;
+      if (same) {
+        chain = xb == yb ? xk | yk : chain;
+        chainPressed = xb == yb ? xp | yp : chainPressed;
+      } else {
+        chain = (yb != carry ? xk : 0) | (xb != carry ? yk : 0) | (xb != yb ? chain : xk & yk);
+        chainPressed = (yb != carry ? xp : 0) | (xb != carry ? yp : 0) | (xb != yb ? chainPressed : xp & yp);
+      }
+      carry = xb + yb + carry >> 1;
+    }
+    return new long[][]{keys, pressed, {chain, chainPressed}};
+  }
+
+  /** what the instruction left in the pair or the register it wrote or in the byte it stored, or -1 where that cannot be read back. */
+  private int written(int[] pair, int slot) {
+    int low = pair != null ? now(pair[1]) : !stores.isEmpty() ? stores.get(0)[1] & 0xff : now(slot), high = pair != null ? now(pair[0]) : 0;
+    return low < 0 || high < 0 ? -1 : high << 8 | low;
+  }
+
+  private int now(int slot) {
+    return slot >= 0 && slot < NAMES.length ? state.getRegister(NAMES[slot]).read() & 0xff : -1;
+  }
+
   private boolean owns(int[] pair) {
     return pair != null && (regOrigin[pair[0]] >= 0 || regOrigin[pair[1]] >= 0);
   }
@@ -560,29 +601,35 @@ public final class KeyFlow implements ExecutionListener {
     int[] pair = pairOf(info.writeSlots), addend = pairOf(info.readSlots, pair);
     boolean sixteen = isWide(i);
     Operand x = sixteen ? wide(pair) : i instanceof DJNZ ? register(Channels.R_B) : step ? operand(info) : negates ? nothing(8) : register(Channels.R_A);
-    Operand y = step ? nothing(x.keys.length) : negates ? register(Channels.R_A) : sixteen ? wide(addend == null ? pair : addend) : besideA(info);
+    Operand beside = sixteen || step || negates ? null : beside(info);
+    Operand y = step ? nothing(x.keys.length) : negates || !sixteen && beside == null ? register(Channels.R_A) : sixteen ? wide(addend == null ? pair : addend) : beside;
     boolean xOwns = sixteen ? owns(pair) : x.origin >= 0, yOwns = sixteen ? owns(addend) : y.origin >= 0;
     Operand base = cp ? null : xOwns && !yOwns ? x : yOwns && !xOwns && adds ? y : null;
     long chain = carries ? regKeys[F * 8] : 0, chainPressed = carries ? regPressed[F * 8] : 0;
-    long[][] sum = ripple(x, y, chain, chainPressed);
-    long[][] split = base == null ? null : ripple(x == base ? x.stepOnly() : x, y == base ? y.stepOnly() : y, chain, chainPressed);
-    long[] keys = sum[0], pressed = sum[1];
+    Operand xs = base == null || x != base ? x : x.stepOnly(), ys = base == null || y != base ? y : y.stepOnly();
+    // a subtraction is x + ~y + 1, and its carry in the borrow turned over; INC and DEC add and take the one they name
+    boolean subtracts = !adds && !(i instanceof Inc || i instanceof Inc16), same = !step && !negates && (sixteen ? addend == null : beside == null);
+    int all = (1 << x.keys.length) - 1, xv = x.value, yv = (step ? 1 : y.value) ^ (subtracts ? all : 0);
+    int carry = (carries ? before[F] & 1 : 0) ^ (subtracts ? 1 : 0), slot = cp || sixteen ? -1 : step ? target(info) : Channels.R_A;
+    // the values are taken as known only if they add up to what was written: if not (ADD HL,SP, a register not read back) every carry is assumed
+    boolean known = !cp && (xv + yv + carry & all) == written(sixteen ? pair : null, slot);
+    long[][] whole = known && flagless ? null : ripple(x, y, chain, chainPressed), sum = known ? ripple(x, y, chain, chainPressed, xv, yv, carry, same) : whole;
+    long[][] split = base == null ? null : known ? ripple(xs, ys, chain, chainPressed, xv, yv, carry, same) : ripple(xs, ys, chain, chainPressed);
+    long[] keys = sum[0], pressed = sum[1], out = known ? sum[2] : null;
     int hops = Math.min(Math.min(x.hops, y.hops), carries ? regHops[F] : NONE);
     if (sixteen) {
       for (int half = 0; half < 2; half++) {
-        int slot = pair[1 - half], origin = regOrigin[slot] >= 0 || !adds ? regOrigin[slot] : originOfTheOther(info, slot);
-        setReg(slot, slice(keys, half), slice(pressed, half), split == null ? null : new long[][]{slice(split[0], half), slice(split[1], half)}, hops, origin);
+        int reg = pair[1 - half], origin = regOrigin[reg] >= 0 || !adds ? regOrigin[reg] : originOfTheOther(info, reg);
+        setReg(reg, slice(keys, half), slice(pressed, half), split == null ? null : new long[][]{slice(split[0], half), slice(split[1], half)}, hops, origin);
       }
       if (!flagless)
-        flagsFrom(carries ? CARRY16 : SUM16, keys, pressed, keys, pressed, hops);
+        flagsFrom(carries ? CARRY16 : SUM16, whole[0], whole[1], whole[0], whole[1], out, hops);
       return;
     }
-    if (!cp) {
-      int slot = step ? target(info) : Channels.R_A;
+    if (!cp)
       writeTarget(slot, keys, pressed, split, hops, x.origin >= 0 || !adds ? x.origin : originOfTheOther(info, slot));
-    }
     if (!flagless)
-      flagsFrom(step ? STEP : SUM, keys, pressed, cp ? y.keys : keys, cp ? y.pressed : pressed, hops);
+      flagsFrom(step ? STEP : SUM, whole[0], whole[1], cp ? y.keys : whole[0], cp ? y.pressed : whole[1], out, hops);
   }
 
   private void exx() {
@@ -820,6 +867,12 @@ public final class KeyFlow implements ExecutionListener {
 
   /** the operand of an operation on the accumulator: memory, another register, the immediate, or A itself (AND A). */
   private Operand besideA(Z80OpcodeInfo info) {
+    Operand beside = beside(info);
+    return beside == null ? register(Channels.R_A) : beside;
+  }
+
+  /** the other operand of an operation on the accumulator, or null where it is A with itself. */
+  private Operand beside(Z80OpcodeInfo info) {
     List<int[]> data = dataReads();
     if (!data.isEmpty())
       return fromMemory(data.get(data.size() - 1), info);
@@ -831,7 +884,7 @@ public final class KeyFlow implements ExecutionListener {
     for (int[] read : reads)
       if (effects.ofTheInstruction(read))
         return immediate(read);
-    return register(Channels.R_A);
+    return null;
   }
 
   /**
