@@ -44,8 +44,8 @@ import java.util.stream.IntStream;
  * WHAT EACH KEY MOVES AND WHERE THE PLAYER IS, followed and not watched: of the writes the keys reached,
  * those that took a cell from its own value to another while one key alone was pressed. A step is told
  * modulo the cell's stride, the smallest power of two that leaves no step of it at zero: on a screen
- * pointer, a row (32) is the other coordinate and what remains is the key's. A cell every step of which
- * went the same way is MOVED that way. Of the cells some key moved, those the address of what is drawn
+ * pointer, a row (32) is the other coordinate and what remains is the key's. A cell the steps of which went
+ * one way, but for a few left by the speed it kept from before (four to one at least), is MOVED that way. Of the cells some key moved, those the address of what is drawn
  * depends on are the position of the player: the column is its X and the rows its Y.
  *
  * <p>When a state steers the cell -a decision open at every write of it whose tested bits tell its
@@ -57,8 +57,8 @@ import java.util.stream.IntStream;
 public final class MovedByKeys implements Technique {
   private static final Decl DECL = Decl.phase(7)
       .name("moved by keys")
-      .says("a cell every step of which, with one key alone pressed and told modulo its stride, went the same"
-          + " way is moved by that key; or the way of which a state's bits decide, and every change the key"
+      .says("a cell the steps of which, with one key alone pressed and told modulo its stride, went one way"
+          + " four times to one at least is moved by that key that way; or the way of which a state's bits decide, and every change the key"
           + " makes to them points one way; a cell some key moved that the column of the address drawn depends on"
           + " is the X, the rows of it the Y, and both a cell that reaches the two with no other on the rows alone")
       .witness("jsw", "the keys of the left move 85D3, the pointer of Willy, by -1 through the state 85D0,"
@@ -94,18 +94,19 @@ public final class MovedByKeys implements Technique {
         TreeSet<Integer> told = new TreeSet<>();
         writes.forEach(w -> told.add(residue(w, stride)));
         Steering through = steered.computeIfAbsent(cell, c -> steering(steps.get(c), stride, changes));
-        int way = through == null ? 0 : through.wayOf(key, changes);
-        boolean oneWay = through == null ? told.first() > 0 || told.last() < 0 : way != 0;
+        int way = through == null ? mostly(writes, stride) : through.wayOf(key, changes);
+        boolean oneWay = way != 0;
+        long against = way == 0 ? 0 : writes.stream().filter(w -> Integer.signum(residue(w, stride)) == -way).count();
         if (way != 0)
           told.removeIf(step -> Integer.signum(step) != way);
         String said = (oneWay ? "moved" : "affected") + " by " + Keys.name(key) + ": " + told + " in " + writes.size()
-            + " writes, " + stores + " stores away" + (stride > 4 ? ", stride " + stride : "")
-            + (way != 0 ? String.format(", through %04X & %02X decided at %04X", through.cell, through.mask, through.decision) : "");
+            + " writes" + (against > 0 ? " (" + against + " the other way)" : "") + ", " + stores + " stores away" + (stride > 4 ? ", stride " + stride : "")
+            + (through != null && way != 0 ? String.format(", through %04X & %02X decided at %04X", through.cell, through.mask, through.decision) : "");
         int width = writes.get(0).width();
         Proof proof = Proof.proven(said).with("key", Keys.name(key)).with("steps", List.copyOf(told))
-            .with("writes", writes.size()).with("stores", stores).with("stride", stride);
+            .with("writes", writes.size()).with("against", against).with("stores", stores).with("stride", stride);
         facts.add(Fact.of(7, DECL.name(), oneWay ? "moved_by_key" : "affected_by_key", Keys.name(key) + "@" + cell, cell,
-            cell + width - 1, way != 0 ? proof.with("through", through.cell).with("decision", through.decision) : proof));
+            cell + width - 1, through != null && way != 0 ? proof.with("through", through.cell).with("decision", through.decision) : proof));
         data.put(Keys.name(key) + "@" + cell, said);
         report.append(String.format("  %-14s %04X  %s%n", Keys.name(key), cell, said));
       });
@@ -163,6 +164,18 @@ public final class MovedByKeys implements Technique {
       report.append(String.format("  %-14s %04X  %s%n", type, cell, said));
     });
   }
+
+  /**
+   * the way at least {@link #MOSTLY} of every step of the cell went with the key, 0 when none did: the few
+   * the other way are the speed the cell kept from before (Monty's AFDC), not the key's doing.
+   */
+  static int mostly(List<KeyWrite> writes, int stride) {
+    long up = writes.stream().filter(w -> residue(w, stride) > 0).count(), down = writes.stream().filter(w -> residue(w, stride) < 0).count();
+    return up >= MOSTLY * down && up > 0 ? 1 : down >= MOSTLY * up && down > 0 ? -1 : 0;
+  }
+
+  /** how many steps one way, for each the other way, make the cell move one way. */
+  static final int MOSTLY = 4;
 
   /** the smallest power of two that leaves none of the cell's steps at zero nor halfway: 0 when none does. */
   static int stride(List<KeyWrite> writes) {

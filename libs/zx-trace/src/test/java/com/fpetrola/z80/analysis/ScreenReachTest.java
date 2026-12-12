@@ -209,6 +209,28 @@ class ScreenReachTest {
   }
 
   @Test
+  void theCellsWrittenOneByOneGoBeforeTheOnesAnInstructionWritesInBulk() {
+    List<KeyWrite> writes = new java.util.ArrayList<>();
+    for (int i = 0; i < KeyFlow.PLACES * KeyTrace.MAX_BATCHES; i++)
+      writes.add(new KeyWrite(1, 0x8000, 0xE000 + i, 1, 0, 1, true, 1, 1, 0, List.of()));
+    writes.add(new KeyWrite(2, 0x8100, 0x9000, 1, 0, 1, true, 1, 1, 0, List.of()));
+    writes.add(new KeyWrite(2, 0x8200, 0x9001, 1, 0, 1, true, 1, 1, 0, List.of()));
+    int[] cells = KeyTrace.candidates(writes);
+    assertEquals(0x9000, cells[0]);
+    assertEquals(0x9001, cells[1]);
+    assertEquals(0xE000, cells[2]);
+    java.util.Set<Integer> examined = new java.util.HashSet<>();
+    KeyTrace.reached(cells, batch -> {
+      synchronized (examined) {
+        for (int cell : batch)
+          examined.add(cell);
+      }
+      return List.of();
+    });
+    assertTrue(examined.contains(0x9000) && examined.contains(0x9001));
+  }
+
+  @Test
   void theBatchesAreFollowedAtTheSameTimeAndTheirReachesKeepTheOrderOfTheBatches() {
     java.util.concurrent.atomic.AtomicInteger running = new java.util.concurrent.atomic.AtomicInteger(), most = new java.util.concurrent.atomic.AtomicInteger();
     KeyTrace.Reached reached = KeyTrace.reached(IntStream.range(0, KeyFlow.PLACES * 3).toArray(), cells -> {

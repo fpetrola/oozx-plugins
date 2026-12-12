@@ -648,6 +648,140 @@ class MovedByKeysTest {
   }
 
   @Test
+  void aStepSavedBetweenTwoReadsOfTheSameKeyKeepsTheKey() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0xEE, 0x01,             // 8007 XOR 1         the step: 1 while Q is down
+        0x32, 0x00, 0x93,       // 8009 LD (9300),A   saved, as Rex's A091
+        0xED, 0x78,             // 800C IN A,(C)      the same key read again, still down
+        0x3A, 0x00, 0x90,       // 800E LD A,(9000)   the X, as Rex's A0B6
+        0x21, 0x00, 0x93,       // 8011 LD HL,9300
+        0x86,                   // 8014 ADD A,(HL)    plus the step saved
+        0x32, 0x00, 0x90,       // 8015 LD (9000),A
+        0x18, 0xE6};            // 8018 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").contains("Q@36864 [1]"), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
+  void aJumpStartedByAKeyHeldKeepsMovingTheYWithIt() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0B,             // 8007 JR NZ,8014
+        0x3A, 0x00, 0x94,       // 8009 LD A,(9400)   the jump
+        0xB7,                   // 800C OR A
+        0x20, 0x05,             // 800D JR NZ,8014    already in the air
+        0x3E, 0x08,             // 800F LD A,8
+        0x32, 0x00, 0x94,       // 8011 LD (9400),A   it starts
+        0xED, 0x78,             // 8014 IN A,(C)      the same key read again, still down
+        0x3A, 0x00, 0x94,       // 8016 LD A,(9400)
+        0xB7,                   // 8019 OR A
+        0x28, 0x08,             // 801A JR Z,8024
+        0x3D,                   // 801C DEC A
+        0x32, 0x00, 0x94,       // 801D LD (9400),A
+        0x21, 0x00, 0x90,       // 8020 LD HL,9000
+        0x35,                   // 8023 DEC (HL)      the Y goes up while the jump lasts
+        0x18, 0xDA};            // 8024 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, 0));
+    assertTrue(moved(writes, "moved_by_key").contains("Q@36864 [-1]"), moved(writes, "moved_by_key").toString());
+  }
+
+  @Test
+  void aKeyReleasedStillExpiresWhatItWrote() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x05,             // 8007 JR NZ,800E
+        0x3E, 0x01,             // 8009 LD A,1
+        0x32, 0x00, 0x93,       // 800B LD (9300),A   left there once Q is let go
+        0xED, 0x78,             // 800E IN A,(C)
+        0x3A, 0x00, 0x93,       // 8010 LD A,(9300)
+        0x21, 0x00, 0x90,       // 8013 LD HL,9000
+        0x86,                   // 8016 ADD A,(HL)
+        0x77,                   // 8017 LD (HL),A
+        0x18, 0xE6};            // 8018 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && (w.keys() & Q) != 0 && (w.pressed() & Q) == 0).toList());
+  }
+
+  @Test
+  void aKeyLeftUpKeepsNothingAcrossItsReadings() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q: 1 while it is up
+        0x32, 0x00, 0x93,       // 8007 LD (9300),A
+        0xED, 0x78,             // 800A IN A,(C)      Q read again, still up
+        0x3A, 0x00, 0x90,       // 800C LD A,(9000)
+        0x21, 0x00, 0x93,       // 800F LD HL,9300
+        0x86,                   // 8012 ADD A,(HL)
+        0x32, 0x00, 0x90,       // 8013 LD (9000),A
+        0x18, 0xE8};            // 8016 JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), only(0xFBFE, -1), only(0xFBFE, -1));
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && (w.keys() & Q) != 0).toList());
+  }
+
+  @Test
+  void whatIsWrittenAfterTheOnlyReadingOfAFrameIsKeptOneFrameMoreAndNoLonger() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)      the only reading of the frame
+        0x57,                   // 8005 LD D,A
+        0x3A, 0x00, 0x93,       // 8006 LD A,(9300)
+        0xB7,                   // 8009 OR A
+        0x28, 0x04,             // 800A JR Z,8010
+        0x21, 0x00, 0x90,       // 800C LD HL,9000
+        0x34,                   // 800F INC (HL)      the X moves by what Q left
+        0x3A, 0x00, 0x95,       // 8010 LD A,(9500)
+        0xB7,                   // 8013 OR A
+        0x20, 0x0D,             // 8014 JR NZ,8023    written only the first time
+        0x7A,                   // 8016 LD A,D
+        0xE6, 0x01,             // 8017 AND 1         Q
+        0x20, 0x08,             // 8019 JR NZ,8023
+        0x3C,                   // 801B INC A
+        0x32, 0x00, 0x93,       // 801C LD (9300),A   after the reading
+        0x32, 0x00, 0x95,       // 801F LD (9500),A
+        0x00,                   // 8022 NOP
+        0x18, 0xDB};            // 8023 JR 8000
+    IntUnaryOperator down = only(0xFBFE, 0);
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), down, down, down, down, down);
+    int first = writes.stream().filter(w -> w.address() == 0x9300).mapToInt(KeyWrite::frame).min().orElseThrow();
+    assertTrue(writes.stream().anyMatch(w -> w.address() == 0x9000 && w.frame() == first + 1 && (w.keys() & Q) != 0), writes.toString());
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && w.frame() > first + 1 && (w.keys() & Q) != 0).toList());
+  }
+
+  @Test
+  void aKeyHeldDoesNotKeepOwningWhatItWroteLongAgo() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x0D,             // 8007 JR NZ,8016
+        0x3A, 0x00, 0x95,       // 8009 LD A,(9500)
+        0xB7,                   // 800C OR A
+        0x20, 0x07,             // 800D JR NZ,8016    written only the first time
+        0x3C,                   // 800F INC A
+        0x32, 0x00, 0x93,       // 8010 LD (9300),A
+        0x32, 0x00, 0x95,       // 8013 LD (9500),A
+        0xED, 0x78,             // 8016 IN A,(C)      Q read again, still down
+        0x3A, 0x00, 0x93,       // 8018 LD A,(9300)   what Q left there long ago
+        0xB7,                   // 801B OR A
+        0x28, 0x04,             // 801C JR Z,8022
+        0x21, 0x00, 0x90,       // 801E LD HL,9000
+        0x34,                   // 8021 INC (HL)      the X goes on moving by it
+        0x18, 0xDC};            // 8022 JR 8000
+    IntUnaryOperator down = only(0xFBFE, 0);
+    List<KeyWrite> writes = follow(program, only(0xFBFE, -1), down, down, down, down, down, down);
+    int first = writes.stream().filter(w -> w.address() == 0x9300).mapToInt(KeyWrite::frame).min().orElseThrow();
+    assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && w.frame() > first + 1 && (w.keys() & Q) != 0).toList());
+  }
+
+  @Test
   void aKeyReadAgainLeavesTheDecisionsItOpenedWhileTheyStayOpenForTheOthers() {
     int[] program = {
         0x3A, 0x00, 0x94,       // 8000 LD A,(9400)   last frame's Q and SPACE
@@ -1190,6 +1324,26 @@ class MovedByKeysTest {
 
   static List<String> where(List<KeyWrite> writes, ScreenReach... reaches) {
     return positions(writes, reaches).stream().map(f -> f.type() + "@" + f.lo()).toList();
+  }
+
+  @Test
+  void aFewStepsTheOtherWayLeftByTheSpeedOfBeforeDoNotTakeTheWayFromTheKey() {
+    List<KeyWrite> writes = new java.util.ArrayList<>();
+    for (int i = 0; i < 8; i++)
+      writes.add(step(0x9000, 10, 50 + 2 * i, 52 + 2 * i));
+    writes.add(step(0x9000, 10, 66, 64));
+    assertEquals(List.of("Q@36864 [2]"), moved(writes, "moved_by_key"));
+  }
+
+  @Test
+  void aCellThatGoesBothWaysAsMuchIsOnlyAffected() {
+    List<KeyWrite> writes = new java.util.ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      writes.add(step(0x9000, 10, 50 - i, 49 - i));
+      writes.add(step(0x9000, 10, 40 + i, 41 + i));
+    }
+    assertEquals(List.of(), moved(writes, "moved_by_key"));
+    assertEquals(List.of("Q@36864 [-1, 1]"), moved(writes, "affected_by_key"));
   }
 
   static final List<KeyWrite> WALKS = List.of(step(0x9000, 10, 5, 6), step(0x9000, 11, 6, 5));

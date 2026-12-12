@@ -24,8 +24,12 @@ import com.fpetrola.z80.method.Trace.ScreenReach;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ForkJoinPool;
@@ -53,11 +57,18 @@ public final class KeyTrace {
 
   static int[] candidates(List<KeyWrite> writes) {
     Set<Integer> bytes = new LinkedHashSet<>();
+    Map<Integer, Set<Integer>> byPc = new HashMap<>();
     for (KeyWrite write : writes)
       if (write.self() && write.keys() != 0)
-        for (int i = 0; i < write.width(); i++)
-          bytes.add(write.address() + i & 0xffff);
-    return bytes.stream().mapToInt(Integer::intValue).toArray();
+        for (int i = 0; i < write.width(); i++) {
+          int cell = write.address() + i & 0xffff;
+          bytes.add(cell);
+          byPc.computeIfAbsent(write.pc(), pc -> new HashSet<>()).add(cell);
+        }
+    // a cell counts by the instruction moving the fewest cells that moves it: the ones only written in bulk (a buffer, a scroll) go last
+    Map<Integer, Integer> bulk = new HashMap<>();
+    byPc.values().forEach(cells -> cells.forEach(cell -> bulk.merge(cell, cells.size(), Math::min)));
+    return bytes.stream().sorted(Comparator.comparingInt(bulk::get)).mapToInt(Integer::intValue).toArray();
   }
 
   private KeyFlow follow(boolean keepingWrites, int... cells) {

@@ -57,7 +57,11 @@ import java.util.stream.LongStream;
  * returns, and what its own routine decides governs only inside it: a keyboard read from the
  * interrupt reaches the program through what the routine leaves in memory. What a store carries
  * expires once the keys it carries are read again: a key held down is read anew every frame, and
- * what an old reading left in memory is not this frame's doing.
+ * what an old reading left in memory is not this frame's doing. A byte of memory written this frame
+ * or the last is the exception: a key still held keeps owning it until the key is let go or
+ * pressed anew, so a step saved between two readings, or a jump the key started, keep the key. A
+ * frame here starts at its first keyboard reading: what is written before it counts as the last
+ * frame's, and frames without readings do not count.
  *
  * <p>What it leaves is every write the keys reached that took a cell from its own value to another
  * ({@link KeyWrite}): what a key can be said to move. Deciding which ones it does move is a
@@ -98,6 +102,14 @@ public final class KeyFlow implements ExecutionListener {
   private final int[] memOrigin = new int[0x10000];
   private final long[] memWritten = new long[0x10000];
   private final long[] keyRead = new long[64];
+  /** how each key was found the last time it was read: 0 never read, 1 up, 2 down. */
+  private final byte[] keyWas = new byte[64];
+  /** when each key was last found changed: let go, or pressed anew. */
+  private final long[] keyChanged = new long[64];
+  private int frameNow = Integer.MIN_VALUE;
+  private long thisFrameFrom, lastFrameFrom;
+  /** the keys found down the last time they were read. */
+  private long heldDown;
   private long serial;
 
   private final Map<Integer, BitSet> couldWrite = new HashMap<>();
@@ -306,22 +318,30 @@ public final class KeyFlow implements ExecutionListener {
     int value = state.getRegister(NAMES[target]).read() & 0xff;
     long[] keys = new long[8], pressed = new long[8];
     serial++;
+    int f = frame.getAsInt();
+    if (f != frameNow) {
+      frameNow = f;
+      lastFrameFrom = thisFrameFrom;
+      thisFrameFrom = serial;
+    }
     if ((port & 1) == 0)
       for (int row = 0; row < 8; row++)
         if ((port >> (8 + row) & 1) == 0)
           for (int bit = 0; bit < 5; bit++) {
             int key = row * 5 + bit;
-            keyRead[key] = serial;
+            boolean down = (value >> bit & 1) == 0;
+            readAs(key, down);
             keys[bit] |= 1L << key;
-            if ((value >> bit & 1) == 0)
+            if (down)
               pressed[bit] |= 1L << key;
           }
     if ((port & 0xff) == 0x1f)
       for (int bit = 0; bit < 5; bit++) {
         int key = 40 + bit;
-        keyRead[key] = serial;
+        boolean down = (value >> bit & 1) == 1;
+        readAs(key, down);
         keys[bit] |= 1L << key;
-        if ((value >> bit & 1) == 1)
+        if (down)
           pressed[bit] |= 1L << key;
       }
     closeStretches();
@@ -976,8 +996,30 @@ public final class KeyFlow implements ExecutionListener {
     return without(slice(memPressed, address), stale(address));
   }
 
+  /** a byte written this frame or the last keeps the keys still held down; older ones, keys changed, or keys up, are gone. */
   private long stale(int address) {
-    return readSince(memWritten[address]);
+    long when = memWritten[address], read = readSince(when);
+    return when >= lastFrameFrom && (read & heldDown) != 0 ? read & ~(heldDown & ~changedSince(when)) : read;
+  }
+
+  /** every reading renews the key; only a change of how it is found marks it changed. */
+  private void readAs(int key, boolean down) {
+    byte now = (byte) (down ? 2 : 1);
+    keyRead[key] = serial;
+    if (keyWas[key] != now) {
+      keyWas[key] = now;
+      keyChanged[key] = serial;
+    }
+    heldDown = down ? heldDown | 1L << key : heldDown & ~(1L << key);
+  }
+
+  /** the keys found changed after {@code when}. */
+  private long changedSince(long when) {
+    long stale = 0;
+    for (int key = 0; key < keyChanged.length; key++)
+      if (keyChanged[key] > when)
+        stale |= 1L << key;
+    return stale;
   }
 
   /** the keys read again after {@code when}: what was carried from before is no longer this reading's doing. */
