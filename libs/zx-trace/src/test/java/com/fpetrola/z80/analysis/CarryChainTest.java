@@ -30,8 +30,10 @@ import static com.fpetrola.z80.analysis.MovedByKeysTest.only;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A key in the low bits of a sum reaches the bits above only where the carry of this run would have
- * changed with it: a column stepped inside its row stays a column (Bruce Lee's INC E at C316).
+ * A key in the low bits of a sum reaches the bits above only through a carry this run had: a column
+ * stepped inside its row stays a column (Bruce Lee's INC E at C316), and so does one a step short of
+ * its last (Kokotoni Wilf's INC HL at 7089). Flag C still keeps every carry that would have been, and a
+ * subtraction takes the key as far as its borrow would go.
  */
 class CarryChainTest {
   static final int[] Q_AT_41_IN_E = {0xE6, 0x01, 0xF6, 0x40, 0x5F};   // AND 1, OR 40, LD E,A: Q in bit 0 of 41
@@ -95,9 +97,49 @@ class CarryChainTest {
   }
 
   @Test
-  void aKeyDownThatWouldStartACarryReachesTheBitsItWouldChange() {
-    assertEquals(Q, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0x20));
-    assertEquals(0, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0xC0));
+  void aKeyDownThatWouldStartACarryStaysInItsBitWhileNothingCarries() {
+    assertEquals(0, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0xFE)); // 40 + 1F: up it would have carried into bit 5
+    assertEquals(Q, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0x01));
+  }
+
+  @Test
+  void aSumThatReallyCarriesTakesTheKeyToTheBitTheCarryEndsIn() {
+    assertEquals(Q, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0x20));           // 41 + 1F
+    assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0xC0));
+    assertEquals(Q, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xEE, 0x01, 0xF6, 0x40, 0xC6, 0x1F, 0xE6, 0x20)); // XOR 1: down it is the 1 that carries
+  }
+
+  @Test
+  void aColumnWithOneBitLeftToFillIsSteppedWithoutReachingTheRow() {
+    assertEquals(0, keysAt9000On(Q_DOWN, then(ROW_AT_5F_IN_E, 0x1C, 0x7B, 0xE6, 0xE0)));  // 5E + 1: nothing carried out of bit 0
+    assertEquals(Q, keysAt9000On(Q_DOWN, then(ROW_AT_5F_IN_E, 0x1C, 0x7B, 0xE6, 0x01)));
+  }
+
+  static List<ScreenReach> steppedFrom(int column) {
+    return ScreenReachTest.reaches(ScreenReachTest.program(ScreenReachTest.READ_CELL, ScreenReachTest.COLUMN, ScreenReachTest.A_TO_L,
+        ScreenReachTest.H_BITMAP, new int[]{0x23}, ScreenReachTest.STORE_FF), new int[]{ScreenReachTest.CELL, column}); // INC HL
+  }
+
+  @Test
+  void aColumnInAScreenPointerSteppedShortOfItsLastOneReachesOnlyTheHorizontalBits() {
+    List<ScreenReach> reaches = steppedFrom(0x1C);                      // the cell goes through 1D and 1E: one bit left to fill, no carry out
+    assertEquals(1, reaches.size(), reaches.toString());
+    assertEquals(List.of(ScreenReachTest.CELL), reaches.get(0).horizontal());
+    assertEquals(List.of(), reaches.get(0).vertical());
+  }
+
+  @Test
+  void aColumnInAScreenPointerSteppedOutOfItsLastOneReachesTheRow() {
+    List<ScreenReach> reaches = steppedFrom(0x1D);                      // 1E twice, and then 1F: only that step carries into the row
+    assertEquals(List.of(2L, 1L), reaches.stream().map(ScreenReach::writes).toList(), reaches.toString());
+    assertEquals(List.of(), reaches.get(0).vertical());
+    assertEquals(List.of(ScreenReachTest.CELL), reaches.get(1).vertical());
+  }
+
+  @Test
+  void theCarryFlagStillTakesTheKeyThatWouldHaveStartedACarry() {
+    assertEquals(Q, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xC6, 0xBF, 0x3E, 0x00, 0x17)); // 40 + BF, LD A,0, RLA: no carry, with Q up there is
+    assertEquals(0, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xC6, 0xBF, 0xE6, 0xFE));
   }
 
   @Test

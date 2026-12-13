@@ -606,23 +606,33 @@ public final class KeyFlow implements ExecutionListener {
    * inside its row does not reach the row. Each bit is flipped alone, a key spread over several bits
    * is taken one bit at a time; but for the same bit of both operands, which flipped together change the
    * carry when they are equal. A value added to itself is its bits one place up, and taken from itself
-   * only the carry it took. Also gives what the last carry depended on.
+   * only the carry it took. Also gives what the last carry depended on, which keeps every carry that
+   * would have been, for flag C: an ADC that follows still takes the keys of a carry that did not happen.
+   * With {@code gated} the bits of the sum take instead only the keys of a carry that was: a column one
+   * short of full is stepped without reaching the row. A subtraction is not gated: its borrow is the
+   * carry turned over, and it still takes the key as far as the borrow would go.
    */
-  private static long[][] ripple(Operand x, Operand y, long chain, long chainPressed, int xv, int yv, int carry, boolean same) {
+  private static long[][] ripple(Operand x, Operand y, long chain, long chainPressed, int xv, int yv, int carry, boolean same, boolean gated) {
     long[] keys = new long[x.keys.length], pressed = new long[keys.length];
+    long real = chain, realPressed = chainPressed;
     for (int b = 0; b < keys.length; b++) {
-      int xb = xv >> b & 1, yb = yv >> b & 1;
+      int xb = xv >> b & 1, yb = yv >> b & 1, out = xb + yb + carry >> 1;
       long xk = x.keys[b], yk = y.keys[b], xp = x.pressed[b], yp = y.pressed[b];
-      keys[b] = same ? chain : xk | yk | chain;
-      pressed[b] = same ? chainPressed : xp | yp | chainPressed;
+      keys[b] = same ? chain : xk | yk | real;
+      pressed[b] = same ? chainPressed : xp | yp | realPressed;
+      // the keys of this bit that would have changed its carry out, the incoming carry's apart
+      long flips = (yb != carry ? xk : 0) | (xb != carry ? yk : 0), flipsPressed = (yb != carry ? xp : 0) | (xb != carry ? yp : 0);
+      boolean idle = gated && out == 0;
+      real = idle ? 0 : flips | (xb != yb ? real : xk & yk);
+      realPressed = idle ? 0 : flipsPressed | (xb != yb ? realPressed : xp & yp);
       if (same) {
         chain = xb == yb ? xk | yk : chain;
         chainPressed = xb == yb ? xp | yp : chainPressed;
       } else {
-        chain = (yb != carry ? xk : 0) | (xb != carry ? yk : 0) | (xb != yb ? chain : xk & yk);
-        chainPressed = (yb != carry ? xp : 0) | (xb != carry ? yp : 0) | (xb != yb ? chainPressed : xp & yp);
+        chain = flips | (xb != yb ? chain : xk & yk);
+        chainPressed = flipsPressed | (xb != yb ? chainPressed : xp & yp);
       }
-      carry = xb + yb + carry >> 1;
+      carry = out;
     }
     return new long[][]{keys, pressed, {chain, chainPressed}};
   }
@@ -661,8 +671,8 @@ public final class KeyFlow implements ExecutionListener {
     int carry = (carries ? before[F] & 1 : 0) ^ (subtracts ? 1 : 0), slot = cp || sixteen ? -1 : step ? target(info) : Channels.R_A;
     // the values are taken as known only if they add up to what was written: if not (ADD HL,SP, a register not read back) every carry is assumed
     boolean known = !cp && (xv + yv + carry & all) == written(sixteen ? pair : null, slot);
-    long[][] whole = known && flagless ? null : ripple(x, y, chain, chainPressed), sum = known ? ripple(x, y, chain, chainPressed, xv, yv, carry, same) : whole;
-    long[][] split = base == null ? null : known ? ripple(xs, ys, chain, chainPressed, xv, yv, carry, same) : ripple(xs, ys, chain, chainPressed);
+    long[][] whole = known && flagless ? null : ripple(x, y, chain, chainPressed), sum = known ? ripple(x, y, chain, chainPressed, xv, yv, carry, same, !subtracts) : whole;
+    long[][] split = base == null ? null : known ? ripple(xs, ys, chain, chainPressed, xv, yv, carry, same, !subtracts) : ripple(xs, ys, chain, chainPressed);
     long[] keys = sum[0], pressed = sum[1], out = known ? sum[2] : null;
     int hops = Math.min(Math.min(x.hops, y.hops), carries ? regHops[F] : NONE);
     if (sixteen) {

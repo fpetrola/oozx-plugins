@@ -164,7 +164,14 @@ class ScreenReachTest {
 
   @Test
   void aPairStoredWithACarryBetweenItsBytesReachesTheScreenToo() {
-    int[] word = {0x6F, 0x26, 0x00, 0x11, 0xFE, 0x00, 0x19, 0x22, 0x00, 0x40};
+    int[] word = {0x6F, 0x26, 0x00, 0x11, 0xFE, 0x00, 0x19, 0x22, 0x00, 0x40}; // + 00FE: the cell, 1 and then 2, carries only with 2
+    List<ScreenReach> reaches = reaches(program(READ_CELL, word));
+    assertEquals(4, reaches.stream().filter(r -> r.value().equals(List.of(CELL))).mapToLong(ScreenReach::writes).sum(), reaches.toString());
+  }
+
+  @Test
+  void aPairStoredFromASumThatCarriesEveryTimeReachesTheScreenWithBothBytes() {
+    int[] word = {0x6F, 0x26, 0x00, 0x11, 0xFF, 0x00, 0x19, 0x22, 0x00, 0x40}; // + 00FF: the cell, 1 and then 2, carries every time
     List<ScreenReach> reaches = reaches(program(READ_CELL, word));
     assertEquals(6, reaches.stream().filter(r -> r.value().equals(List.of(CELL))).mapToLong(ScreenReach::writes).sum(), reaches.toString());
   }
