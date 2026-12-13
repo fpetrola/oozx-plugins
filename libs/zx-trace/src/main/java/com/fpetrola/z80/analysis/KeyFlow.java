@@ -31,6 +31,7 @@ import com.fpetrola.z80.opcodeinfo.Channels;
 import com.fpetrola.z80.opcodeinfo.Z80OpcodeInfo;
 import com.fpetrola.z80.opcodes.references.BNotZeroCondition;
 import com.fpetrola.z80.opcodes.references.ConditionFlag;
+import com.fpetrola.z80.registers.Register;
 import com.fpetrola.z80.registers.RegisterName;
 import com.fpetrola.z80.spy.ExecutionListener;
 
@@ -38,10 +39,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntSupplier;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
@@ -83,6 +87,9 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private final State state;
+  /** the registers of {@link #NAMES} and SP, looked up once: EXX and EX AF,AF' swap their values, not them. */
+  private final Register[] registers;
+  private final Register stackPointer;
   private final CodeMap map;
   private final IntSupplier frame;
   private final List<KeyWrite> writes = new ArrayList<>();
@@ -111,9 +118,18 @@ public final class KeyFlow implements ExecutionListener {
   /** the keys found down the last time they were read. */
   private long heldDown;
   private long serial;
+  /** the readings in order, one per instruction that read keys: when, and which keys; with every key ever read, to answer readSince without a pass over all keys. */
+  private long[] readAt = new long[1024], readKeys = new long[1024];
+  private int readings;
+  private long everRead;
 
   private final Map<Integer, BitSet> couldWrite = new HashMap<>();
   private ArrayDeque<Stretch> stretches = new ArrayDeque<>();
+  /** what the open stretches give together, kept until they change: their keys, pressed keys and fewest hops, and each record of what they could write once. */
+  private boolean summed;
+  private long sumKeys, sumPressed;
+  private int sumHops;
+  private BitSet[] coulds = new BitSet[0];
   private final ArrayDeque<ArrayDeque<Stretch>> suspended = new ArrayDeque<>();
   private final ArrayDeque<int[]> interrupts = new ArrayDeque<>();
   private int expected = -1, spAfter = -1;
@@ -142,6 +158,8 @@ public final class KeyFlow implements ExecutionListener {
     for (int i = 0; i < cells.length; i++)
       place[cells[i]] |= 1L << Keys.COUNT + i;
     this.state = state;
+    registers = Arrays.stream(NAMES).map(state::getRegister).toArray(Register[]::new);
+    stackPointer = state.getRegister(RegisterName.SP);
     this.map = map;
     this.frame = frame;
     Arrays.fill(regHops, NONE);
@@ -173,25 +191,29 @@ public final class KeyFlow implements ExecutionListener {
   @Override
   public void beforeExecution(Instruction instruction) {
     pc = state.getPc().read();
-    sp = state.getRegister(RegisterName.SP).read();
+    sp = stackPointer.read();
     if (expected >= 0 && pc != expected && pc != (expected & 0xffff)) {
       interrupts.push(new int[]{mirror[sp & 0xffff] | mirror[(sp + 1) & 0xffff] << 8, spAfter});
       suspended.push(stretches);
       stretches = new ArrayDeque<>();
+      summed = false;
     }
     if (!interrupts.isEmpty() && pc == interrupts.peek()[0] && sp == interrupts.peek()[1]) {
       interrupts.pop();
       stretches = suspended.pop();
+      summed = false;
     }
     closeStretches();
     for (int slot = 0; slot < NAMES.length; slot++)
-      before[slot] = state.getRegister(NAMES[slot]).read() & 0xff;
+      before[slot] = registers[slot].read() & 0xff;
     length = Math.max(1, instruction.getLength());
     effects.begin(pc, length);
   }
 
   /** a stretch ends where its ways meet or its activation is left; a key read again leaves it on its own. */
   private void closeStretches() {
+    if (stillOpen())
+      return;
     List<Stretch> open = new ArrayList<>(stretches.size()), met = new ArrayList<>();
     for (Stretch s : stretches) {
       long stale = readSince(s.opened) & s.keys;
@@ -202,9 +224,20 @@ public final class KeyFlow implements ExecutionListener {
     }
     stretches.clear();
     stretches.addAll(open);
+    summed = false;
     if (!met.isEmpty())
       merging = 0;                     // what a decision left in A where its ways meet is not what the merge started with
     met.forEach(this::wouldHaveWritten);
+  }
+
+  /** no stretch ends, meets or loses a key here: nothing to do. */
+  private boolean stillOpen() {
+    for (Stretch s : stretches) {
+      long stale = readSince(s.opened) & s.keys;
+      if (stale != 0 || stale == s.keys || pc == s.decision && sp == s.sp || sp > s.sp || s.join >= 0 && pc == s.join && sp >= s.sp)
+        return false;
+    }
+    return true;
   }
 
   /** where the ways of a decision meet, what the way not taken was seen to write in a register kept its value because of the keys. */
@@ -223,9 +256,10 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private void couldWrite(int first) {
-    for (Stretch s : stretches)
-      for (int i = 0; i < 8; i++)
-        if ((touched >> i & 1) == 1) s.could.set(first + i);
+    sum();
+    for (BitSet could : coulds)
+      for (int bits = touched & 0xff; bits != 0; bits &= bits - 1)
+        could.set(first + Integer.numberOfTrailingZeros(bits));
   }
 
   @Override
@@ -233,7 +267,7 @@ public final class KeyFlow implements ExecutionListener {
     effects.end();
     int next = ((AbstractInstruction) instruction).getNextPC();
     expected = next != -1 ? next & 0xffff : (pc + length) & 0xffff;
-    spAfter = state.getRegister(RegisterName.SP).read();
+    spAfter = stackPointer.read();
     Z80OpcodeInfo info = catalog.computeIfAbsent(pc, k -> Z80OpcodeInfo.of(instruction));
     merged = merging;
     merging = 0;
@@ -311,32 +345,47 @@ public final class KeyFlow implements ExecutionListener {
     boolean onAFlag = conditional.getCondition() instanceof ConditionFlag;
     int cell = onAFlag && regMask[F] != 0 ? regOrigin[F] : -1;
     keys &= KEYS;
-    if (keys != 0)
+    if (keys != 0) {
+      summed = false;
       stretches.push(new Stretch(pc, map.joinOf(pc), sp, keys, pressed, hops, serial,
           new Decided(pc, expected, cell, cell < 0 ? 0 : regMask[F], cell < 0 ? 0 : mirror[cell] & regMask[F]),
           couldWrite.computeIfAbsent(pc, k -> new BitSet())));
+    }
+  }
+
+  private void sum() {
+    if (summed)
+      return;
+    long keys = 0, pressed = 0;
+    int hops = NONE;
+    Set<BitSet> seen = Collections.newSetFromMap(new IdentityHashMap<>());   // a decision taken again in a loop shares what it could write
+    for (Stretch s : stretches) {
+      keys |= s.keys;
+      pressed |= s.pressed;
+      if (s.pressed != 0)
+        hops = Math.min(hops, s.hops);
+      seen.add(s.could);
+    }
+    sumKeys = keys;
+    sumPressed = pressed;
+    sumHops = hops;
+    coulds = seen.toArray(new BitSet[0]);
+    summed = true;
   }
 
   private long stretchKeys() {
-    long keys = 0;
-    for (Stretch s : stretches)
-      keys |= s.keys;
-    return keys;
+    sum();
+    return sumKeys;
   }
 
   private long stretchPressed() {
-    long pressed = 0;
-    for (Stretch s : stretches)
-      pressed |= s.pressed;
-    return pressed;
+    sum();
+    return sumPressed;
   }
 
   private int stretchHops() {
-    int hops = NONE;
-    for (Stretch s : stretches)
-      if (s.pressed != 0)
-        hops = Math.min(hops, s.hops);
-    return hops;
+    sum();
+    return sumHops;
   }
 
   // ---------------- the instructions told bit by bit ----------------
@@ -345,7 +394,7 @@ public final class KeyFlow implements ExecutionListener {
   private void in(Z80OpcodeInfo info) {
     int port = inPort();
     int target = info.writeSlots.length > 0 && info.writeSlots[0] < SLOTS ? info.writeSlots[0] : Channels.R_A;
-    int value = state.getRegister(NAMES[target]).read() & 0xff;
+    int value = registers[target].read() & 0xff;
     long[] keys = new long[8], pressed = new long[8];
     serial++;
     int f = frame.getAsInt();
@@ -644,7 +693,7 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private int now(int slot) {
-    return slot >= 0 && slot < NAMES.length ? state.getRegister(NAMES[slot]).read() & 0xff : -1;
+    return slot >= 0 && slot < NAMES.length ? registers[slot].read() & 0xff : -1;
   }
 
   private boolean owns(int[] pair) {
@@ -835,7 +884,7 @@ public final class KeyFlow implements ExecutionListener {
   // ---------------- the stack: what was pushed is what is popped ----------------
 
   private void stack(Instruction instruction, Z80OpcodeInfo info) {
-    int spNow = state.getRegister(RegisterName.SP).read();
+    int spNow = stackPointer.read();
     if (instruction instanceof Push push) {
       int[] pair = pairOf(info.readSlots);
       for (int half = 0; half < 2; half++)
@@ -1153,6 +1202,15 @@ public final class KeyFlow implements ExecutionListener {
   private void readAs(int key, boolean down) {
     byte now = (byte) (down ? 2 : 1);
     keyRead[key] = serial;
+    everRead |= 1L << key;
+    if (readings == 0 || readAt[readings - 1] != serial) {
+      if (readings == readAt.length) {
+        readAt = Arrays.copyOf(readAt, readings * 2);
+        readKeys = Arrays.copyOf(readKeys, readings * 2);
+      }
+      readAt[readings++] = serial;
+    }
+    readKeys[readings - 1] |= 1L << key;
     if (keyWas[key] != now) {
       keyWas[key] = now;
       keyChanged[key] = serial;
@@ -1163,18 +1221,32 @@ public final class KeyFlow implements ExecutionListener {
   /** the keys found changed after {@code when}. */
   private long changedSince(long when) {
     long stale = 0;
-    for (int key = 0; key < keyChanged.length; key++)
+    for (long keys = everRead; keys != 0; keys &= keys - 1) {
+      int key = Long.numberOfTrailingZeros(keys);
       if (keyChanged[key] > when)
         stale |= 1L << key;
+    }
     return stale;
   }
 
   /** the keys read again after {@code when}: what was carried from before is no longer this reading's doing. */
   private long readSince(long when) {
     long stale = 0;
-    for (int key = 0; key < keyRead.length; key++)
-      if (keyRead[key] > when)
-        stale |= 1L << key;
+    // the last readings first: most questions are about a moment a few readings ago
+    for (int i = readings - 1, left = 16; i >= 0 && readAt[i] > when; i--) {
+      stale |= readKeys[i];
+      if (stale == everRead)
+        return stale;
+      if (--left == 0) {
+        stale = 0;
+        for (long keys = everRead; keys != 0; keys &= keys - 1) {
+          int key = Long.numberOfTrailingZeros(keys);
+          if (keyRead[key] > when)
+            stale |= 1L << key;
+        }
+        return stale;
+      }
+    }
     return stale;
   }
 
