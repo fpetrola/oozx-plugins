@@ -81,11 +81,13 @@ class LogicMergeTest {
   @Test
   void aColumnCellAndARowCellMergedIntoAnAddressReachEachItsOwnBits() {
     int row = ScreenReachTest.CELL + 1;
-    int[] program = ScreenReachTest.program(ScreenReachTest.READ_CELL, ScreenReachTest.A_TO_L, // the column with whatever it has above
+    int[] program = ScreenReachTest.program(new int[]{0xED, 0x78, 0xE6, 0x01, 0x20, 0x04, 0x21, 0x01, 0x90, 0x34}, // IN A,(C), AND 1, JR NZ over LD HL,9001, INC (HL): Q moves the row too
+        ScreenReachTest.READ_CELL, ScreenReachTest.A_TO_L,                                    // the column with whatever it has above
         new int[]{0x3A, 0x01, 0x90}, ScreenReachTest.TO_ROW,          // LD A,(9001), RRCA x3
         new int[]{0xAD, 0xE6, 0xE0, 0xAD}, ScreenReachTest.A_TO_L,    // XOR L, AND E0, XOR L
         ScreenReachTest.H_BITMAP, ScreenReachTest.STORE_FF);
-    List<ScreenReach> reaches = MovedByKeysTest.flow(program, new int[0][], new int[]{ScreenReachTest.CELL, row}, ScreenReachTest.FRAMES).screenReaches();
+    int[] crossingTheMask = {ScreenReachTest.CELL, 0x1F, 0x07};      // the column goes 1F, 20, 21 and the row 07, 08, 09: both change on either side of E0
+    List<ScreenReach> reaches = MovedByKeysTest.flow(program, new int[][]{crossingTheMask}, new int[]{ScreenReachTest.CELL, row}, ScreenReachTest.FRAMES).screenReaches();
     assertEquals(1, reaches.size(), reaches.toString());
     assertEquals(List.of(ScreenReachTest.CELL), reaches.get(0).horizontal());
     assertEquals(List.of(row), reaches.get(0).vertical());

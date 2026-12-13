@@ -58,7 +58,9 @@ class MovedByKeysTest {
     return flow(program, data, cells, true, frames);
   }
 
+  /** the cells are followed with the bits the keys moved in a first flow with no cells, as {@link KeyTrace} does. */
   static KeyFlow flow(int[] program, int[][] data, int[] cells, boolean keepingWrites, IntUnaryOperator... frames) {
+    int[] moved = cells.length == 0 ? cells : KeyTrace.movedBits(flow(program, data, new int[0], true, frames).writes(), cells);
     TinyZ80 mapping = new TinyZ80(program);
     TinyZ80 following = new TinyZ80(program);
     for (int[] block : data) {
@@ -69,7 +71,7 @@ class MovedByKeysTest {
     mapping.listen(map);
     for (IntUnaryOperator keys : frames)
       mapping.keys(keys).run();
-    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame, cells);
+    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame, cells, moved);
     if (!keepingWrites)
       flow.forgetWrites();
     following.listen(flow);
@@ -1088,7 +1090,7 @@ class MovedByKeysTest {
     mapping.listen(map);
     for (IntUnaryOperator keys : frames)
       mapping.keys(keys).run();
-    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame, new int[0]);
+    KeyFlow flow = new KeyFlow(following.state, map, () -> following.frame);
     following.listen(flow);
     for (IntUnaryOperator keys : frames)
       following.keys(keys).run();
@@ -1268,8 +1270,9 @@ class MovedByKeysTest {
   }
 
   @Test
-  void aKeyInTheLowBitOfBReachesTheHighBitsOfBThroughDjnz() {
-    assertEquals(Q, keysAt9000(0xE6, 0x01, 0x47, 0x10, 0x00, 0x78, 0xE6, 0x80));
+  void aKeyInTheLowBitOfBReachesTheHighBitsOfBThroughDjnzWhenItBorrowsFromThem() {
+    assertEquals(Q, keysAt9000On(new IntUnaryOperator[]{only(0xFBFE, 0)}, 0xE6, 0x01, 0x47, 0x10, 0x00, 0x78, 0xE6, 0x80)); // 00 to FF
+    assertEquals(0, keysAt9000(0xE6, 0x01, 0x47, 0x10, 0x00, 0x78, 0xE6, 0xFE));                                            // 01 to 00: nothing is borrowed
   }
 
   @Test

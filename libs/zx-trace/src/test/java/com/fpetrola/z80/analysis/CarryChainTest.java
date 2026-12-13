@@ -32,8 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * A key in the low bits of a sum reaches the bits above only through a carry this run had: a column
  * stepped inside its row stays a column (Bruce Lee's INC E at C316), and so does one a step short of
- * its last (Kokotoni Wilf's INC HL at 7089). Flag C still keeps every carry that would have been, and a
- * subtraction takes the key as far as its borrow would go.
+ * its last (Kokotoni Wilf's INC HL at 7089). Flag C still keeps every carry that would have been. A
+ * subtraction is the same with its borrow: a column stepped down inside its row stays a column (Sir
+ * Fred's DEC L at 80ED).
  */
 class CarryChainTest {
   static final int[] Q_AT_41_IN_E = {0xE6, 0x01, 0xF6, 0x40, 0x5F};   // AND 1, OR 40, LD E,A: Q in bit 0 of 41
@@ -71,28 +72,33 @@ class CarryChainTest {
   }
 
   @Test
-  void aStepDownTakesTheKeyAsFarAsTheBorrowWouldGo() {
-    assertEquals(Q, keysAt9000(then(Q_AT_41_IN_E, 0x1D, 0x7B, 0xE6, 0x40)));
-    assertEquals(0, keysAt9000(then(Q_AT_41_IN_E, 0x1D, 0x7B, 0xE6, 0x80)));
+  void aStepDownTakesTheKeyAsFarAsTheBorrowWent() {
+    assertEquals(Q, keysAt9000On(Q_DOWN, then(Q_AT_41_IN_E, 0x1D, 0x7B, 0xE6, 0x40)));        // 40 to 3F: the borrow ends in bit 6
+    assertEquals(0, keysAt9000On(Q_DOWN, then(Q_AT_41_IN_E, 0x1D, 0x7B, 0xE6, 0x80)));
+    assertEquals(0, keysAt9000(then(Q_AT_41_IN_E, 0x1D, 0x7B, 0xE6, 0xFE)));                  // 41 to 40: nothing is borrowed
+    assertEquals(Q, keysAt9000(then(Q_AT_41_IN_E, 0x1D, 0x7B, 0xE6, 0x01)));
   }
 
   @Test
   void aStepDownThatBorrowsNothingLeavesTheBitsAboveWithoutTheKey() {
     int[] qAt43 = {0xE6, 0x01, 0xF6, 0x42, 0x5F};
-    assertEquals(0, keysAt9000(then(qAt43, 0x1D, 0x7B, 0xE6, 0xFC)));
-    assertEquals(Q, keysAt9000(then(qAt43, 0x1D, 0x7B, 0xE6, 0x02)));
+    assertEquals(0, keysAt9000(then(qAt43, 0x1D, 0x7B, 0xE6, 0xFE)));                         // 43 to 42: down it would have borrowed from bit 1
+    assertEquals(Q, keysAt9000(then(qAt43, 0x1D, 0x7B, 0xE6, 0x01)));
   }
 
   @Test
-  void aSubtractionTakesTheKeyOnlyWhereItsBorrowDependsOnIt() {
+  void aSubtractionTakesTheKeyOnlyThroughABorrowItHad() {
     assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x02, 0xE6, 0xFE));
-    assertEquals(Q, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x01, 0xE6, 0x40));
-    assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x01, 0xE6, 0x80));
+    assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x01, 0xE6, 0xFE));               // 41 - 1: nothing is borrowed
+    assertEquals(Q, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x01, 0xE6, 0x40));     // 40 - 1: the borrow ends in bit 6
+    assertEquals(0, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0xD6, 0x01, 0xE6, 0x80));
   }
 
   @Test
   void aSubtractionWithCarryCountsTheCarryItTook() {
-    assertEquals(Q, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0x37, 0xDE, 0x00, 0xE6, 0x40));
+    assertEquals(Q, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0x37, 0xDE, 0x00, 0xE6, 0x40));       // 40 - 0 - 1: the borrow ends in bit 6
+    assertEquals(0, keysAt9000On(Q_DOWN, 0xE6, 0x01, 0xF6, 0x40, 0x37, 0x3F, 0xDE, 0x00, 0xE6, 0xFE)); // 40 - 0 - 0: nothing is borrowed
+    assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0x37, 0xDE, 0x00, 0xE6, 0xFE));                 // 41 - 0 - 1: bit 0 pays it
     assertEquals(0, keysAt9000(0xE6, 0x01, 0xF6, 0x40, 0x37, 0x3F, 0xDE, 0x00, 0xE6, 0xFE));
   }
 
@@ -143,6 +149,13 @@ class CarryChainTest {
   }
 
   @Test
+  void theCarryFlagStillTakesTheKeyThatWouldHaveStartedABorrow() {
+    IntUnaryOperator[] qUp = {p -> 0xFF};
+    assertEquals(Q, keysAt9000On(qUp, 0xE6, 0x01, 0xD6, 0x01, 0x3E, 0x00, 0x17)); // 1 - 1, LD A,0, RLA: no borrow, with Q down there is
+    assertEquals(0, keysAt9000On(qUp, 0xE6, 0x01, 0xD6, 0x01, 0xE6, 0xFE));
+  }
+
+  @Test
   void aColumnAddedToARowBaseAndSteppedReachesOnlyTheHorizontalBits() {
     ScreenReach reach = ScreenReachTest.theOne(ScreenReachTest.program(ScreenReachTest.READ_CELL, ScreenReachTest.COLUMN,
         new int[]{0x21, 0x40, 0x40, 0x85, 0x6F, 0x2C}, ScreenReachTest.STORE_FF)); // LD HL,4040, ADD A,L, LD L,A, INC L
@@ -184,9 +197,10 @@ class CarryChainTest {
   }
 
   @Test
-  void aNegationTakesTheKeyAsFarAsItsBorrowWouldGo() {
+  void aNegationTakesTheKeyAsFarAsItsBorrowWent() {
     assertEquals(Q, keysAt9000(then(Q_AT_41, 0xED, 0x44, 0xE6, 0x40)));
     assertEquals(0, keysAt9000(then(Q_AT_41, 0xED, 0x44, 0xE6, 0x80)));
+    assertEquals(0, keysAt9000On(Q_DOWN, then(Q_AT_41, 0xED, 0x44, 0xE6, 0xFE))); // 0 - 40 borrows nothing out of bit 0
   }
 
   @Test
@@ -197,10 +211,11 @@ class CarryChainTest {
   }
 
   @Test
-  void aPairSteppedDownTakesTheKeyAsFarAsTheBorrowWouldGo() {
+  void aPairSteppedDownTakesTheKeyAsFarAsTheBorrowWent() {
     int[] qAt4001InHL = {0xE6, 0x01, 0x6F, 0x26, 0x40};
-    assertEquals(Q, keysAt9000(then(qAt4001InHL, 0x2B, 0x7C, 0xE6, 0x40)));
-    assertEquals(0, keysAt9000(then(qAt4001InHL, 0x2B, 0x7C, 0xE6, 0x80)));
+    assertEquals(Q, keysAt9000On(Q_DOWN, then(qAt4001InHL, 0x2B, 0x7C, 0xE6, 0x40)));          // 4000 to 3FFF: the borrow ends in bit 14
+    assertEquals(0, keysAt9000On(Q_DOWN, then(qAt4001InHL, 0x2B, 0x7C, 0xE6, 0x80)));
+    assertEquals(0, keysAt9000(then(qAt4001InHL, 0x2B, 0x7C)));                                // 4001 to 4000: nothing is borrowed
   }
 
   @Test

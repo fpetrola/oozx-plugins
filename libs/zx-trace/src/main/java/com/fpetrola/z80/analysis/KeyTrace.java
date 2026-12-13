@@ -71,6 +71,19 @@ public final class KeyTrace {
     return bytes.stream().sorted(Comparator.comparingInt(bulk::get)).mapToInt(Integer::intValue).toArray();
   }
 
+  /**
+   * The bits of each of the {@code cells} the keys moved: what changed in it in the writes of its own
+   * value that the keys reached. A pair written at once gives each of its bytes its own bits.
+   */
+  static int[] movedBits(List<KeyWrite> writes, int[] cells) {
+    int[] moved = new int[0x10000];
+    for (KeyWrite write : writes)
+      if (write.self() && write.keys() != 0)
+        for (int i = 0; i < write.width(); i++)
+          moved[write.address() + i & 0xffff] |= (write.before() ^ write.after()) >> 8 * i & 0xff;
+    return Arrays.stream(cells).map(cell -> moved[cell]).toArray();
+  }
+
   private KeyFlow follow(boolean keepingWrites, int... cells) {
     if (map == null) {
       Z80Replay mapping = new Z80Replay(recording);
@@ -78,7 +91,7 @@ public final class KeyTrace {
       mapping.play(map);
     }
     Z80Replay following = new Z80Replay(recording);
-    KeyFlow flow = new KeyFlow(following.state(), map, following::frame, cells);
+    KeyFlow flow = new KeyFlow(following.state(), map, following::frame, cells, cells.length == 0 ? cells : movedBits(writes(), cells));
     if (!keepingWrites)
       flow.forgetWrites();
     following.play(flow);

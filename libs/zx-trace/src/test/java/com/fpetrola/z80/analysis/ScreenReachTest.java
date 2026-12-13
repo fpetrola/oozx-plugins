@@ -111,6 +111,58 @@ class ScreenReachTest {
   }
 
   @Test
+  void aCellAddedWholeToARowReachesOnlyTheColumnSinceItsHighBitsNeverChanged() {
+    int[] addedToTheRow = {0x57, 0x3E, 0xE0, 0x82}; // LD D,A; LD A,E0; ADD A,D
+    ScreenReach reach = theOne(program(READ_CELL, addedToTheRow, A_TO_L, H_BITMAP, STORE_FF));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void theBitsOfACellThatOnlyAStoreWithNoKeyChangedCarryNoPlace() {
+    int[] setOnceWithNoKey = {0x3A, 0x00, 0x91, 0xB7, 0x20, 0x09,     // LD A,(9100), OR A, JR NZ over it: only the first time
+        0x3C, 0x32, 0x00, 0x91, 0x3E, 0xE0, 0x32, 0x00, 0x90};       // INC A, LD (9100),A, LD A,E0, LD (9000),A
+    int[] addedToTheRow = {0x57, 0x3E, 0xE0, 0x82};                  // LD D,A; LD A,E0; ADD A,D
+    ScreenReach reach = theOne(program(setOnceWithNoKey, READ_CELL, addedToTheRow, A_TO_L, H_BITMAP, STORE_FF));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void aColumnSteppedDownWithNoBorrowOutOfItReachesOnlyTheHorizontalBits() {
+    ScreenReach reach = theOne(program(READ_CELL, COLUMN, A_TO_L, new int[]{0x2D}, H_BITMAP, STORE_FF)); // DEC L: 01 to 00, 02 to 01
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void aColumnSteppedDownFromItsFirstOneBorrowsFromTheRowAndReachesIt() {
+    int[] atTheFirstColumnOfARow = {0x3D, 0xF6, 0x20};               // DEC A, OR 20: 20, 20 and 21
+    List<ScreenReach> reaches = reaches(program(READ_CELL, COLUMN, atTheFirstColumnOfARow, A_TO_L, new int[]{0x2D}, H_BITMAP, STORE_FF)); // DEC L
+    assertEquals(2, reaches.size(), reaches.toString());
+    assertTrue(reaches.stream().allMatch(r -> r.horizontal().equals(List.of(CELL))), reaches.toString());
+    assertEquals(2, reaches.stream().filter(r -> r.vertical().equals(List.of(CELL))).mapToLong(ScreenReach::writes).sum()); // 20 to 1F, twice
+    assertEquals(1, reaches.stream().filter(r -> r.vertical().isEmpty()).mapToLong(ScreenReach::writes).sum());            // 21 to 20
+  }
+
+  @Test
+  void aPlaceStoredBackOverTheWholeCellIsStillOnlyOnTheBitsThatChanged() {
+    int[] spread = {0x1F, 0x9F, 0x47};                               // RRA, SBC A,A, LD B,A: the cell's bit 0 in every bit of B
+    int[] storedBack = {0xA8, 0xA8, 0x32, 0x00, 0x90};               // XOR B, XOR B, LD (9000),A: the same value, the place in every bit
+    int[] addedToTheRow = {0x57, 0x3E, 0xE0, 0x82};                  // LD D,A; LD A,E0; ADD A,D
+    ScreenReach reach = theOne(program(READ_CELL, spread, READ_CELL, storedBack, READ_CELL, addedToTheRow, A_TO_L, H_BITMAP, STORE_FF));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void theBitsOfACellThatDidChangeStillReachTheRowTheyAreTurnedInto() {
+    ScreenReach reach = theOne(program(READ_CELL, TO_ROW, A_TO_L, H_BITMAP, STORE_FF));
+    assertEquals(List.of(CELL), reach.vertical());
+    assertEquals(List.of(), reach.horizontal());
+  }
+
+  @Test
   void aCellThatOnlyFillsWhatIsDrawnReachesOnlyTheValue() {
     ScreenReach reach = theOne(program(READ_CELL, new int[]{0x21, 0x00, 0x40, 0x77}));
     assertEquals(List.of(CELL), reach.value());
@@ -309,6 +361,14 @@ class ScreenReachTest {
   }
 
   @Test
+  void aBufferWithAnotherLayoutCopiedToTheScreenDoesNotBringTheAxesOfItsOwnAddresses() {
+    int[] intoTheHighByte = {0xE6, 0x03, 0xF6, 0x98, 0x67, 0x2E, 0x00, 0x36, 0xFF};   // AND 3, OR 98, LD H,A, LD L,0, LD (HL),FF
+    int[] copy = {0x21, 0x00, 0x99, 0x11, 0x00, 0x40, 0x01, 0x00, 0x01,              // LD HL,9900, LD DE,4000, LD BC,0100
+        0x7E, 0x12, 0x13, 0x09, 0x7B, 0xFE, 0x02, 0x20, 0xF7};                       // LD A,(HL), LD (DE),A, INC DE, ADD HL,BC, until E is 2
+    assertEquals(List.of(), reaches(program(READ_CELL, intoTheHighByte, copy)));
+  }
+
+  @Test
   void aBufferCopiedWithTheSameOffsetEveryFrameHasNoCells() {
     assertEquals(List.of(), reaches(program(READ_CELL, new int[]{0x36, 0xFF}, HL_BUFFER, DE_BITMAP, LDIR_FOUR)));
   }
@@ -343,7 +403,7 @@ class ScreenReachTest {
     int[] copy = {0x21, 0x01, 0x98, 0x7E, 0x11, 0x00, 0x40, 0x12};
     ScreenReach reach = theOne(program(READ_CELL, SPRITE_INTO_BUFFER, copy));
     assertEquals(List.of(CELL), reach.horizontal());
-    assertEquals(3, reach.writes());
+    assertEquals(2, reach.writes()); // the first copy has none before it to tell that it keeps the layout
   }
 
   @Test

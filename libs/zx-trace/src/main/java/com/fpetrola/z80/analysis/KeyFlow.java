@@ -145,18 +145,34 @@ public final class KeyFlow implements ExecutionListener {
   private final List<int[]> reads, stores;
   private final int[] mirror;
   private final int[] cells;
+  /** the place each candidate cell is, and the bits of the cell the keys moved: the ones that carry the place. */
   private final long[] place;
+  private final int[] placeBits;
   private final int[] lastRead = new int[0x10000], varied = new int[0x10000];
   private final long[][] memReach = new long[0x10000][];
+  /** how far the last byte each instruction copied landed from where it came. */
+  private final int[] copyGap = new int[0x10000];
   private final Map<ScreenReach, Long> reaches = new LinkedHashMap<>();
 
-  public KeyFlow(State state, CodeMap map, IntSupplier frame, int[] cells) {
+  /** the flow of the keys alone: no cell is followed to the screen. */
+  public KeyFlow(State state, CodeMap map, IntSupplier frame) {
+    this(state, map, frame, new int[0], new int[0]);
+  }
+
+  /** {@code moved} has, for each of the {@code cells}, the bits of it the keys moved: {@link KeyTrace#movedBits}. */
+  public KeyFlow(State state, CodeMap map, IntSupplier frame, int[] cells, int[] moved) {
     if (cells.length > PLACES)
       throw new IllegalArgumentException(cells.length + " cells for " + PLACES + " places");
+    if (moved.length != cells.length)
+      throw new IllegalArgumentException(moved.length + " masks for " + cells.length + " cells");
     this.cells = cells;
     place = cells.length == 0 ? null : new long[0x10000];
+    placeBits = cells.length == 0 ? null : new int[0x10000];
     for (int i = 0; i < cells.length; i++)
-      place[cells[i]] |= 1L << Keys.COUNT + i;
+      if (moved[i] != 0) {
+        place[cells[i]] |= 1L << Keys.COUNT + i;
+        placeBits[cells[i]] |= moved[i];
+      }
     this.state = state;
     registers = Arrays.stream(NAMES).map(state::getRegister).toArray(Register[]::new);
     stackPointer = state.getRegister(RegisterName.SP);
@@ -167,6 +183,7 @@ public final class KeyFlow implements ExecutionListener {
     Arrays.fill(regOrigin, -1);
     Arrays.fill(memOrigin, -1);
     Arrays.fill(lastRead, -1);
+    Arrays.fill(copyGap, -1);
     this.effects = new InstructionEffects(state);
     this.reads = effects.reads;
     this.stores = effects.stores;
@@ -258,8 +275,11 @@ public final class KeyFlow implements ExecutionListener {
   private void couldWrite(int first) {
     sum();
     for (BitSet could : coulds)
-      for (int bits = touched & 0xff; bits != 0; bits &= bits - 1)
-        could.set(first + Integer.numberOfTrailingZeros(bits));
+      if ((touched & 0xff) == 0xff)
+        could.set(first, first + 8);
+      else
+        for (int bits = touched & 0xff; bits != 0; bits &= bits - 1)
+          could.set(first + Integer.numberOfTrailingZeros(bits));
   }
 
   @Override
@@ -657,11 +677,12 @@ public final class KeyFlow implements ExecutionListener {
    * carry when they are equal. A value added to itself is its bits one place up, and taken from itself
    * only the carry it took. Also gives what the last carry depended on, which keeps every carry that
    * would have been, for flag C: an ADC that follows still takes the keys of a carry that did not happen.
-   * With {@code gated} the bits of the sum take instead only the keys of a carry that was: a column one
-   * short of full is stepped without reaching the row. A subtraction is not gated: its borrow is the
-   * carry turned over, and it still takes the key as far as the borrow would go.
+   * The bits of the sum take instead only the keys of a carry that was: a column one short of full is
+   * stepped without reaching the row. A subtraction runs as x + ~y + 1, so its borrow is the carry
+   * turned over: with {@code subtracts} the bits take only the keys of a borrow that was, a carry out
+   * of nothing -a column stepped down inside its row does not reach the row either.
    */
-  private static long[][] ripple(Operand x, Operand y, long chain, long chainPressed, int xv, int yv, int carry, boolean same, boolean gated) {
+  private static long[][] ripple(Operand x, Operand y, long chain, long chainPressed, int xv, int yv, int carry, boolean same, boolean subtracts) {
     long[] keys = new long[x.keys.length], pressed = new long[keys.length];
     long real = chain, realPressed = chainPressed;
     for (int b = 0; b < keys.length; b++) {
@@ -671,7 +692,7 @@ public final class KeyFlow implements ExecutionListener {
       pressed[b] = same ? chainPressed : xp | yp | realPressed;
       // the keys of this bit that would have changed its carry out, the incoming carry's apart
       long flips = (yb != carry ? xk : 0) | (xb != carry ? yk : 0), flipsPressed = (yb != carry ? xp : 0) | (xb != carry ? yp : 0);
-      boolean idle = gated && out == 0;
+      boolean idle = out == (subtracts ? 1 : 0);
       real = idle ? 0 : flips | (xb != yb ? real : xk & yk);
       realPressed = idle ? 0 : flipsPressed | (xb != yb ? realPressed : xp & yp);
       if (same) {
@@ -720,8 +741,8 @@ public final class KeyFlow implements ExecutionListener {
     int carry = (carries ? before[F] & 1 : 0) ^ (subtracts ? 1 : 0), slot = cp || sixteen ? -1 : step ? target(info) : Channels.R_A;
     // the values are taken as known only if they add up to what was written: if not (ADD HL,SP, a register not read back) every carry is assumed
     boolean known = !cp && (xv + yv + carry & all) == written(sixteen ? pair : null, slot);
-    long[][] whole = known && flagless ? null : ripple(x, y, chain, chainPressed), sum = known ? ripple(x, y, chain, chainPressed, xv, yv, carry, same, !subtracts) : whole;
-    long[][] split = base == null ? null : known ? ripple(xs, ys, chain, chainPressed, xv, yv, carry, same, !subtracts) : ripple(xs, ys, chain, chainPressed);
+    long[][] whole = known && flagless ? null : ripple(x, y, chain, chainPressed), sum = known ? ripple(x, y, chain, chainPressed, xv, yv, carry, same, subtracts) : whole;
+    long[][] split = base == null ? null : known ? ripple(xs, ys, chain, chainPressed, xv, yv, carry, same, subtracts) : ripple(xs, ys, chain, chainPressed);
     long[] keys = sum[0], pressed = sum[1], out = known ? sum[2] : null;
     int hops = Math.min(Math.min(x.hops, y.hops), carries ? regHops[F] : NONE);
     if (sixteen) {
@@ -1100,8 +1121,8 @@ public final class KeyFlow implements ExecutionListener {
     long sk = stretchKeys(), sp = stretchPressed();
     couldWrite(slot * 8);
     hops = whole(pressed, 0) == 0 ? NONE : hops;
-    System.arraycopy(stretched(keys, sk), 0, regKeys, slot * 8, 8);
-    System.arraycopy(stretched(pressed, sp), 0, regPressed, slot * 8, 8);
+    System.arraycopy(sk == 0 ? keys : stretched(keys, sk), 0, regKeys, slot * 8, 8);
+    System.arraycopy(sp == 0 ? pressed : stretched(pressed, sp), 0, regPressed, slot * 8, 8);
     regStep[slot] = step == null ? null : new long[][]{stretched(step[0], sk), stretched(step[1], sp)};
     regHops[slot] = Math.min(hops, stretchHops());
     regOrigin[slot] = origin;
@@ -1124,11 +1145,27 @@ public final class KeyFlow implements ExecutionListener {
           whole(memPressed, store[0]), storesAway(store[0]), decided()));
   }
 
+  /**
+   * The places that reached the byte stored at {@code address}: those in the registers that made the
+   * address, and those the byte it came from had been reached by, when the copy keeps the layout. A
+   * copy keeps the layout when its instruction lands this byte as far from its source as it landed
+   * the one before -a shadow of the screen, a block copy-; a buffer with another layout carries the
+   * axes of its own addresses, which are not the screen's. A byte changed where it is keeps its own.
+   * The distance is kept by instruction: a copy unrolled into one instruction for each byte never
+   * repeats it and brings nothing, and a buffer whose rows are narrower than the screen's repeats it
+   * along a row and still brings its own axes.
+   */
   private void reach(int address, long value, int origin) {
     if (cells.length == 0)
       return;
     Z80OpcodeInfo info = catalog.get(pc);
-    long[] area = origin < 0 || memReach[origin] == null ? new long[2] : memReach[origin].clone();
+    boolean keepsTheLayout = origin == address;
+    if (origin >= 0 && origin != address) {
+      int gap = address - origin & 0xffff;
+      keepsTheLayout = copyGap[pc] == gap;
+      copyGap[pc] = gap;
+    }
+    long[] area = !keepsTheLayout || memReach[origin] == null ? new long[2] : memReach[origin].clone();
     for (int[] pair : PAIRS)
       for (int half = 0; half < 2; half++)
         if ((info.addrReads >> pair[1 - half] & 1) == 1 && (!info.bulk || pair == PAIRS[1]))
@@ -1170,21 +1207,29 @@ public final class KeyFlow implements ExecutionListener {
   /** the byte of memory takes the keys, and those of the stretches open; the keys it now carries. */
   private long label(int address, long[] keys, long[] pressed, int hops, int origin) {
     reach(address, whole(keys, 0), origin);
-    long[] k = stretched(keys, stretchKeys());
+    long sk = stretchKeys(), sp = stretchPressed();
+    long[] k = sk == 0 ? keys : stretched(keys, sk);
     System.arraycopy(k, 0, memKeys, address * 8, 8);
-    System.arraycopy(stretched(pressed, stretchPressed()), 0, memPressed, address * 8, 8);
+    System.arraycopy(sp == 0 ? pressed : stretched(pressed, sp), 0, memPressed, address * 8, 8);
     int carried = Math.min(whole(pressed, 0) == 0 ? NONE : hops, stretchHops());
     memHops[address] = carried == NONE ? NONE : carried + 1;
     memWritten[address] = serial;
     return whole(k, 0) & KEYS;
   }
 
-  /** what a byte of memory carries now: the keys read again since it was written are gone. */
+  /**
+   * What a byte of memory carries now: the keys read again since it was written are gone. A place
+   * cell carries its place only on the bits the keys moved: a bit they never moved is the same
+   * wherever the place is, whoever stored the place on it and whatever else changed it.
+   */
   private long[] memKeysOf(int address) {
     long[] keys = without(slice(memKeys, address), stale(address));
     if (place != null && place[address] != 0)
-      for (int b = 0; b < 8; b++)
-        keys[b] |= place[address];
+      for (int b = 0, moved = placeBits[address]; b < 8; b++)
+        if ((moved >> b & 1) == 1)
+          keys[b] |= place[address];
+        else
+          keys[b] &= ~place[address];
     return keys;
   }
 
