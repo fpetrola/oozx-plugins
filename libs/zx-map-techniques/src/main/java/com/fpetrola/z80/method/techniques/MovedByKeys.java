@@ -121,15 +121,20 @@ public final class MovedByKeys implements Technique {
    * that reaches both is the X when another one, moved by a key that does not move it, reaches the rows alone at
    * the same drawing site, and both axes otherwise. A copy is no candidate, for it is moved by nothing of its own;
    * two cells sharing an axis and a drawing site that one key alone moves cannot be told apart as the root of it,
-   * and are reported as ambiguous.
+   * and are reported as ambiguous. A cell left on both axes whose writes along one of them are at least
+   * {@link #MOSTLY} times those along the other is that axis alone: the few are a real but minor dependence
+   * (a ramp under Willy lifting the drawn row as X goes), not what the cell is.
    */
   private static void positions(Map<Integer, List<KeyWrite>> steps, Map<Integer, Map<Integer, List<KeyWrite>>> byKey,
                                 List<ScreenReach> reaches, List<Fact> facts, StringBuilder report) {
     Map<Integer, Integer> owner = new HashMap<>();
     steps.forEach((cell, writes) -> IntStream.range(0, writes.get(0).width()).forEach(i -> owner.put(cell + i & 0xFFFF, cell)));
     Map<Integer, Set<Integer>> columnAt = new TreeMap<>(), rowsAt = new TreeMap<>();
+    Map<Integer, Long> columnWrites = new HashMap<>(), rowWrites = new HashMap<>();
     for (ScreenReach r : reaches)
       if (!r.attributes()) {
+        r.horizontal().stream().filter(owner::containsKey).map(owner::get).distinct().forEach(c -> columnWrites.merge(c, r.writes(), Long::sum));
+        r.vertical().stream().filter(owner::containsKey).map(owner::get).distinct().forEach(c -> rowWrites.merge(c, r.writes(), Long::sum));
         r.horizontal().stream().filter(owner::containsKey).forEach(b -> columnAt.computeIfAbsent(r.pc(), p -> new TreeSet<>()).add(owner.get(b)));
         r.vertical().stream().filter(owner::containsKey).forEach(b -> rowsAt.computeIfAbsent(r.pc(), p -> new TreeSet<>()).add(owner.get(b)));
       }
@@ -150,6 +155,15 @@ public final class MovedByKeys implements Technique {
           axes.computeIfAbsent(cell, c -> new TreeSet<>()).add("y");
         sites.computeIfAbsent(cell, c -> new TreeSet<>()).add(pc);
       });
+    });
+    axes.forEach((cell, of) -> {
+      if (of.size() == 2) {
+        long column = columnWrites.getOrDefault(cell, 0L), rows = rowWrites.getOrDefault(cell, 0L);
+        if (column >= MOSTLY * rows)
+          of.remove("y");
+        else if (rows >= MOSTLY * column)
+          of.remove("x");
+      }
     });
     axes.forEach((cell, of) -> {
       String type = "position_" + String.join("", of);

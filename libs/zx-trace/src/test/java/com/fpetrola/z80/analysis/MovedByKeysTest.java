@@ -1589,6 +1589,27 @@ class MovedByKeysTest {
   }
 
   @Test
+  void aCellWritingMostlyTheColumnIsTheXEvenIfItReachesTheRowsSometimes() {
+    assertEquals(List.of("position_x@36864"), where(WALKS,
+        new ScreenReach(0x9100, false, List.of(0x9000), List.of(), List.of(), 400),
+        new ScreenReach(0x9200, false, List.of(0x9000), List.of(0x9000), List.of(), 100)));
+  }
+
+  @Test
+  void aCellWritingMostlyTheRowsIsTheYEvenIfItReachesTheColumnSometimes() {
+    assertEquals(List.of("position_y@36864"), where(WALKS,
+        new ScreenReach(0x9100, false, List.of(), List.of(0x9000), List.of(), 500),
+        new ScreenReach(0x9200, false, List.of(0x9000), List.of(), List.of(), 100)));
+  }
+
+  @Test
+  void aCellWritingBothAxesAlikeStaysBoth() {
+    assertEquals(List.of("position_xy@36864"), where(WALKS,
+        new ScreenReach(0x9100, false, List.of(0x9000), List.of(), List.of(), 300),
+        new ScreenReach(0x9200, false, List.of(), List.of(0x9000), List.of(), 100)));
+  }
+
+  @Test
   void aCellThatReachesOnlyTheAttributesIsNotAPosition() {
     assertEquals(List.of(), where(WALKS, new ScreenReach(0x9100, true, List.of(0x9000), List.of(), List.of(), 1)));
   }
