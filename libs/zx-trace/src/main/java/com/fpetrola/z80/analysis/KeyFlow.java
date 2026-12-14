@@ -148,7 +148,8 @@ public final class KeyFlow implements ExecutionListener {
   /** the place each candidate cell is, and the bits of the cell the keys moved: the ones that carry the place. */
   private final long[] place;
   private final int[] placeBits;
-  private final int[] lastRead = new int[0x10000], varied = new int[0x10000];
+  /** what each instruction last read in each page of memory, and the bits it has seen vary there. */
+  private final int[][] lastRead = new int[0x10000][], varied = new int[0x10000][];
   private final long[][] memReach = new long[0x10000][];
   /** how far the last byte each instruction copied landed from where it came. */
   private final int[] copyGap = new int[0x10000];
@@ -182,7 +183,6 @@ public final class KeyFlow implements ExecutionListener {
     Arrays.fill(memHops, NONE);
     Arrays.fill(regOrigin, -1);
     Arrays.fill(memOrigin, -1);
-    Arrays.fill(lastRead, -1);
     Arrays.fill(copyGap, -1);
     this.effects = new InstructionEffects(state);
     this.reads = effects.reads;
@@ -1050,14 +1050,24 @@ public final class KeyFlow implements ExecutionListener {
     return new Operand(keys, pressed, hops, read[1], read[0], 0xff, null);
   }
 
+  /**
+   * The bits this instruction has seen vary among the bytes it read at different addresses of the
+   * page of this one. A table lives in its own pages: a read out of it, a stray index, says nothing
+   * about how the table varies.
+   */
   private int variation(int[] read) {
     if (cells.length == 0)
       return 0;
-    int last = lastRead[pc];
+    if (lastRead[pc] == null) {
+      lastRead[pc] = new int[0x100];
+      varied[pc] = new int[0x100];
+      Arrays.fill(lastRead[pc], -1);
+    }
+    int page = read[0] >> 8, last = lastRead[pc][page];
     if (last >= 0 && last >> 8 != read[0])
-      varied[pc] |= (last ^ read[1]) & 0xff;
-    lastRead[pc] = read[0] << 8 | read[1] & 0xff;
-    return varied[pc];
+      varied[pc][page] |= (last ^ read[1]) & 0xff;
+    lastRead[pc][page] = read[0] << 8 | read[1] & 0xff;
+    return varied[pc][page];
   }
 
   /** whether a value read other than A's is there: for A op r the operand is r, not A. */

@@ -338,6 +338,38 @@ class ScreenReachTest {
     assertEquals(List.of(), reach.horizontal());
   }
 
+  static final int[] IX_AT_THE_ROW_OF_THE_CELL = {0x87, 0xDD, 0x6F, 0xDD, 0x26, 0x98, 0x0E, 0x05};       // ADD A,A, LD IXl,A, LD IXh,98, LD C,05
+  static final int[] ROW_START_OR_COLUMN = {0xDD, 0x7E, 0x00, 0xDD, 0x2C, 0xB1, 0xDD, 0x66, 0x00, 0xDD, 0x2C, 0x6F, 0x36, 0xFF};
+  // LD A,(IX+0), INC IXl, OR C, LD H,(IX+0), INC IXl, LD L,A, LD (HL),FF
+
+  @Test
+  void aRowStartReadFromATableAndJoinedToAColumnReachesOnlyTheVerticalBits() {
+    ScreenReach reach = theOne(program(READ_CELL, IX_AT_THE_ROW_OF_THE_CELL, ROW_START_OR_COLUMN), ROWS);
+    assertEquals(List.of(CELL), reach.vertical());
+    assertEquals(List.of(), reach.horizontal());
+  }
+
+  @Test
+  void aColumnReadFromATableAndJoinedToAConstantReachesTheHorizontalBits() {
+    ScreenReach reach = theOne(program(READ_CELL, IX_AT_THE_ROW_OF_THE_CELL, ROW_START_OR_COLUMN), COLUMNS);
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void aStrayIndexOutOfTheTableDoesNotSpoilWhatTheTableWasSeenToVary() {
+    int[] astrayTheFirstTwoTimes = {0x21, 0x01, 0x91, 0x34, 0x7E, 0xFE, 0x03, 0x3E, 0x97, 0x38, 0x02, 0x3E, 0x98, 0xDD, 0x67};
+    // LD HL,9101, INC (HL), LD A,(HL), CP 3, LD A,97, JR C over LD A,98, LD IXh,A: page 97 twice, then the table's
+    int[] ixLowAtTheRowOfTheCell = {0x87, 0xDD, 0x6F, 0x0E, 0x05};                            // ADD A,A, LD IXl,A, LD C,05
+    int[] whatIsOutOfTheTable = {0x9700, 0x00, 0x00, 0x1F, 0x92, 0x03, 0x92};                 // low bytes that vary in the column bits, away from the screen
+    IntUnaryOperator[] frames = {only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0)}; // the cell is 1, 2, 2 and 3
+    List<ScreenReach> reaches = MovedByKeysTest.flow(program(astrayTheFirstTwoTimes, READ_CELL, ixLowAtTheRowOfTheCell, ROW_START_OR_COLUMN),
+        new int[][]{ROWS, whatIsOutOfTheTable}, new int[]{CELL}, frames).screenReaches();
+    assertEquals(1, reaches.size(), reaches.toString());
+    assertEquals(List.of(CELL), reaches.get(0).vertical());
+    assertEquals(List.of(), reaches.get(0).horizontal());
+  }
+
   @Test
   void anAddressSavedInMemoryAndReloadedKeepsItsCells() {
     int[] saved = {0x6F, 0x26, 0x40, 0x22, 0x00, 0x91, 0x21, 0x00, 0x00, 0x2A, 0x00, 0x91, 0x36, 0xFF};
