@@ -21,6 +21,12 @@
     -->
 
     <dependencies>
+        <!-- the 128K model, so that a recording of a 128K starts paged as it was, with the plugins off too -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>device-spectrum128</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
             <artifactId>machines</artifactId>

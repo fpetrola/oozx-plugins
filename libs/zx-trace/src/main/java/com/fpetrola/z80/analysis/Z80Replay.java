@@ -18,6 +18,7 @@
 
 package com.fpetrola.z80.analysis;
 
+import com.fpetrola.oozx.rzx.PagedBanks;
 import com.fpetrola.oozx.rzx.RecordingStart;
 import com.fpetrola.z80.cpu.OOZ80;
 import com.fpetrola.z80.cpu.State;
@@ -32,6 +33,11 @@ import com.fpetrola.z80.minizx.emulation.MockedMemory;
  * The original game playing its recording on a bare OOZ80: 64K of memory, the recorded inputs,
  * no screen and no machine around it. What the trace hears of it is said by
  * {@link #listen}; the replay itself writes nothing anywhere.
+ *
+ * <p>A recording of a machine that pages its memory -a 128K- pages those 64K on OUT (7FFD) as the
+ * machine does ({@link PagedBanks}). What follows memory by address -the trace, the labels of
+ * {@link KeyFlow}- follows the address the processor sees: a bank paged in takes the place of the
+ * one that left under the same addresses, and what was said of those addresses stays with them.
  */
 public final class Z80Replay {
   private final RZXPlayerIO io = new RZXPlayerIO();
@@ -69,8 +75,12 @@ public final class Z80Replay {
         new com.fpetrola.z80.cpu.DefaultInstructionExecutor(state, false));
     ooz80.getInstructionFetcher().setClone(false);
     // the recording's start read by the emulator's own snapshot path (oozx-plugins), z80, szx or sna by its extension
-    RecordingStart.of(recording).startOn(state);
+    RecordingStart start = RecordingStart.of(recording);
+    start.startOn(state);
     io.setup(recording);
+    PagedBanks banks = start.banks();
+    if (banks != null)
+      io.addOutListener((port, value) -> banks.out(port, value, state.getMemory().getData()));
     frames = recording.getInputRecordingBlock().frames.size();
     cap = Math.min(frames, Integer.getInteger("max.frames", frames));
     System.out.println("RZX: " + name + " (" + frames + " frames"

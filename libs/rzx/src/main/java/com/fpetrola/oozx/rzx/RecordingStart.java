@@ -34,15 +34,20 @@ import java.nio.file.Path;
  * It is read the way a session reads it, through the machine's own snapshot path -- the recording carries its start
  * as a snapshot, z80, szx or sna by its extension -- so that what a bare processor starts from is exactly what the
  * emulator starts from. A machine is built only to read it and let go of; what is kept is what a processor needs:
- * the 64K it sees, ROM included, and the processor's own state, registers, pins and latches.
+ * the 64K it sees, ROM included, and the processor's own state, registers, pins and latches. A machine that pages
+ * through 7FFD also leaves its banks and its latch, so that the processor's 64K can be paged as the machine would
+ * ({@link #banks}).
  */
 public final class RecordingStart {
   private final int[] memory;
   private final State processor;
+  /** the banks of a machine that pages, or null for one that does not. */
+  private final PagedBanks banks;
 
-  private RecordingStart(int[] memory, State processor) {
+  private RecordingStart(int[] memory, State processor, PagedBanks banks) {
     this.memory = memory;
     this.processor = processor;
+    this.banks = banks;
   }
 
   public static RecordingStart of(RzxFile recording) {
@@ -66,10 +71,27 @@ public final class RecordingStart {
       int[] memory = new int[0x10000];
       for (int address = 0; address < memory.length; address++)
         memory[address] = loaded.getMemory().read(address) & 0xff;
-      return new RecordingStart(memory, loaded);
+      return new RecordingStart(memory, loaded, banksOf(speccy));
     } finally {
       speccy.end();
     }
+  }
+
+  private static PagedBanks banksOf(Speccy speccy) {
+    var model = speccy.machine.current;
+    if (!model.pagesThrough7ffd())
+      return null;
+    byte[][] ram = new byte[8][], rom = new byte[2][];
+    for (int page = 0; page < ram.length; page++)
+      ram[page] = speccy.banks.ram(page).bytes;
+    for (int page = 0; page < rom.length; page++)
+      rom[page] = speccy.banks.rom(page).bytes;
+    return new PagedBanks(ram, rom, model.paging().port7ffd());
+  }
+
+  /** The banks of the machine, paged by the latch it started with, for a processor of its own; null if it does not page. */
+  public PagedBanks banks() {
+    return banks == null ? null : banks.copy();
   }
 
   /**
