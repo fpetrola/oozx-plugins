@@ -94,7 +94,11 @@ public final class KeyFlow implements ExecutionListener {
   private final IntSupplier frame;
   private final List<KeyWrite> writes = new ArrayList<>();
   private boolean keeping = true;
-  private final Map<Integer, Z80OpcodeInfo> catalog = new HashMap<>();
+  /** what each address held the last time it ran: code that is rewritten, or paged, is another instruction in the same place. */
+  private record Known(Instruction instruction, Z80OpcodeInfo info) {
+  }
+
+  private final Map<Integer, Known> catalog = new HashMap<>();
 
   private final long[] regKeys = new long[SLOTS * 8], regPressed = new long[SLOTS * 8];
   private final long[][][] regStep = new long[SLOTS][][];
@@ -102,6 +106,14 @@ public final class KeyFlow implements ExecutionListener {
   private final int[] regHops = new int[SLOTS], regOrigin = new int[SLOTS];
   /** the bits of a register that are still those of the cell it was loaded from, as they were. */
   private final int[] regMask = new int[SLOTS];
+
+  /** the other cell a sum came from, and the keys of the rest of it: speed + X is X moved as much as X + speed is. */
+  private record Other(int origin, long[][] step) {
+  }
+
+  private final Other[] regOther = new Other[SLOTS];
+  /** what the next write of this instruction takes as its other cell. */
+  private Other other;
   private final long[] regWritten = new long[SLOTS];
   private final long[] memKeys = new long[0x10000 * 8], memPressed = new long[0x10000 * 8];
   private final int[] memHops = new int[0x10000];
@@ -151,6 +163,16 @@ public final class KeyFlow implements ExecutionListener {
   /** what each instruction last read in each page of memory, and the bits it has seen vary there. */
   private final int[][] lastRead = new int[0x10000][], varied = new int[0x10000][];
   private final long[][] memReach = new long[0x10000][];
+  /**
+   * The places of where a byte was put, travelling with it: a map whose square was chosen by the position,
+   * scanned later by a loop that draws each square where its turn falls, takes the position to the screen only
+   * through where the square was. First the column and the rows of the byte itself, which say nothing while it is
+   * only copied -the axes of a buffer are its own, not the screen's-; then those of the squares whose byte was used
+   * to find this one, which is the shape drawn for that square.
+   * Last, the same two steps for the places that fell on the column and the rows at once, which say no axis.
+   */
+  private final long[][] regArea = new long[SLOTS][], memArea = new long[0x10000][];
+  private long[] carried;
   /** how far the last byte each instruction copied landed from where it came. */
   private final int[] copyGap = new int[0x10000];
   private final Map<ScreenReach, Long> reaches = new LinkedHashMap<>();
@@ -202,7 +224,7 @@ public final class KeyFlow implements ExecutionListener {
 
   public List<ScreenReach> screenReaches() {
     return reaches.entrySet().stream().map(e -> new ScreenReach(e.getKey().pc(), e.getKey().attributes(), e.getKey().horizontal(),
-        e.getKey().vertical(), e.getKey().value(), e.getValue())).toList();
+        e.getKey().vertical(), e.getKey().value(), e.getKey().squares(), e.getValue())).toList();
   }
 
   @Override
@@ -288,7 +310,10 @@ public final class KeyFlow implements ExecutionListener {
     int next = ((AbstractInstruction) instruction).getNextPC();
     expected = next != -1 ? next & 0xffff : (pc + length) & 0xffff;
     spAfter = stackPointer.read();
-    Z80OpcodeInfo info = catalog.computeIfAbsent(pc, k -> Z80OpcodeInfo.of(instruction));
+    Known known = catalog.get(pc);
+    if (known == null || known.instruction != instruction)
+      catalog.put(pc, known = new Known(instruction, Z80OpcodeInfo.of(instruction)));
+    Z80OpcodeInfo info = known.info;
     merged = merging;
     merging = 0;
     for (int slot : info.readSlots)
@@ -296,8 +321,12 @@ public final class KeyFlow implements ExecutionListener {
         expire(slot);
     if (instruction instanceof ConditionalInstruction<?>)
       expire(F);
-    if (info.suppressMem && !info.bulk || instruction instanceof Push || instruction instanceof Pop
-        || instruction instanceof Call || instruction instanceof RST)
+    boolean stacked = info.suppressMem && !info.bulk || instruction instanceof Push || instruction instanceof Pop
+        || instruction instanceof Call || instruction instanceof RST;
+    other = null;
+    boolean calls = instruction instanceof Call || instruction instanceof RST;
+    carried = calls || instruction instanceof Exx || instruction instanceof Ex ? null : carriedBy(info, instruction instanceof Pop);
+    if (stacked)
       stack(instruction, info);
     else if (instruction instanceof In)
       in(info);
@@ -321,8 +350,68 @@ public final class KeyFlow implements ExecutionListener {
       loadPair(info);
     else
       union(instruction, info);
+    if (!(instruction instanceof Exx) && !(instruction instanceof Ex && stores.isEmpty() && dataReads().isEmpty()))
+      for (int slot : info.writeSlots)
+        if (slot < SLOTS && slot != F && !info.bulk && !(stacked && slot == Channels.R_SP))
+          regArea[slot] = carried;
+    carried = null;
     if (instruction instanceof ConditionalInstruction<?> conditional && map.decides(pc))
       decide(conditional, info);
+  }
+
+  /**
+   * The area of what this instruction reads: that of the values as it is, and that of what made the address of
+   * a byte read as the squares it was found by. A POP reads where SP points, which a drawing sets on the shape
+   * it is about to take.
+   */
+  private long[] carriedBy(Z80OpcodeInfo info, boolean pops) {
+    if (cells.length == 0)
+      return null;
+    long[] area = null;
+    List<int[]> data = dataReads();
+    for (int slot : info.readSlots)
+      if (slot < SLOTS && slot != F && slot != Channels.R_SP && regArea[slot] != null) {
+        if ((info.valReads >> slot & 1) == 1 && !info.bulk)
+          area = merge(area, regArea[slot]);
+        if ((info.addrReads >> slot & 1) == 1 && !data.isEmpty())
+          area = merge(area, found(regArea[slot]));
+      }
+    for (int[] read : data)
+      area = held(area, read[0]);
+    if (pops) {
+      if (regArea[Channels.R_SP] != null)
+        area = merge(area, found(regArea[Channels.R_SP]));
+      area = held(held(area, sp & 0xffff), sp + 1 & 0xffff);
+    }
+    return area;
+  }
+
+  /**
+   * A byte of the screen brings only where it is: the squares it was drawn for have arrived, and what is drawn over
+   * it is not drawn for them. A byte of anywhere else whose column and rows both come from one place is not in a map
+   * laid out as the screen is, 32 to a row, and where it was put says neither axis of that place, only that it chose it.
+   */
+  private long[] held(long[] area, int address) {
+    boolean screen = address >= 0x4000 && address < 0x5B00;
+    if (memReach[address] != null) {
+      long column = memReach[address][0], rows = memReach[address][1], mixed = screen ? 0 : column & rows;
+      area = merge(area, new long[]{column & ~mixed, rows & ~mixed, 0, 0, mixed, 0});
+    }
+    return memArea[address] == null || screen ? area : merge(area, memArea[address]);
+  }
+
+  /** what is read at an address made with a byte of that area. */
+  private static long[] found(long[] area) {
+    return new long[]{0, 0, area[0] | area[2], area[1] | area[3], 0, area[4] | area[5]};
+  }
+
+  private static long[] merge(long[] area, long[] more) {
+    if (area == null)
+      return more.clone();
+    long[] both = new long[more.length];
+    for (int i = 0; i < both.length; i++)
+      both[i] = area[i] | more[i];
+    return both;
   }
 
   // ---------------- the stretches a decision on keys governs ----------------
@@ -743,19 +832,28 @@ public final class KeyFlow implements ExecutionListener {
     boolean known = !cp && (xv + yv + carry & all) == written(sixteen ? pair : null, slot);
     long[][] whole = known && flagless ? null : ripple(x, y, chain, chainPressed), sum = known ? ripple(x, y, chain, chainPressed, xv, yv, carry, same, subtracts) : whole;
     long[][] split = base == null ? null : known ? ripple(xs, ys, chain, chainPressed, xv, yv, carry, same, subtracts) : ripple(xs, ys, chain, chainPressed);
+    // two cells added: either may be the one that moves, which only where it is stored will tell
+    boolean both = adds && !same && xOwns && yOwns;
+    Operand yStep = both ? y.stepOnly() : null;
+    long[][] beyondY = !both ? null : known ? ripple(x, yStep, chain, chainPressed, xv, yv, carry, false, false) : ripple(x, yStep, chain, chainPressed);
     long[] keys = sum[0], pressed = sum[1], out = known ? sum[2] : null;
     int hops = Math.min(Math.min(x.hops, y.hops), carries ? regHops[F] : NONE);
     if (sixteen) {
       for (int half = 0; half < 2; half++) {
         int reg = pair[1 - half], origin = regOrigin[reg] >= 0 || !adds ? regOrigin[reg] : originOfTheOther(info, reg);
+        other = !both || regOrigin[addend[1 - half]] < 0 ? null : new Other(regOrigin[addend[1 - half]], new long[][]{slice(beyondY[0], half), slice(beyondY[1], half)});
         setReg(reg, slice(keys, half), slice(pressed, half), split == null ? null : new long[][]{slice(split[0], half), slice(split[1], half)}, hops, origin);
       }
+      other = null;
       if (!flagless)
         flagsFrom(carries ? CARRY16 : SUM16, whole[0], whole[1], whole[0], whole[1], out, hops);
       return;
     }
+    if (both)
+      other = new Other(y.origin, new long[][]{beyondY[0], beyondY[1]});
     if (!cp)
       writeTarget(slot, keys, pressed, split, hops, x.origin >= 0 || !adds ? x.origin : originOfTheOther(info, slot));
+    other = null;
     if (!flagless)
       flagsFrom(step ? STEP : SUM, whole[0], whole[1], cp ? y.keys : whole[0], cp ? y.pressed : whole[1], out, hops);
   }
@@ -786,6 +884,12 @@ public final class KeyFlow implements ExecutionListener {
       regKeys[b * 8 + bit] = k;
       regPressed[b * 8 + bit] = p;
     }
+    long[] ar = regArea[a];
+    regArea[a] = regArea[b];
+    regArea[b] = ar;
+    Other ot = regOther[a];
+    regOther[a] = regOther[b];
+    regOther[b] = ot;
     long[][] st = regStep[a];
     regStep[a] = regStep[b];
     regStep[b] = st;
@@ -810,9 +914,18 @@ public final class KeyFlow implements ExecutionListener {
   private void load(Z80OpcodeInfo info) {
     Operand source = operand(info);
     int target = target(info);
+    other = dataReads().isEmpty() ? otherOfTheValue(info) : null;
     writeTarget(target, source.keys, source.pressed, source.step, source.hops, source.origin);
     if (target >= 0 && target < SLOTS)
       regMask[target] = source.origin < 0 ? 0 : source.mask;
+  }
+
+  /** the other cell of the one register a load takes its value from. */
+  private Other otherOfTheValue(Z80OpcodeInfo info) {
+    for (int slot : info.readSlots)
+      if (slot < SLOTS && slot != F && (info.valReads >> slot & 1) == 1)
+        return regOther[slot];
+    return null;
   }
 
   /** a load of a pair: each byte travels to its half, and a pair stored back where it came from is one write of 16 bits. */
@@ -824,8 +937,15 @@ public final class KeyFlow implements ExecutionListener {
       int lowSlot = pair == null ? -1 : pair[1], highSlot = pair == null ? -1 : pair[0];
       Operand lo = lowSlot < 0 ? nothing(8) : register(lowSlot), hi = highSlot < 0 ? nothing(8) : register(highSlot);
       int lowOrigin = lowSlot < 0 ? -1 : regOrigin[lowSlot], highOrigin = highSlot < 0 ? -1 : regOrigin[highSlot];
+      Other lowOther = lowSlot < 0 ? null : regOther[lowSlot], highOther = highSlot < 0 ? null : regOther[highSlot];
+      if (lowOther != null && highOther != null && !descends(lowOrigin, low[0]) && descends(lowOther.origin, low[0]) && descends(highOther.origin, high[0])) {
+        lowOrigin = lowOther.origin;
+        highOrigin = highOther.origin;
+      }
       if (!carried(low, high)) {
+        other = lowSlot < 0 ? null : regOther[lowSlot];
         setMem(low, lo.keys, lo.pressed, lo.step, lo.hops, lowOrigin);
+        other = highSlot < 0 ? null : regOther[highSlot];
         setMem(high, hi.keys, hi.pressed, hi.step, hi.hops, highOrigin);
         return;
       }
@@ -1138,6 +1258,7 @@ public final class KeyFlow implements ExecutionListener {
     regOrigin[slot] = origin;
     regMask[slot] = 0;
     regWritten[slot] = serial;
+    regOther[slot] = other;
   }
 
   private long[] stretched(long[] bits, long stretch) {
@@ -1148,6 +1269,10 @@ public final class KeyFlow implements ExecutionListener {
   }
 
   private void setMem(int[] store, long[] keys, long[] pressed, long[][] step, int hops, int origin) {
+    if (other != null && !descends(origin, store[0]) && descends(other.origin, store[0])) {
+      origin = other.origin;
+      step = other.step;
+    }
     boolean self = keeps(store[0], origin);
     long all = self && step != null ? label(store[0], step[0], step[1], hops, origin) : label(store[0], keys, pressed, hops, origin);
     if (keeping && all != 0 && store[1] != store[2])
@@ -1168,7 +1293,7 @@ public final class KeyFlow implements ExecutionListener {
   private void reach(int address, long value, int origin) {
     if (cells.length == 0)
       return;
-    Z80OpcodeInfo info = catalog.get(pc);
+    Z80OpcodeInfo info = catalog.get(pc).info;
     boolean keepsTheLayout = origin == address;
     if (origin >= 0 && origin != address) {
       int gap = address - origin & 0xffff;
@@ -1182,9 +1307,16 @@ public final class KeyFlow implements ExecutionListener {
           for (int b = 0; b < 8; b++)
             if (half * 8 + b < 13)
               area[half * 8 + b < 5 ? 0 : 1] |= regKeys[pair[1 - half] * 8 + b];
-    memReach[address] = ((area[0] | area[1]) & ~KEYS) != 0 ? area : null;
-    if (address >= 0x4000 && address < 0x5B00 && ((area[0] | area[1] | value) & ~KEYS) != 0)
-      reaches.merge(new ScreenReach(pc, address >= 0x5800, cellsOf(area[0]), cellsOf(area[1]), cellsOf(value), 0), 1L, Long::sum);
+    memReach[address] = ((area[0] | area[1]) & ~KEYS) != 0 ? area.clone() : null;
+    memArea[address] = carried;
+    long squares = 0;
+    if (carried != null) {
+      area[0] |= carried[2];
+      area[1] |= carried[3];
+      squares = carried[5];
+    }
+    if (address >= 0x4000 && address < 0x5B00 && ((area[0] | area[1] | value | squares) & ~KEYS) != 0)
+      reaches.merge(new ScreenReach(pc, address >= 0x5800, cellsOf(area[0]), cellsOf(area[1]), cellsOf(value), cellsOf(squares), 0), 1L, Long::sum);
   }
 
   private List<Integer> cellsOf(long places) {

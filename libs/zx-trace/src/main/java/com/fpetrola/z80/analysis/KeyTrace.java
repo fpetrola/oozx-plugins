@@ -19,8 +19,10 @@
 package com.fpetrola.z80.analysis;
 
 import com.fpetrola.z80.ide.rzx.RzxFile;
+import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.method.Trace.KeyWrite;
 import com.fpetrola.z80.method.Trace.ScreenReach;
+import com.fpetrola.z80.spy.ExecutionListener;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -130,6 +132,30 @@ public final class KeyTrace {
       pool.shutdown();
     }
     return new Reached(reaches, cells.length - batches.stream().mapToInt(batch -> batch.length).sum());
+  }
+
+  /** one more replay, looking at those bytes as each frame starts: {frame, value of each} where any had changed. */
+  public List<int[]> held(int... cells) {
+    Z80Replay replay = new Z80Replay(recording);
+    List<int[]> held = new ArrayList<>();
+    int[] memory = replay.state().getMemory().getData();
+    replay.play(new ExecutionListener() {
+      private int frame = -1;
+
+      @Override
+      public void beforeExecution(Instruction instruction) {
+        if (replay.frame() == frame)
+          return;
+        frame = replay.frame();
+        int[] now = new int[cells.length + 1];
+        now[0] = frame;
+        for (int i = 0; i < cells.length; i++)
+          now[i + 1] = memory[cells[i] & 0xffff] & 0xff;
+        if (held.isEmpty() || !Arrays.equals(held.get(held.size() - 1), 1, now.length, now, 1, now.length))
+          held.add(now);
+      }
+    });
+    return held;
   }
 
   public Reached screenReaches() {

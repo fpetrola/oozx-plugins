@@ -1655,4 +1655,83 @@ class MovedByKeysTest {
     KeyWrite pointer = new KeyWrite(0, 0x8000, 0x9000, 2, 0x6005, 0x6006, true, 1L << 10, 1L << 10, 0, List.of());
     assertEquals(List.of("position_xy@36864"), where(List.of(pointer), reach(0x9100, List.of(0x9000), List.of(0x9001))));
   }
+
+  /** a player kept twice, as in Saboteur: 9000 = 30*Y + X + 1 is what draws, 9010 the Y and 9011 the X; the keys were seen moving each once. */
+  static final List<KeyWrite> KEPT_TWICE = List.of(wide(0x9000, 10, 152, 153), step(0x9010, 12, 5, 6), step(0x9011, 10, 1, 2));
+  static final int[][] WALK = {{0, 1, 5}, {10, 2, 5}, {20, 2, 6}, {30, 3, 6}, {40, 3, 7}, {50, 4, 7}, {60, 4, 9}, {70, 5, 9}};
+
+  static KeyWrite wide(int cell, int key, int before, int after) {
+    return new KeyWrite(0, 0x8000, cell, 2, before, after, true, 1L << key, 1L << key, 0, List.of());
+  }
+
+  /** the positions, when each {frame, x, y} was what the cells held, the drawn one adding up. */
+  static List<Fact> keptTwice(List<KeyWrite> writes, int[][] places) {
+    return heldAs(writes, Arrays.stream(places).map(p -> new int[]{p[0], 30 * p[2] + p[1] + 1, p[2], p[1]}).toArray(int[][]::new));
+  }
+
+  /** each {frame, drawn, y, x}; 9012 is always what 9011 is. */
+  static List<Fact> heldAs(List<KeyWrite> writes, int[][] held) {
+    return heldAs(reach(0x9100, List.of(0x9000), List.of(0x9000)), writes, held);
+  }
+
+  static List<Fact> heldAs(ScreenReach packed, List<KeyWrite> writes, int[][] held) {
+    KeyedTrace trace = new KeyedTrace(new AnalysisDB(), writes, List.of(packed), cells -> Arrays.stream(held).map(h -> IntStream.concat(IntStream.of(h[0]),
+        Arrays.stream(cells).map(c -> c == 0x9000 ? h[1] & 0xff : c == 0x9001 ? h[1] >> 8 : c == 0x9010 ? h[2] : h[3])).toArray()).toList());
+    return new MovedByKeys().run(Capture.onlyTrace(trace), Blackboard.EMPTY).facts().stream().filter(f -> f.type().startsWith("position_"))
+        .sorted(java.util.Comparator.comparingInt(Fact::lo)).toList();
+  }
+
+  static List<String> named(List<Fact> facts) {
+    return facts.stream().map(f -> f.type() + "@" + f.lo()).toList();
+  }
+
+  static final List<String> ALL_THREE = List.of("position_xy@36864", "position_y@36880", "position_x@36881"), ONLY_THE_DRAWN = List.of("position_xy@36864");
+
+  @Test
+  void theXAndTheYOfAPositionKeptTwiceAreToldFromTheOneThatDraws() {
+    List<Fact> found = keptTwice(KEPT_TWICE, WALK);
+    assertEquals(ALL_THREE, named(found));
+    assertTrue(found.stream().allMatch(f -> f.proof().holds()), found.toString());
+  }
+
+  @Test
+  void aCellThatChoosesASquareOfAnotherLayoutIsThePositionOnlyWhenItAddsUp() {
+    ScreenReach square = new ScreenReach(0x9100, false, List.of(), List.of(), List.of(), List.of(0x9000), 1);
+    int[][] adding = {{0, 152, 5, 1}, {10, 153, 5, 2}, {20, 183, 6, 2}, {30, 184, 6, 3}, {40, 214, 7, 3}, {50, 215, 7, 4}};
+    assertEquals(ALL_THREE, named(heldAs(square, KEPT_TWICE, adding)));
+    int[][] failing = {{0, 152, 5, 1}, {10, 153, 5, 2}, {20, 183, 6, 2}, {30, 184, 6, 3}, {40, 214, 7, 3}, {50, 214, 7, 4}};
+    assertEquals(List.of(), named(heldAs(square, KEPT_TWICE, failing)));
+  }
+
+  @Test
+  void aSumThatFailsOnceIsNotThePosition() {
+    int[][] held = {{0, 152, 5, 1}, {10, 153, 5, 2}, {20, 183, 6, 2}, {30, 184, 6, 3}, {40, 214, 7, 3}, {50, 214, 7, 4}};
+    assertEquals(ONLY_THE_DRAWN, named(heldAs(KEPT_TWICE, held)));
+  }
+
+  @Test
+  void aYOfTwoValuesOnlySolvesTheWidthAndProvesNothing() {
+    assertEquals(ONLY_THE_DRAWN, named(keptTwice(KEPT_TWICE, new int[][]{{0, 1, 5}, {10, 2, 5}, {20, 3, 5}, {30, 3, 6}, {40, 4, 6}})));
+  }
+
+  @Test
+  void anXAsWideAsTheRowIsNoColumnOfIt() {
+    assertEquals(ONLY_THE_DRAWN, named(keptTwice(KEPT_TWICE, new int[][]{{0, 1, 5}, {10, 40, 5}, {20, 40, 6}, {30, 3, 7}})));
+  }
+
+  @Test
+  void aPositionBeingWrittenIsNotLookedAtUntilItSettles() {
+    // the drawn one had moved by the start of frame 80, the X only by that of frame 81
+    int[][] held = {{0, 152, 5, 1}, {10, 153, 5, 2}, {20, 183, 6, 2}, {40, 214, 7, 3}, {80, 215, 7, 3}, {81, 215, 7, 4}};
+    assertEquals(ALL_THREE, named(heldAs(KEPT_TWICE, held)));
+  }
+
+  @Test
+  void twoCellsThatAreTheSameXAreToldAmbiguous() {
+    List<KeyWrite> writes = new ArrayList<>(KEPT_TWICE);
+    writes.add(step(0x9012, 10, 1, 2));
+    List<Fact> xs = keptTwice(writes, WALK).stream().filter(f -> f.type().equals("position_x")).toList();
+    assertEquals(List.of(0x9011, 0x9012), xs.stream().map(Fact::lo).toList());
+    assertTrue(xs.stream().noneMatch(f -> f.proof().holds()), xs.toString());
+  }
 }

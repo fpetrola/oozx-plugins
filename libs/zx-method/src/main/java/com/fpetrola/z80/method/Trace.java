@@ -441,11 +441,27 @@ public interface Trace {
     return java.util.List.of();
   }
 
+  /**
+   * {@code squares}: the cells that chose what is drawn by a square of a map that is not laid out as the screen is, so
+   * that they reach the drawing and nothing tells along which axis.
+   */
   record ScreenReach(int pc, boolean attributes, java.util.List<Integer> horizontal, java.util.List<Integer> vertical,
-                     java.util.List<Integer> value, long writes) {
+                     java.util.List<Integer> value, java.util.List<Integer> squares, long writes) {
+    public ScreenReach(int pc, boolean attributes, java.util.List<Integer> horizontal, java.util.List<Integer> vertical,
+                       java.util.List<Integer> value, long writes) {
+      this(pc, attributes, horizontal, vertical, value, java.util.List.of(), writes);
+    }
   }
 
   default java.util.List<ScreenReach> screenReaches() {
+    return java.util.List.of();
+  }
+
+  /**
+   * What those bytes of memory held, whoever wrote them: {@code {frame, value of each}}, one for each frame that found
+   * any of them changed, in order. Empty when the trace cannot replay.
+   */
+  default java.util.List<int[]> heldBy(int... cells) {
     return java.util.List.of();
   }
 

@@ -447,4 +447,77 @@ class ScreenReachTest {
     assertEquals(List.of(), forgetting.writes());
     assertEquals(keeping.screenReaches(), forgetting.screenReaches());
   }
+
+  /** a square of the map at 9100 chosen by the cell, and the square 9101 read as the scan that draws the map would. */
+  static final int[] PUT_IN_THE_MAP = {0x6F, 0x26, 0x91, 0x36, 0x05}, SCAN = {0x3A, 0x01, 0x91}; // LD L,A; LD H,91; LD (HL),5 - LD A,(9101)
+  static final int[] DRAW_AT_A_FIXED_PLACE = {0x32, 0x03, 0x40};                                   // LD (4003),A
+
+  static final int[] SHAPE = {0x6F, 0x26, 0x92, 0x7E};                                             // LD L,A; LD H,92; LD A,(HL)
+
+  @Test
+  void aSquareOfAMapPutWhereTheCellSaysTakesItToTheShapeTheScanDrawsForIt() {
+    ScreenReach reach = theOne(program(READ_CELL, COLUMN, PUT_IN_THE_MAP, SCAN, SHAPE, DRAW_AT_A_FIXED_PLACE));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void aShapeTakenWithPopFromWhereTheSquareSaysIsStillOfThatSquare() {
+    int[] shape = {0x6F, 0x26, 0x92, 0xED, 0x73, 0x00, 0x93, 0xF9, 0xD1, 0xED, 0x7B, 0x00, 0x93, 0x7B}; // LD L,A; LD H,92; LD (9300),SP; LD SP,HL; POP DE; LD SP,(9300); LD A,E
+    ScreenReach reach = theOne(program(READ_CELL, COLUMN, PUT_IN_THE_MAP, SCAN, shape, DRAW_AT_A_FIXED_PLACE));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+  }
+
+  @Test
+  void whatIsMixedWithAShapeAlreadyOnTheScreenIsNotDrawnForItsSquare() {
+    int[] mix = {0x3A, 0x03, 0x40, 0xEE, 0x01, 0x32, 0x03, 0x40}; // LD A,(4003); XOR 1; LD (4003),A
+    ScreenReach reach = theOne(program(READ_CELL, COLUMN, PUT_IN_THE_MAP, SCAN, SHAPE, DRAW_AT_A_FIXED_PLACE, mix));
+    assertEquals(List.of(CELL), reach.horizontal());
+  }
+
+  @Test
+  void aSquareOfAMapNotLaidOutAsTheScreenSaysNoAxis() {
+    int[] thirtyThreeTimes = {0x47, 0x0F, 0x0F, 0x0F, 0xB0}, scan = {0x3A, 0x21, 0x91}; // LD B,A; RRCA x3; OR B - LD A,(9121)
+    ScreenReach reach = theOne(program(READ_CELL, COLUMN, thirtyThreeTimes, PUT_IN_THE_MAP, scan, SHAPE, DRAW_AT_A_FIXED_PLACE));
+    assertEquals(List.of(), reach.horizontal());
+    assertEquals(List.of(), reach.vertical());
+    assertEquals(List.of(CELL), reach.squares());
+  }
+
+  @Test
+  void aSquareTheCellNeverPutBringsNothing() {
+    int[] another = {0x3A, 0x20, 0x91}; // LD A,(9120)
+    assertEquals(List.of(), reaches(program(READ_CELL, COLUMN, PUT_IN_THE_MAP, another, SHAPE, DRAW_AT_A_FIXED_PLACE)));
+  }
+
+  @Test
+  void anAddressThatHoldsAnotherInstructionLaterIsFollowedAsTheOneItHolds() {
+    int[] nopThenExchange = {0x00, 0x3E, 0xE3, 0x32, 0x10, 0x80}; // 8010 NOP; LD A,E3; LD (8010),A: from the second frame, EX (SP),HL
+    ScreenReach reach = theOne(program(nopThenExchange, READ_CELL, COLUMN, A_TO_L, H_BITMAP, STORE_FF));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(3, reach.writes());
+  }
+
+  /** the cell the key moves, 9000, is the speed; 9010 is what it moves, told in the two frames the key is down. */
+  static List<Boolean> selfWritesOf(int cell, int... body) {
+    return MovedByKeysTest.flow(program(body), new int[0][], new int[0], FRAMES).writes().stream().filter(w -> w.address() == cell).map(w -> w.self()).toList();
+  }
+
+  @Test
+  void aCellAddedToItsSpeedIsMovedByItWhicheverIsAddedToTheOther() {
+    assertEquals(List.of(true, true), selfWritesOf(0x9010, 0x3A, 0x00, 0x90, 0x21, 0x10, 0x90, 0x86, 0x77));       // LD A,(9000); LD HL,9010; ADD A,(HL); LD (HL),A
+    assertEquals(List.of(true, true), selfWritesOf(0x9010, 0x3A, 0x10, 0x90, 0x21, 0x00, 0x90, 0x86, 0x32, 0x10, 0x90)); // the other way round
+  }
+
+  @Test
+  void aWordAddedToItsSpeedAndStoredByteByByteIsMovedByIt() {
+    // LD DE,(9010); LD HL,(9000); ADD HL,DE; LD DE,9010; LD A,L; LD (DE),A; INC DE; LD A,H; LD (DE),A: what compiled C does (Uwol)
+    assertEquals(List.of(true, true), selfWritesOf(0x9010, 0xED, 0x5B, 0x10, 0x90, 0x2A, 0x00, 0x90, 0x19, 0x11, 0x10, 0x90, 0x7D, 0x12, 0x13, 0x7C, 0x12));
+  }
+
+  @Test
+  void aSumStoredInAThirdCellIsMovedByNeither() {
+    assertEquals(List.of(false, false), selfWritesOf(0x9020, 0x3A, 0x00, 0x90, 0x21, 0x10, 0x90, 0x86, 0x32, 0x20, 0x90));
+  }
 }

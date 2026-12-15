@@ -22,14 +22,22 @@ import com.fpetrola.z80.method.Trace.KeyWrite;
 import com.fpetrola.z80.method.Trace.ScreenReach;
 
 import java.util.List;
+import java.util.function.Function;
 
 /** A trace that also followed the keys: what {@link AnalysisTrace} answers, plus the writes they reached. */
 public final class KeyedTrace extends AnalysisTrace {
   private final List<KeyWrite> keyWrites;
   private final List<ScreenReach> screenReaches;
+  private final Function<int[], List<int[]>> held;
 
   public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<ScreenReach> screenReaches) {
+    this(db, keyWrites, screenReaches, cells -> List.of());
+  }
+
+  /** {@code held} tells what some bytes held frame by frame, when someone asks: {@link KeyTrace#held}. */
+  public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<ScreenReach> screenReaches, Function<int[], List<int[]>> held) {
     super(db);
+    this.held = held;
     this.keyWrites = keyWrites;
     this.screenReaches = screenReaches;
   }
@@ -37,6 +45,11 @@ public final class KeyedTrace extends AnalysisTrace {
   @Override
   public List<ScreenReach> screenReaches() {
     return screenReaches;
+  }
+
+  @Override
+  public List<int[]> heldBy(int... cells) {
+    return held.apply(cells);
   }
 
   @Override
