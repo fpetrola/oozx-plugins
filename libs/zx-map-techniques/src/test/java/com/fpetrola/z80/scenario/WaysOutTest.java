@@ -78,6 +78,18 @@ class WaysOutTest {
     sides();
   }
 
+  /** Finders Keepers: the door of the next room is at another height. The room drawn again tells it from a fall to the other side of the same one. */
+  @Test
+  void theNextRoomMayBeComeIntoAtAnotherHeight() {
+    room(1);
+    walk(8, 240, 60);
+    leave("right", 2, 8, 100);
+    walk(8, 240, 100);
+    at(8, 60);
+    walk(8, 100, 60);
+    sides();
+  }
+
   private void sides() {
     Timeline timeline = game.build();
     WaysOut out = new WaysOut(timeline, new PlayerPosition.Kept() {

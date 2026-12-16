@@ -79,11 +79,14 @@ public final class WaysOut {
     for (int at = 1; at < ticks; at++) {
       int sideways = leap(column[at - 1], column[at], least[0], most[0], 2), upOrDown = leap(row[at - 1], row[at], least[1], most[1], 15);
       // a way out is walked out by: the last step taken along it went towards the side left by
-      if (sideways != 0 && sideways != goingAcross || upOrDown != 0 && upOrDown != goingDown)
-        sideways = upOrDown = 0;
-      // and the player comes in where they went out: along the side left by they are no further than a step away
-      if (sideways != 0 && Math.abs(row[at] - row[at - 1]) >= 16 || upOrDown != 0 && Math.abs(column[at] - column[at - 1]) > 2)
-        sideways = upOrDown = 0;
+      sideways = sideways == goingAcross ? sideways : 0;
+      upOrDown = upOrDown == goingDown ? upOrDown : 0;
+      // and the player comes in where they went out: along the side left by they are no further than a step away, unless the
+      // whole screen is drawn again then, as the door they come in by may be at another height: Finders Keepers
+      if (!drawnAgain(at) && !drawnAgain(at - 1)) {
+        sideways = Math.abs(row[at] - row[at - 1]) < 16 ? sideways : 0;
+        upOrDown = Math.abs(column[at] - column[at - 1]) <= 2 ? upOrDown : 0;
+      }
       if (Math.abs(column[at] - column[at - 1]) <= 2 && column[at] != column[at - 1])
         goingAcross = Integer.signum(column[at] - column[at - 1]);
       if (Math.abs(row[at] - row[at - 1]) < 16 && row[at] != row[at - 1])
