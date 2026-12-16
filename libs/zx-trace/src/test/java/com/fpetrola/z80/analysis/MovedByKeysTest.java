@@ -544,6 +544,28 @@ class MovedByKeysTest {
     assertEquals(List.of("Q@37120 [1]"), moved(writes, "moved_by_key"));
   }
 
+  /** Exolon 82D2-823A: the key leaves 1 in a byte, X = byte + X, and the player is drawn between the sum and the store. */
+  @Test
+  void aCellAddedToItsStepIsStillItselfAfterAPushAndAPop() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x17,             // 8007 JR NZ,8020
+        0x3E, 0x01,             // 8009 LD A,1        the step the key chose
+        0x32, 0x00, 0x91,       // 800B LD (9100),A
+        0xED, 0x5B, 0x00, 0x90, // 800E LD DE,(9000)  the X and the Y
+        0x3A, 0x00, 0x91,       // 8012 LD A,(9100)
+        0x83,                   // 8015 ADD A,E
+        0x5F,                   // 8016 LD E,A
+        0xD5,                   // 8017 PUSH DE
+        0x11, 0x00, 0x00,       // 8018 LD DE,0
+        0xD1,                   // 801B POP DE
+        0xED, 0x53, 0x00, 0x90, // 801C LD (9000),DE
+        0x18, 0xDE};            // 8020 JR 8000
+    assertSelfSteps(follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1)), 1);
+  }
+
   @Test
   void aKeyThatPicksAnEntryOfATableOfStatesMovesThroughTheState() {
     int[] program = new int[0x40];
@@ -1455,6 +1477,37 @@ class MovedByKeysTest {
     List<KeyWrite> writes = follow(program, kempston(0), kempston(1), kempston(1), kempston(0), kempston(2), kempston(2));
     assertEquals(List.of(1), stepsOf(writes, 0x9000, Keys.KEMPSTON));
     assertEquals(List.of(-1), stepsOf(writes, 0x9000, Keys.KEMPSTON + 1));
+  }
+
+  @Test
+  void theJoystickIsReadAtAnyOddPortWithA5Low() {
+    int[] program = {
+        0xDB, 0xDF,             // 8000 IN A,(DF)     Kempston, as Phantomas
+        0x06, 0x00,             // 8002 LD B,0
+        0xCB, 0x47,             // 8004 BIT 0,A       right
+        0x20, 0x02,             // 8006 JR NZ,800A    pressed: over the mark
+        0xCB, 0xC8,             // 8008 SET 1,B       not pressed: marked
+        0xCB, 0x4F,             // 800A BIT 1,A       left
+        0x20, 0x02,             // 800C JR NZ,8010
+        0xCB, 0xD0,             // 800E SET 2,B
+        0xCB, 0x48,             // 8010 BIT 1,B       right not marked is right pressed
+        0x20, 0x07,             // 8012 JR NZ,801B
+        0x3A, 0x00, 0x90,       // 8014 LD A,(9000)
+        0x3C,                   // 8017 INC A
+        0x32, 0x00, 0x90,       // 8018 LD (9000),A
+        0xCB, 0x50,             // 801B BIT 2,B
+        0x20, 0x07,             // 801D JR NZ,8026
+        0x3A, 0x00, 0x90,       // 801F LD A,(9000)
+        0x3D,                   // 8022 DEC A
+        0x32, 0x00, 0x90,       // 8023 LD (9000),A
+        0x18, 0xD8};            // 8026 JR 8000
+    List<KeyWrite> writes = follow(program, atDF(0), atDF(1), atDF(1), atDF(0), atDF(2), atDF(2));
+    assertEquals(List.of(1), stepsOf(writes, 0x9000, Keys.KEMPSTON));
+    assertEquals(List.of(-1), stepsOf(writes, 0x9000, Keys.KEMPSTON + 1));
+  }
+
+  private static IntUnaryOperator atDF(int value) {
+    return p -> (p & 0xff) == 0xdf ? value : 0xff;
   }
 
   @Test

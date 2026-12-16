@@ -47,6 +47,21 @@ public final class Z80Replay {
   /** -Dmax.frames=N: only the first N frames, so a long recording of a heavy game can be tried in a fraction of the time. */
   private final int cap;
 
+  /** the memory of the machine: once the ROM is in, what is written below 4000 goes nowhere. */
+  private static final class MemoryWithRom extends MockedMemory {
+    private boolean romIn;
+
+    private MemoryWithRom() {
+      super(true);
+    }
+
+    @Override
+    public void write(int address, int value) {
+      if (!romIn || (address & 0xffff) >= 0x4000)
+        super.write(address, value);
+    }
+  }
+
   public Z80Replay(String rzxPath) throws Exception {
     this(new RzxParser().parseFile(rzxPath), rzxPath);
   }
@@ -64,7 +79,8 @@ public final class Z80Replay {
         return new com.fpetrola.z80.minizx.emulation.ObservableRRegister();
       }
     }.createBank();
-    state = new State(io, bank, new MockedMemory(true));
+    MemoryWithRom memory = new MemoryWithRom();
+    state = new State(io, bank, memory);
     io.setPc(state.getPc());
     io.setAcceptsInterrupt(state::isIff1);
     // Z80Factory no existe en alu: la CPU se arma a mano. Clone y prefetch van en false por el
@@ -77,6 +93,7 @@ public final class Z80Replay {
     // the recording's start read by the emulator's own snapshot path (oozx-plugins), z80, szx or sna by its extension
     RecordingStart start = RecordingStart.of(recording);
     start.startOn(state);
+    memory.romIn = true;
     io.setup(recording);
     PagedBanks banks = start.banks();
     if (banks != null)

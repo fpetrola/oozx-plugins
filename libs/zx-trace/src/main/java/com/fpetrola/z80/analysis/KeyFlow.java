@@ -119,6 +119,8 @@ public final class KeyFlow implements ExecutionListener {
   private final int[] memHops = new int[0x10000];
   /** where a byte pushed came from, so that what is popped is still the cell it was loaded from. */
   private final int[] memOrigin = new int[0x10000];
+  /** the other cell of a byte pushed: a sum saved while something else runs is still the sum. */
+  private final Other[] memOther = new Other[0x10000];
   private final long[] memWritten = new long[0x10000];
   private final long[] keyRead = new long[64];
   /** how each key was found the last time it was read: 0 never read, 1 up, 2 down. */
@@ -145,6 +147,9 @@ public final class KeyFlow implements ExecutionListener {
   private final ArrayDeque<ArrayDeque<Stretch>> suspended = new ArrayDeque<>();
   private final ArrayDeque<int[]> interrupts = new ArrayDeque<>();
   private int expected = -1, spAfter = -1;
+  /** the sum a place chose to do, not done yet: where it is, the bits of HL it changes and the places. */
+  private int chosenAt = -1, chosenBits;
+  private long chosenPlaces;
 
   private int pc, sp, length;
   /** how far XOR r, AND n, XOR r has got with the instructions just run, and how far it had got before this one. */
@@ -355,6 +360,8 @@ public final class KeyFlow implements ExecutionListener {
         if (slot < SLOTS && slot != F && !info.bulk && !(stacked && slot == Channels.R_SP))
           regArea[slot] = carried;
     carried = null;
+    if (pc == chosenAt)
+      chosen();
     if (instruction instanceof ConditionalInstruction<?> conditional && map.decides(pc))
       decide(conditional, info);
   }
@@ -452,6 +459,8 @@ public final class KeyFlow implements ExecutionListener {
         }
     }
     boolean onAFlag = conditional.getCondition() instanceof ConditionFlag;
+    if (onAFlag && (keys & ~KEYS) != 0)
+      sumOrNot(keys & ~KEYS);
     int cell = onAFlag && regMask[F] != 0 ? regOrigin[F] : -1;
     keys &= KEYS;
     if (keys != 0) {
@@ -460,6 +469,36 @@ public final class KeyFlow implements ExecutionListener {
           new Decided(pc, expected, cell, cell < 0 ? 0 : regMask[F], cell < 0 ? 0 : mirror[cell] & regMask[F]),
           couldWrite.computeIfAbsent(pc, k -> new BitSet())));
     }
+  }
+
+  /**
+   * A jump over one ADD HL,rr and nothing else is a sum done or not: what a multiplication written by hand does for each
+   * bit of a number. That bit chooses nothing but the bits of HL in which HL and HL + rr differ, and those take its places.
+   * The places of a cell go through no other decision: what it chooses to run is not where it draws.
+   */
+  private void sumOrNot(long places) {
+    int sum = pc + length & 0xffff, jump = mirror[pc] & 0xff, opcode = mirror[sum] & 0xff;
+    boolean over = length == 2 && (jump & 0xE7) == 0x20 && mirror[pc + 1 & 0xffff] == 1
+        || length == 3 && (jump & 0xC7) == 0xC2 && (mirror[pc + 1 & 0xffff] & 0xff | (mirror[pc + 2 & 0xffff] & 0xff) << 8) == (sum + 1 & 0xffff);
+    if (!over || opcode != 0x09 && opcode != 0x19 && opcode != 0x29)
+      return;
+    int hl = now(Channels.R_H) << 8 | now(Channels.R_L);
+    int other = opcode == 0x09 ? now(Channels.R_B) << 8 | now(Channels.R_C) : opcode == 0x19 ? now(Channels.R_D) << 8 | now(Channels.R_E) : hl;
+    chosenPlaces = places;
+    chosenBits = hl ^ hl + other & 0xffff;
+    if (expected == sum)
+      chosenAt = sum;
+    else
+      chosen();
+  }
+
+  /** the bits of HL a sum done or not changes take the places of what chose it. */
+  private void chosen() {
+    for (int bits = chosenBits & 0xffff; bits != 0; bits &= bits - 1) {
+      int bit = Integer.numberOfTrailingZeros(bits);
+      regKeys[(bit < 8 ? Channels.R_L : Channels.R_H) * 8 + bit % 8] |= chosenPlaces;
+    }
+    chosenAt = -1;
   }
 
   private void sum() {
@@ -523,7 +562,7 @@ public final class KeyFlow implements ExecutionListener {
             if (down)
               pressed[bit] |= 1L << key;
           }
-    if ((port & 0xff) == 0x1f)
+    if ((port & 1) == 1 && Keys.ofThePlayer(port) && value != 0xff) // the joystick; 0xFF is the bus with no interface on it
       for (int bit = 0; bit < 5; bit++) {
         int key = 40 + bit;
         boolean down = (value >> bit & 1) == 1;
@@ -1067,19 +1106,23 @@ public final class KeyFlow implements ExecutionListener {
     }
     memHops[address] = slot < 0 ? NONE : regHops[slot];
     memOrigin[address] = slot < 0 || descends(regOrigin[slot], address) ? -1 : regOrigin[slot];
+    memOther[address] = slot < 0 ? null : regOther[slot];
     memWritten[address] = serial;
   }
 
   private void swapWithMemory(int slot, int address) {
     long[] keys = memKeysOf(address), pressed = memPressedOf(address);
     int hops = memHops[address], origin = memOrigin[address];
+    Other pushed = memOther[address];
     copyToMemory(slot, address);
+    other = pushed;
     setReg(slot, keys, pressed, null, hops, origin);
   }
 
   private void copyFromMemory(int address, int slot) {
     if (slot < 0)
       return;
+    other = memOther[address];
     setReg(slot, memKeysOf(address), memPressedOf(address), null, memHops[address], memOrigin[address]);
   }
 
@@ -1274,6 +1317,7 @@ public final class KeyFlow implements ExecutionListener {
       step = other.step;
     }
     boolean self = keeps(store[0], origin);
+    memOther[store[0]] = null;
     long all = self && step != null ? label(store[0], step[0], step[1], hops, origin) : label(store[0], keys, pressed, hops, origin);
     if (keeping && all != 0 && store[1] != store[2])
       writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,

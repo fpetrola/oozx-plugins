@@ -520,4 +520,33 @@ class ScreenReachTest {
   void aSumStoredInAThirdCellIsMovedByNeither() {
     assertEquals(List.of(false, false), selfWritesOf(0x9020, 0x3A, 0x00, 0x90, 0x21, 0x10, 0x90, 0x86, 0x32, 0x20, 0x90));
   }
+
+  /** A times {@code by} in HL, added bit by bit as Camelot's C202, Abu Simbel's A25C and Uwol's CD33 do, and the bitmap added to it. */
+  private static int[] multiplied(int by) {
+    return new int[]{0x0E, 0x00,          // LD C,0
+        0x11, by & 0xff, by >> 8,         // LD DE,by
+        0x21, 0x00, 0x00,                 // LD HL,0
+        0x06, 0x10,                       // LD B,16
+        0xCB, 0x39, 0x1F,                 // SRL C; RRA
+        0x30, 0x01, 0x19,                 // JR NC over it; ADD HL,DE
+        0xEB, 0x29, 0xEB,                 // EX DE,HL; ADD HL,HL; EX DE,HL
+        0x10, 0xF5,                       // DJNZ
+        0x11, 0x00, 0x40, 0x19};          // LD DE,4000; ADD HL,DE
+  }
+
+  @Test
+  void aCellMultipliedBitByBitReachesWhatItsBitsAdd() {
+    ScreenReach column = theOne(program(READ_CELL, multiplied(1), STORE_FF));
+    assertEquals(List.of(CELL), column.horizontal());
+    assertEquals(List.of(), column.vertical());
+    ScreenReach line = theOne(program(READ_CELL, multiplied(256), STORE_FF));
+    assertEquals(List.of(CELL), line.vertical());
+    assertEquals(List.of(), line.horizontal());
+  }
+
+  @Test
+  void aCellThatChoosesWhetherToRunSomethingElseStillReachesNothing() {
+    // LD HL,4000; RRA; JR NC over it; INC L: not a sum the carry adds or not
+    assertEquals(List.of(), reaches(program(READ_CELL, new int[]{0x21, 0x00, 0x40, 0x1F, 0x30, 0x01, 0x2C}, STORE_FF)));
+  }
 }
