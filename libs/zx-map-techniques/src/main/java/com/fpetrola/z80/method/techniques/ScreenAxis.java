@@ -119,6 +119,18 @@ public final class ScreenAxis implements Technique {
     return Result.of(facts, data, report.toString());
   }
 
+  /**
+   * HOW A CELL KNOWN TO BE A PLACE IS READ: the line the screen follows it best by, however seldom, as the same
+   * fact this technique offers. That the screen answers nearly every change is asked of a cell to take it for a
+   * place; whoever already knows it is one -the keys move it and it reaches the address of what is drawn- only
+   * asks which of the lines is its own. Crimbo, drawn at three of every four steps, follows v / 8 in 0.76 and no
+   * other line in more than 0.51. Nor does it matter that an earlier cell always holds the same -Bomb Jack-.
+   * Null when it never changes but as the whole screen is drawn again.
+   */
+  public static Fact placeOf(Timeline timeline, Blackboard board, int cell, boolean rows) {
+    return lineOf(cell, timeline.changesOf(cell), rows ? timeline.trail(cell - 1) : null, Redraws.around(board, timeline.ticks()), Screen.of(timeline));
+  }
+
   private static int valuesOf(int[] changes) {
     BitSet values = new BitSet(256);
     for (int change : changes)
@@ -132,11 +144,29 @@ public final class ScreenAxis implements Technique {
     int[][] hits = new int[Line.SLOPES_AND_PACKED][2 * MIDDLE];
     if (changes.length > 400 && best(hits, tally(changes, changes.length / 200, before, redrawn, screen, hits))[2] < DECL.knob("support.worth.pairing").value() * 1000)
       return null;
-    for (int[] ofSlope : hits)
-      Arrays.fill(ofSlope, 0);
+    Fact fact = lineOf(cell, changes, before, redrawn, screen);
+    if (fact == null)
+      return null;
+    int samples = (Integer) fact.proof().evidence().get("samples"), most = (Integer) fact.proof().evidence().get("hits");
+    if (samples < DECL.knob("changes.minimum").value() || 1000L * most / samples < DECL.knob("support.worth.pairing").value() * 1000)
+      return null;
+    Line line = Line.of(fact);
+    int nearest = Integer.MAX_VALUE, furthest = Integer.MIN_VALUE;
+    for (int change : changes) {
+      int at = line.at(Line.read(rows, line.slope(), change & 0xff, rows ? before[change >>> 8] : 0));
+      nearest = Math.min(nearest, at);
+      furthest = Math.max(furthest, at);
+    }
+    return furthest - nearest <= line.size() ? null : fact;
+  }
+
+  /** the line the screen follows best along one way and how often it does, worth offering or not; null when there is no change to ask about. */
+  private static Fact lineOf(int cell, int[] changes, int[] before, boolean[] redrawn, Screen screen) {
+    boolean rows = before != null;
+    int[][] hits = new int[Line.SLOPES_AND_PACKED][2 * MIDDLE];
     int samples = tally(changes, 1, before, redrawn, screen, hits);
     int[] best = best(hits, samples);
-    if (samples < DECL.knob("changes.minimum").value() || best[2] < DECL.knob("support.worth.pairing").value() * 1000)
+    if (samples == 0 || best[2] == 0)
       return null;
     int most = hits[best[0]][best[1]], first = best[1], size = 1;
     double drawn = most * DECL.knob("drawn.share").value();
@@ -145,14 +175,6 @@ public final class ScreenAxis implements Technique {
     while (hits[best[0]][first + size] >= drawn)
       size++;
     Line line = new Line(rows, best[0], first - MIDDLE, size);
-    int nearest = Integer.MAX_VALUE, furthest = Integer.MIN_VALUE;
-    for (int change : changes) {
-      int at = line.at(Line.read(rows, line.slope(), change & 0xff, rows ? before[change >>> 8] : 0));
-      nearest = Math.min(nearest, at);
-      furthest = Math.max(furthest, at);
-    }
-    if (furthest - nearest <= size)
-      return null;
     Proof proof = most == samples ? Proof.proven("the screen changes there in every one of its " + samples + " changes")
         : Proof.ambiguous("the screen changes there in " + most + " of its " + samples + " changes");
     return Fact.of(4, DECL.name(), rows ? "screen_row" : "screen_column", String.format("%04X", cell), cell, cell,
