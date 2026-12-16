@@ -91,7 +91,7 @@ class TheLiveMapIsTheRecordedMapTest {
     LeapMap map = new LeapMap(timeline, kept, com.fpetrola.z80.method.techniques.RoomCell.on(board));
     while (map.advance()) {
     }
-    return String.format("player at %04X and %04X; %s", kept.xCell(), kept.yCell(), map.told());
+    return String.format("player at %04X and %04X by the screen; %s", kept.xCell(), kept.yCell(), map.told());
   }
 
   private static byte[] bytesOf(Timeline timeline) throws IOException {

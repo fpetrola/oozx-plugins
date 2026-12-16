@@ -465,6 +465,15 @@ public interface Trace {
     return java.util.List.of();
   }
 
+  /** A frame as it began: the keys the game was told were held during the one before ({@link Keys}), and what the bytes asked about held. */
+  record Played(long keys, int[] held) {
+  }
+
+  /** Every frame played, with those bytes of memory. Empty when the trace cannot replay. */
+  default java.util.List<Played> playedWith(int... cells) {
+    return java.util.List.of();
+  }
+
   record Edge(int src, int dst, String role, long count, String label) {
     /** without a label: the walks that only follow the graph do not need it. */
     public Edge(int src, int dst, String role, long count) {

@@ -28,9 +28,16 @@ import com.fpetrola.z80.method.Store;
  */
 public final class CoordinatesScenario implements Scenario {
   private final Store results;
+  private final PlayerTold told;
 
   public CoordinatesScenario(Store results) {
+    this(results, null);
+  }
+
+  /** With the player already told, nothing is asked of who they are: only how the screen reads them, and the room. */
+  public CoordinatesScenario(Store results, PlayerTold told) {
     this.results = results;
+    this.told = told;
   }
 
   @Override
@@ -40,6 +47,16 @@ public final class CoordinatesScenario implements Scenario {
 
   @Override
   public void declare(Setup setup) {
+    if (told != null) {
+      setup.phase(2, "what is a copy of the screen, and when all of it is drawn").with(new ScreenCopies()).with(new Redraws()).and()
+          .phase(4, "what the screen follows").with(new ScreenAxis()).and()
+          .phase(7, "the player").with(told).and()
+          .phase(8, "the room").with(new RoomCell()).and()
+          .fixedPoint(6, "each phase reads the one before off the previous round's board")
+          .results(results)
+          .intermediates(results);
+      return;
+    }
     setup.phase(2, "what is not a variable, and when nothing can be told").with(new ScreenCopies()).with(new Redraws()).with(new Autonomous()).with(new HumanMoves()).and()
         .phase(3, "what is not the player").with(new NotThePlayer()).and()
         .phase(4, "what the screen follows").with(new ScreenAxis()).and()

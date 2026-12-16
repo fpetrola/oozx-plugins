@@ -65,7 +65,7 @@ public class MapFrame extends MachineFrame {
       else {
         Rooms shown = live.shown();
         if (!live.leapsTold().isEmpty()) {
-          said.setText(live.leapsTold());
+          said.setText(live.leapsTold() + (live.asking().isEmpty() ? "" : " - " + live.asking()));
           drawing.repaint();
           return;
         }

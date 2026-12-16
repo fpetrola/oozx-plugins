@@ -29,6 +29,7 @@ public final class KeyedTrace extends AnalysisTrace {
   private final List<KeyWrite> keyWrites;
   private final List<ScreenReach> screenReaches;
   private final Function<int[], List<int[]>> held;
+  private final Function<int[], List<Played>> played;
 
   public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<ScreenReach> screenReaches) {
     this(db, keyWrites, screenReaches, cells -> List.of());
@@ -36,8 +37,14 @@ public final class KeyedTrace extends AnalysisTrace {
 
   /** {@code held} tells what some bytes held frame by frame, when someone asks: {@link KeyTrace#held}. */
   public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<ScreenReach> screenReaches, Function<int[], List<int[]>> held) {
+    this(db, keyWrites, screenReaches, held, cells -> List.of());
+  }
+
+  /** {@code played} tells every frame with the keys the game was told were held: {@link KeyTrace#played}. */
+  public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<ScreenReach> screenReaches, Function<int[], List<int[]>> held, Function<int[], List<Played>> played) {
     super(db);
     this.held = held;
+    this.played = played;
     this.keyWrites = keyWrites;
     this.screenReaches = screenReaches;
   }
@@ -50,6 +57,16 @@ public final class KeyedTrace extends AnalysisTrace {
   @Override
   public List<int[]> heldBy(int... cells) {
     return held.apply(cells);
+  }
+
+  @Override
+  public List<Played> playedWith(int... cells) {
+    return played.apply(cells);
+  }
+
+  /** The keys of a recording, followed through all it plays. */
+  public static KeyedTrace of(KeyTrace keys) {
+    return new KeyedTrace(new AnalysisDB(), keys.writes(), keys.screenReaches().reaches(), keys::held, keys::played);
   }
 
   @Override

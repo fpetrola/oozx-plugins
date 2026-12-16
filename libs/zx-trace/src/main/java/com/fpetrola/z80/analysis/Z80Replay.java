@@ -29,6 +29,8 @@ import com.fpetrola.z80.minizx.RZXPlayerIO;
 import com.fpetrola.z80.minizx.emulation.DefaultEmulator;
 import com.fpetrola.z80.minizx.emulation.MockedMemory;
 
+import java.util.function.BooleanSupplier;
+
 /**
  * The original game playing its recording on a bare OOZ80: 64K of memory, the recorded inputs,
  * no screen and no machine around it. What the trace hears of it is said by
@@ -63,15 +65,20 @@ public final class Z80Replay {
   }
 
   public Z80Replay(String rzxPath) throws Exception {
-    this(new RzxParser().parseFile(rzxPath), rzxPath);
+    this(new RzxParser().parseFile(rzxPath), null, rzxPath);
   }
 
   /** a recording already in memory: what a recorder holds, copied so it no longer grows. */
   public Z80Replay(RzxFile recording) {
-    this(recording, "a recording in memory");
+    this(recording, RecordingStart.of(recording));
   }
 
-  private Z80Replay(RzxFile recording, String name) {
+  /** the same, its start already read: reading it builds a whole machine, so who replays it many times reads it once. */
+  Z80Replay(RzxFile recording, RecordingStart start) {
+    this(recording, start, "a recording in memory");
+  }
+
+  private Z80Replay(RzxFile recording, RecordingStart start, String name) {
     // el banco con el R que avisa su incremento: sin eso el rzx no avanza (ObservableRRegister)
     var bank = new com.fpetrola.z80.registers.DefaultRegisterBankFactory() {
       @Override
@@ -91,7 +98,8 @@ public final class Z80Replay {
         new com.fpetrola.z80.cpu.DefaultInstructionExecutor(state, false));
     ooz80.getInstructionFetcher().setClone(false);
     // the recording's start read by the emulator's own snapshot path (oozx-plugins), z80, szx or sna by its extension
-    RecordingStart start = RecordingStart.of(recording);
+    if (start == null)
+      start = RecordingStart.of(recording);
     start.startOn(state);
     memory.romIn = true;
     io.setup(recording);
@@ -165,16 +173,31 @@ public final class Z80Replay {
 
   /** plays the recording to its end, or to the cap, telling {@code listener} each instruction. */
   public void play(com.fpetrola.z80.spy.ExecutionListener listener) {
+    play(listener, () -> true);
+  }
+
+  /** the same, asking as each frame begins whether to go on. */
+  void play(com.fpetrola.z80.spy.ExecutionListener listener, BooleanSupplier goOn) {
+    int[] asked = {-1};
+    boolean[] on = {true};
     ooz80.getInstructionExecutor().setExecutionListener(listener);
     DefaultEmulator emulator = new DefaultEmulator();
     emulator.setup(ooz80, -1, 1,
-        i -> io.getCurrentFrameIndex() < cap && state.getRunState() != State.RunState.STATE_STOPPED_BREAK,
+        i -> goesOn(asked, on, goOn) && io.getCurrentFrameIndex() < cap && state.getRunState() != State.RunState.STATE_STOPPED_BREAK,
         io.getInterruptionCondition()::test);
     try {
       emulator.emulate();
     } catch (RuntimeException e) {
       System.out.println("Run ended: " + e.getMessage());
     }
+  }
+
+  private boolean goesOn(int[] asked, boolean[] on, BooleanSupplier goOn) {
+    if (asked[0] != io.getCurrentFrameIndex()) {
+      asked[0] = io.getCurrentFrameIndex();
+      on[0] = goOn.getAsBoolean();
+    }
+    return on[0];
   }
 
   /** plays the recording to its end, or to the cap. */

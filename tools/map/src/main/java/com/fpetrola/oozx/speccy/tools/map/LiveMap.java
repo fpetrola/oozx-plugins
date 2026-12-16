@@ -22,14 +22,11 @@ import com.fpetrola.oozx.rzx.RzxRecorder;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
-import com.fpetrola.z80.method.Capture;
-import com.fpetrola.z80.method.Engine;
 import com.fpetrola.z80.method.Timeline;
-import com.fpetrola.z80.method.techniques.CoordinatesScenario;
+import com.fpetrola.z80.method.techniques.PlayerAndRoom;
 import com.fpetrola.z80.method.techniques.PlayerPosition;
-import com.fpetrola.z80.method.techniques.RoomCell;
-import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.oozx.speccy.modules.z80.PcTraps;
 
 /**
@@ -78,6 +75,10 @@ final class LiveMap {
   private volatile LeapMap leaps;
   private volatile PlayerPosition.Kept kept;
   private volatile String leapsTold = "";
+  /** Who the player is by another way, asked while watching the screen does not settle it. */
+  private final KeysFollowed keys;
+  private volatile boolean settled;
+  private volatile String foundBy = "", roomCells = "[]";
 
   LiveMap(Speccy machine, Twins twins) {
     this.machine = machine;
@@ -86,6 +87,7 @@ final class LiveMap {
     roomVariable = new RoomVariable(machine.memory::peek);
     playerVariable = new PlayerVariable(machine.memory::peek);
     recorder = new RzxRecorder(machine);
+    keys = new KeysFollowed(recorder);
     mapper = new Mapper(roomVariable, playerVariable, rooms, new Mapper.Listener() {
     });
     clocks = new Timeline.Clocks(address -> machine.memory.peek(address) & 0xff, true, site -> true);
@@ -118,6 +120,7 @@ final class LiveMap {
       try {
         Thread.sleep(LEAPS_EVERY_MILLIS);
         leapAgain();
+        if (!settled) keys.again();
       } catch (InterruptedException stopped) {
         return;
       } catch (Exception | LinkageError failed) {
@@ -129,22 +132,33 @@ final class LiveMap {
    * The map by the player's leaps, made again from the whole timeline played so far: where the player
    * is kept, deduced from it, and the map those two give. Both are a function of the timeline and of
    * nothing else -not of how fast the game is run, nor of when this happens to be asked-, so the same
-   * play gives the same map, the one a recording of it gives.
+   * play gives the same map, the one a recording of it gives. Where watching the screen does not settle
+   * who the player is, the keys are followed besides, and what they say counts from when it is known.
    */
   synchronized void leapAgain() {
     Timeline timeline = clocks.build();
     if (timeline == null || timeline.ticks() < 2) return;
-    Blackboard board = Engine.run(new CoordinatesScenario(Deduced.QUIET), Capture.ofTimeline(timeline)).board();
-    PlayerPosition.Kept found = PlayerPosition.keptOn(board);
-    if (found == null) {
+    PlayerAndRoom byTheScreen = PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET), found = byTheScreen;
+    KeysFollowed.Player byKeys = keys.player();
+    if (byKeys != null && !byTheScreen.settled())
+      found = byTheScreen.against(PlayerAndRoom.told(timeline, Deduced.QUIET, byKeys.x(), byKeys.y()));
+    settled = byTheScreen.settled();
+    if (found.kept() == null) {
       leapsTold = "the player is not found yet in the " + timeline.ticks() + " ticks played";
       return;
     }
-    LeapMap map = new LeapMap(timeline, found, RoomCell.on(board));
+    LeapMap map = new LeapMap(timeline, found.kept(), found.room());
     while (map.advance()) {
     }
-    kept = found;
+    foundBy = found == byTheScreen ? "the screen" : "the keys";
+    kept = found.kept();
+    roomCells = Arrays.stream(found.room()).mapToObj(cell -> String.format("%04X", cell)).toList().toString();
     leaps = map;
+  }
+
+  /** Who the player is by the keys, followed through all that was played, here and now. */
+  void followTheKeys() {
+    keys.follow();
   }
 
   /** The game's timeline as played so far. */
@@ -160,8 +174,18 @@ final class LiveMap {
   /** What the map by leaps says of itself: where the player is kept, how many rooms and blocks; empty until it was tried. */
   String leapsTold() {
     LeapMap map = leaps;
-    com.fpetrola.z80.method.techniques.PlayerPosition.Kept where = kept;
-    return map == null || where == null ? leapsTold : String.format("player at %04X and %04X; %s", where.xCell(), where.yCell(), map.told());
+    PlayerPosition.Kept where = kept;
+    return map == null || where == null ? leapsTold : String.format("player at %04X and %04X by %s; %s", where.xCell(), where.yCell(), foundBy, map.told());
+  }
+
+  /** The cells the map by leaps takes the room from, in hexadecimal; none when it tells rooms by their looks. */
+  String roomCells() {
+    return roomCells;
+  }
+
+  /** What is being done to know the player better, or why it could not be; empty when there is nothing to ask. */
+  String asking() {
+    return settled ? "" : keys.told();
   }
 
   private void mapAgainIfReady() {
@@ -234,6 +258,7 @@ final class LiveMap {
   void stop() {
     watching.off();
     leaping.interrupt();
+    keys.stop();
     inputs.off();
     recorder.stop();
     Twin again = twin;

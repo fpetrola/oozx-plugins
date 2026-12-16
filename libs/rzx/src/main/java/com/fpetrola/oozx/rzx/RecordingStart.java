@@ -19,6 +19,7 @@ package com.fpetrola.oozx.rzx;
 
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
+import com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice;
 import com.fpetrola.z80.cpu.MemorySetter;
 import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.ide.rzx.RzxFile;
@@ -64,6 +65,9 @@ public final class RecordingStart {
     if (!Files.isRegularFile(snapshot))
       throw new IllegalArgumentException("there is no snapshot at " + snapshot);
     Speccy speccy = Speccy.create();
+    // it never plays: with a card of its own it would take the sound of the machine that does
+    speccy.sound.output.enabled = false;
+    speccy.sound.setCard(new SilentSoundDevice());
     try {
       speccy.init();
       Snapshots.of(speccy).load(snapshot.toAbsolutePath().toString());

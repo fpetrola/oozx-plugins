@@ -18,10 +18,14 @@
 
 package com.fpetrola.z80.analysis;
 
+import com.fpetrola.oozx.rzx.RecordingStart;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.instructions.types.Instruction;
+import com.fpetrola.z80.method.Keys;
 import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.Played;
 import com.fpetrola.z80.method.Trace.ScreenReach;
+import com.fpetrola.z80.registers.RegisterName;
 import com.fpetrola.z80.spy.ExecutionListener;
 
 import java.util.ArrayList;
@@ -33,8 +37,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ForkJoinPool;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 /**
@@ -46,15 +52,36 @@ public final class KeyTrace {
   /** how many batches are followed at once: each one is a replay of its own. */
   static final int AT_ONCE = Integer.getInteger("keytrace.threads", 3);
   private final RzxFile recording;
+  private final BooleanSupplier goOn;
+  private RecordingStart start;
   private CodeMap map;
   private List<KeyWrite> writes;
 
   public KeyTrace(RzxFile recording) {
+    this(recording, () -> true);
+  }
+
+  /** {@code goOn} is asked at every frame replayed; once it says no, what was asked for ends in a {@link CancellationException}. */
+  public KeyTrace(RzxFile recording, BooleanSupplier goOn) {
     this.recording = recording;
+    this.goOn = goOn;
   }
 
   public KeyTrace(String recording) {
     this(new com.fpetrola.z80.ide.rzx.RzxParser().parseFile(recording));
+  }
+
+  /** The game at the start of the recording, read once for all the replays. */
+  private synchronized Z80Replay replay() {
+    if (start == null)
+      start = RecordingStart.of(recording);
+    return new Z80Replay(recording, start);
+  }
+
+  private void play(Z80Replay replay, ExecutionListener listener) {
+    replay.play(listener, goOn);
+    if (!goOn.getAsBoolean())
+      throw new CancellationException("told not to go on");
   }
 
   static int[] candidates(List<KeyWrite> writes) {
@@ -88,15 +115,15 @@ public final class KeyTrace {
 
   private KeyFlow follow(boolean keepingWrites, int... cells) {
     if (map == null) {
-      Z80Replay mapping = new Z80Replay(recording);
+      Z80Replay mapping = replay();
       map = new CodeMap(mapping.state());
-      mapping.play(map);
+      play(mapping, map);
     }
-    Z80Replay following = new Z80Replay(recording);
+    Z80Replay following = replay();
     KeyFlow flow = new KeyFlow(following.state(), map, following::frame, cells, cells.length == 0 ? cells : movedBits(writes(), cells));
     if (!keepingWrites)
       flow.forgetWrites();
-    following.play(flow);
+    play(following, flow);
     return flow;
   }
 
@@ -127,6 +154,8 @@ public final class KeyTrace {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(e);
     } catch (ExecutionException e) {
+      if (e.getCause() instanceof CancellationException stopped)
+        throw stopped;
       throw new IllegalStateException(e.getCause());
     } finally {
       pool.shutdown();
@@ -136,10 +165,10 @@ public final class KeyTrace {
 
   /** one more replay, looking at those bytes as each frame starts: {frame, value of each} where any had changed. */
   public List<int[]> held(int... cells) {
-    Z80Replay replay = new Z80Replay(recording);
+    Z80Replay replay = replay();
     List<int[]> held = new ArrayList<>();
     int[] memory = replay.state().getMemory().getData();
-    replay.play(new ExecutionListener() {
+    play(replay, new ExecutionListener() {
       private int frame = -1;
 
       @Override
@@ -157,6 +186,49 @@ public final class KeyTrace {
     });
     return held;
   }
+
+  /** one more replay: every frame as it began, with the keys the game was told were held during the one before. */
+  public List<Played> played(int... cells) {
+    Z80Replay replay = replay();
+    List<Played> played = new ArrayList<>();
+    int[] memory = replay.state().getMemory().getData();
+    play(replay, new ExecutionListener() {
+      private int frame = -1, port = -1, into;
+      private long held;
+
+      @Override
+      public void beforeExecution(Instruction instruction) {
+        if (replay.frame() != frame) {
+          frame = replay.frame();
+          played.add(new Played(held, Arrays.stream(cells).map(cell -> memory[cell & 0xffff] & 0xff).toArray()));
+          held = 0;
+        }
+        int pc = replay.state().getPc().read() & 0xffff, opcode = memory[pc] & 0xff, next = memory[pc + 1 & 0xffff] & 0xff;
+        port = -1;
+        if (opcode == 0xDB) {
+          port = register(RegisterName.A) << 8 | next;
+          into = 7;
+        } else if (opcode == 0xED && (next & 0xC7) == 0x40 && next != 0x70) {
+          port = register(RegisterName.B) << 8 | register(RegisterName.C);
+          into = next >> 3 & 7;
+        }
+      }
+
+      @Override
+      public void afterExecution(Instruction instruction) {
+        if (port >= 0)
+          held |= Keys.seen(port, register(IN_R[into]));
+      }
+
+      private int register(RegisterName name) {
+        return replay.state().getRegister(name).read() & 0xff;
+      }
+    });
+    return played;
+  }
+
+  private static final RegisterName[] IN_R = {RegisterName.B, RegisterName.C, RegisterName.D, RegisterName.E,
+      RegisterName.H, RegisterName.L, null, RegisterName.A};
 
   public Reached screenReaches() {
     int[] cells = candidates(writes());
