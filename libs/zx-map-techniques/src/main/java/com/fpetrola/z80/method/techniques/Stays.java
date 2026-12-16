@@ -31,7 +31,7 @@ import java.util.List;
  */
 public final class Stays {
   /** Ticks a room has to be stayed in to be known by its picture: fewer, and it is still being drawn. */
-  private static final int SETTLED = 5;
+  static final int SETTLED = 5;
   /**
    * The share of what stood still in two stays that has to be the same for them to be one room.
    * Measured on sixteen games, at rooms come back into through a door walked before: the same room
@@ -75,6 +75,9 @@ public final class Stays {
         display[timeline.address(change) - Timeline.FROM] = (byte) timeline.value(change);
         moved[timeline.address(change) - Timeline.FROM] = true;
       }
+      // the room is still being drawn, or is drawn late: nothing has moved in it yet
+      if (out.drawnAgain(tick))
+        Arrays.fill(moved, false);
     }
   }
 
@@ -85,6 +88,10 @@ public final class Stays {
 
   /** whether two pictures are one room: of what stood still in both and either has something in, inside where the game is played. */
   public boolean alike(int[] one, int[] other) {
+    return alike(area, one, other);
+  }
+
+  static boolean alike(int[] area, int[] one, int[] other) {
     int drawn = 0, same = 0;
     for (int line = area[2]; line <= area[3]; line++)
       for (int at = area[0]; at <= area[1]; at++) {

@@ -153,18 +153,20 @@ public final class RoomCell implements Technique {
    * THE GAME KNEW THE NEXT ROOM: leaving by a side, the cell takes a value it could be told before
    * leaving. Either it was waiting in a cell of that side's own -a table of neighbours: Jet Set Willy
    * 80E9..80EC, Wanted: Monty Mole C520..C523, Rex- or it is the room left plus a step of that side's
-   * own that the opposite side undoes -a bit turned on and off, 128 either way, is no step-, along every way the player left by -a grid: Dynamite Dan ±1 and
+   * own that the opposite side undoes -what is only turned on and off is no step, so some side has to take it from more than
+   * one room: which half of the pyramid King's Valley is in-, along every way the player left by -a grid: Dynamite Dan ±1 and
    * ±8, Abu Simbel ±1 and ±5, Preliminary Monty its column and its row in two cells-. A count of visits
    * steps the same way out of every side, and no copy of the room waits in a cell per side. The tables
    * are looked for only when a cell is given, all but which is searched: the whole memory. How many ways out the sides that tell
    * told; 0 when no two sides tell.
    */
-  static final StringBuilder[] DEPURA = {null};
   private static int toldBeforeLeaving(Timeline timeline, List<Stays.Stay> stays, int[] values, int mask, int tablesBut, int near, double share) {
     int ticks = timeline.ticks(), byTable = 0, told = 0;
+    boolean fromSeveral = false;
     int[] step = new int[4], exits = new int[4];
     for (int side = 0; side < 4; side++) {
       Map<Integer, Integer> steps = new HashMap<>();
+      Map<Integer, TreeSet<Integer>> takenFrom = new HashMap<>();
       java.util.BitSet waiting = null;
       int changed = 0;
       for (int at = 1; at < stays.size(); at++) {
@@ -177,6 +179,7 @@ public final class RoomCell implements Technique {
           continue;
         changed++;
         steps.merge((now - was) & mask, 1, Integer::sum);
+        takenFrom.computeIfAbsent((now - was) & mask, taken -> new TreeSet<>()).add(was);
         if (tablesBut < 0)
           continue;
         if (waiting == null) {
@@ -189,17 +192,17 @@ public final class RoomCell implements Technique {
             if (timeline.heldAt(other, before) != now)
               waiting.clear(other);
       }
-      if (DEPURA[0] != null) DEPURA[0].append(" lado " + side + ": " + exits[side] + " salidas, cambia en " + changed + " " + steps);
       Map.Entry<Integer, Integer> most = steps.entrySet().stream().max(Map.Entry.comparingByValue()).orElse(null);
       if (waiting != null && !waiting.isEmpty()) {
         byTable++;
         told += changed;
       } else if (most != null && most.getKey() != 0 && most.getValue() >= share * changed) {
         step[side] = most.getKey();
+        fromSeveral |= takenFrom.get(most.getKey()).size() > 1;
         told += most.getValue();
       }
     }
-    boolean grid = exits[0] + exits[1] + exits[2] + exits[3] > 0;
+    boolean grid = fromSeveral && exits[0] + exits[1] + exits[2] + exits[3] > 0;
     for (int side = 0; side < 4; side += 2)
       grid &= exits[side] + exits[side + 1] == 0 || step[side] != step[side + 1] && (step[side] + step[side + 1] & mask) == 0;
     return byTable >= 2 || grid ? told : 0;
@@ -322,13 +325,10 @@ public final class RoomCell implements Technique {
       told = toldBeforeLeaving(timeline, all, timeline.trail(best.cell), 0xff, best.cell, near, sameRoomAtLeast);
     else if (best.cameBack < comeBackAtLeast || best.sameRoomShare() < sameRoomAtLeast)
       for (Candidate one : candidates) {
-        DEPURA[0] = new StringBuilder();
         int byGrid = toldBeforeLeaving(timeline, all, one.trail(timeline), one.word ? 0xffff : 0xff, -1, near, sameRoomAtLeast);
-        String depura = DEPURA[0].toString(); DEPURA[0] = null;
         if (byGrid >= DECL.knob("ways.out.told").value()) {
           best = one;
           told = byGrid;
-          System.out.println("DEPURA " + one.said() + " valores " + one.values + " misma sala " + one.sameRoom + "/" + one.cameBack + depura);
           break;
         }
       }

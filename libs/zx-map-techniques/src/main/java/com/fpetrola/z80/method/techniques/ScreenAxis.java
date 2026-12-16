@@ -125,10 +125,12 @@ public final class ScreenAxis implements Technique {
    * place; whoever already knows it is one -the keys move it and it reaches the address of what is drawn- only
    * asks which of the lines is its own. Crimbo, drawn at three of every four steps, follows v / 8 in 0.76 and no
    * other line in more than 0.51. Nor does it matter that an earlier cell always holds the same -Bomb Jack-.
-   * Null when it never changes but as the whole screen is drawn again.
+   * A place does not cross the screen by a step: the changes at which a packed column goes round the end of its
+   * line while the cell has moved by less than half of it do not speak for that line -Horace's X, drawn wide, is
+   * followed as often by v & 31 as by v / 8-. Null when it never changes but as the whole screen is drawn again.
    */
   public static Fact placeOf(Timeline timeline, Blackboard board, int cell, boolean rows) {
-    return lineOf(cell, timeline.changesOf(cell), rows ? timeline.trail(cell - 1) : null, Redraws.around(board, timeline.ticks()), Screen.of(timeline));
+    return lineOf(true, cell, timeline.changesOf(cell), rows ? timeline.trail(cell - 1) : null, Redraws.around(board, timeline.ticks()), Screen.of(timeline));
   }
 
   private static int valuesOf(int[] changes) {
@@ -142,9 +144,9 @@ public final class ScreenAxis implements Technique {
   private static Fact fit(int cell, int[] changes, int[] before, boolean[] redrawn, Screen screen) {
     boolean rows = before != null;
     int[][] hits = new int[Line.SLOPES_AND_PACKED][2 * MIDDLE];
-    if (changes.length > 400 && best(hits, tally(changes, changes.length / 200, before, redrawn, screen, hits))[2] < DECL.knob("support.worth.pairing").value() * 1000)
+    if (changes.length > 400 && best(hits, tally(false, changes, changes.length / 200, before, redrawn, screen, hits))[2] < DECL.knob("support.worth.pairing").value() * 1000)
       return null;
-    Fact fact = lineOf(cell, changes, before, redrawn, screen);
+    Fact fact = lineOf(false, cell, changes, before, redrawn, screen);
     if (fact == null)
       return null;
     int samples = (Integer) fact.proof().evidence().get("samples"), most = (Integer) fact.proof().evidence().get("hits");
@@ -161,10 +163,10 @@ public final class ScreenAxis implements Technique {
   }
 
   /** the line the screen follows best along one way and how often it does, worth offering or not; null when there is no change to ask about. */
-  private static Fact lineOf(int cell, int[] changes, int[] before, boolean[] redrawn, Screen screen) {
+  private static Fact lineOf(boolean aPlace, int cell, int[] changes, int[] before, boolean[] redrawn, Screen screen) {
     boolean rows = before != null;
     int[][] hits = new int[Line.SLOPES_AND_PACKED][2 * MIDDLE];
-    int samples = tally(changes, 1, before, redrawn, screen, hits);
+    int samples = tally(aPlace, changes, 1, before, redrawn, screen, hits);
     int[] best = best(hits, samples);
     if (samples == 0 || best[2] == 0)
       return null;
@@ -182,7 +184,7 @@ public final class ScreenAxis implements Technique {
   }
 
   /** counts, for every line, the changes the screen answers at each offset from it; returns how many changes were asked. */
-  private static int tally(int[] changes, int step, int[] before, boolean[] redrawn, Screen screen, int[][] hits) {
+  private static int tally(boolean aPlace, int[] changes, int step, int[] before, boolean[] redrawn, Screen screen, int[][] hits) {
     boolean rows = before != null;
     int samples = 0;
     for (int k = 0; k < changes.length; k += step) {
@@ -190,10 +192,12 @@ public final class ScreenAxis implements Technique {
       if (redrawn[tick] || redrawn[tick + 1])
         continue;
       samples++;
+      int was = k == 0 ? value : changes[k - 1] & 0xff;
+      boolean round = aPlace && !rows && Math.abs(value - was) < Screen.COLUMNS / 2 && Math.abs((value & 31) - (was & 31)) >= Screen.COLUMNS / 2;
       for (int word = 0; word < (rows ? 3 : 1); word++)
         for (long changed = rows ? screen.rowsAround(tick, word) : screen.columnsAround(tick) & 0xFFFFFFFFL; changed != 0; changed &= changed - 1) {
           int place = word * 64 + Long.numberOfTrailingZeros(changed);
-          for (int slope = 0; slope < hits.length; slope++)
+          for (int slope = 0; slope < (round ? Line.PACKED : hits.length); slope++)
             hits[slope][place - Line.bare(rows, slope, Line.read(rows, slope, value, rows ? before[tick] : 0)) + MIDDLE]++;
         }
     }

@@ -120,6 +120,153 @@ class RoomCellTest {
     assertEquals(List.of("9002 proven"), roomCell(theGame(true, false, true)));
   }
 
+  /**
+   * The new room is drawn when the game pleases: King's Valley draws it for many ticks while the player is still where
+   * they went out, its number already written; Switchblade some twenty ticks after the player came in, standing still.
+   * Either way it is the room that way out leads to.
+   */
+  @Test
+  void aRoomDrawnLongBeforeOrAfterThePlayerIsMovedIsTheOneThatWayOutLeadsTo() {
+    assertEquals(List.of("9002 proven"), roomCell(theRoomsDrawn(-12)));
+    assertEquals(List.of("9002 proven"), roomCell(theRoomsDrawn(20)));
+  }
+
+  /** six rooms in a row walked through there and back again and again; the whole screen of the next one drawn for that many ticks before the player is moved, or once that many after. */
+  private static Timeline theRoomsDrawn(int when) {
+    int[] memory = new int[0x10000];
+    java.util.Random person = new java.util.Random(7);
+    int x = 2, y = 120, room = 0, way = 1, rising = 0, waits = 0;
+    whole(memory, 0);
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 9000; tick++) {
+      long walk = person.nextInt(6) == 0 ? (way > 0 ? LEFT : RIGHT) : way > 0 ? RIGHT : LEFT;
+      long keys = (person.nextInt(5) == 0 ? 0 : walk) | (tick % 53 == 5 ? JUMP : 0);
+      if (waits == 0) {
+        draw(memory, x, y, 0);
+        x = Math.max(1, Math.min(way > 0 ? 30 : 29, x + ((keys & RIGHT) != 0 ? 1 : (keys & LEFT) != 0 ? -1 : 0)));
+        if (x > 29 && way > 0 || x == 1 && way < 0) {
+          waits = Math.abs(when);
+          x = Math.min(29, x);
+          room += way;
+          memory[ROOM] = ROOMS[room];
+          if (when > 0)
+            x = way > 0 ? 1 : 29;
+        }
+        if ((keys & JUMP) != 0 && rising == 0)
+          rising = 40;
+        if (rising > 0)
+          y += rising-- > 20 ? -2 : 2;
+        memory[X] = x;
+        memory[Y] = y;
+        draw(memory, x, y, tick + 2);
+      } else {
+        if (when < 0)
+          for (int at = 0x4000; at < 0x5800; at++)
+            memory[at] = waits & 1;
+        if (--waits == 0) {
+          whole(memory, room);
+          if (when < 0)
+            x = way > 0 ? 1 : 29;
+          way = room == ROOMS.length - 1 || room == 0 ? -way : way;
+          memory[X] = x;
+          draw(memory, x, y, tick + 2);
+        }
+      }
+      builder.sample(keys, tick, address -> memory[address]);
+    }
+    return builder.build();
+  }
+
+  /**
+   * In Uwol whoever goes out by a side comes in by the other of the same room; here the rooms are one
+   * below the other. A leap that leaves the same room on the screen is no way out, and the room cell does not change at it.
+   */
+  @Test
+  void goingRoundTheSameRoomIsNoWayOut() {
+    assertEquals(List.of("9002 proven"), roomCell(theRoomsThatCloseOnThemselves()));
+  }
+
+  /** King's Valley keeps apart which half of the pyramid is on the screen: 0 and 1, one more to the right and one less to the left, in every pyramid. */
+  @Test
+  void aBitTurnedOnAndOffIsNoRoom() {
+    assertEquals(List.of(), roomCell(theHalves()).stream().filter(said -> said.endsWith(" proven") && !said.contains("not")).toList());
+  }
+
+  /** pairs of rooms side by side, right and left and back, the next pair by itself after a while: only which half of the pair is kept. */
+  private static Timeline theHalves() {
+    int[] memory = new int[0x10000];
+    int x = 2, y = 120, half = 0, rising = 0;
+    half(memory, 0, 0);
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 4000; tick++) {
+      int pair = tick / 400;
+      long keys = (tick / 60 % 2 == 0 ? RIGHT : LEFT) | (tick % 53 == 5 ? JUMP : 0);
+      if (tick % 400 == 0)
+        half(memory, pair, half);
+      draw(memory, x, y, 0);
+      x += (keys & RIGHT) != 0 ? 1 : -1;
+      if (x > 29 && half == 0 || x < 1 && half == 1) {
+        half = 1 - half;
+        half(memory, pair, half);
+        x = half == 1 ? 1 : 29;
+      }
+      x = Math.max(1, Math.min(29, x));
+      if ((keys & JUMP) != 0 && rising == 0)
+        rising = 40;
+      if (rising > 0)
+        y += rising-- > 20 ? -2 : 2;
+      memory[X] = x;
+      memory[Y] = y;
+      draw(memory, x, y, tick + 2);
+      builder.sample(keys, tick, address -> memory[address]);
+    }
+    return builder.build();
+  }
+
+  private static void half(int[] memory, int pair, int half) {
+    memory[ROOM] = half;
+    for (int line = 90; line < 106; line++)
+      for (int column = 0; column < 32; column++)
+        memory[address(column, line)] = ((pair * 2 + half) * 29 + column * (pair + 3) + line) & 0xFF | 1;
+  }
+
+  /** six rooms one below the other, gone round by their sides several times before going down to the next, and back up. */
+  private static Timeline theRoomsThatCloseOnThemselves() {
+    int[] memory = new int[0x10000];
+    java.util.Random person = new java.util.Random(7);
+    int x = 2, y = 40, room = 0, way = 1, inIt = 0;
+    whole(memory, 0);
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 9000; tick++) {
+      inIt++;
+      long walk = person.nextInt(6) == 0 ? LEFT : RIGHT;
+      long keys = person.nextInt(5) == 0 ? 0 : inIt < 150 ? walk : way > 0 ? DOWN : UP;
+      draw(memory, x, y, 0);
+      x += (keys & RIGHT) != 0 ? 1 : (keys & LEFT) != 0 ? -1 : 0;
+      x = x > 29 ? 1 : x < 1 ? 29 : x;
+      y += (keys & DOWN) != 0 ? 2 : (keys & UP) != 0 ? -2 : 0;
+      if (y > 176 || y < 8) {
+        room += way;
+        y = way > 0 ? 8 : 176;
+        way = room == ROOMS.length - 1 || room == 0 ? -way : way;
+        whole(memory, room);
+        inIt = 0;
+      }
+      memory[X] = x;
+      memory[Y] = y;
+      draw(memory, x, y, tick + 2);
+      builder.sample(keys, tick, address -> memory[address]);
+    }
+    return builder.build();
+  }
+
+  private static void whole(int[] memory, int room) {
+    memory[ROOM] = ROOMS[room];
+    for (int line = 0; line < 192; line++)
+      for (int column = 0; column < 32; column++)
+        memory[address(column, line)] = (ROOMS[room] * 29 + column * (room + 3) + line) & 0xFF | 1;
+  }
+
   private static List<String> roomCell(Timeline timeline) {
     Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(timeline));
     return run.board().ofType("room_cell").stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : "not proven")).toList();
