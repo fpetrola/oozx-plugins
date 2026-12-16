@@ -1779,6 +1779,52 @@ class MovedByKeysTest {
     assertEquals(ALL_THREE, named(heldAs(KEPT_TWICE, held)));
   }
 
+  static final int[][] ADDING = {{0, 152, 5, 1}, {10, 153, 5, 2}, {20, 183, 6, 2}, {30, 184, 6, 3}, {40, 214, 7, 3}, {50, 215, 7, 4}};
+  static final int[][] NOT_ADDING = {{0, 152, 5, 1}, {10, 153, 5, 2}, {20, 183, 6, 2}, {30, 184, 6, 3}, {40, 214, 7, 3}, {50, 214, 7, 4}};
+
+  /** as Saboteur once its game is played whole: the X and the Y draw too, where others the same keys move draw. */
+  static List<Fact> drawnWithOthers(int[][] held) {
+    List<KeyWrite> writes = new ArrayList<>(KEPT_TWICE);
+    writes.add(step(0x9020, 10, 70, 73));
+    writes.add(step(0x9021, 12, 70, 73));
+    List<ScreenReach> all = List.of(reach(0x9100, List.of(0x9000), List.of(0x9000)), reach(0x9200, List.of(0x9011, 0x9020), List.of(0x9010, 0x9021)));
+    KeyedTrace trace = new KeyedTrace(new AnalysisDB(), writes, all, cells -> Arrays.stream(held).map(h -> IntStream.concat(IntStream.of(h[0]),
+        Arrays.stream(cells).map(c -> c == 0x9000 ? h[1] & 0xff : c == 0x9001 ? h[1] >> 8 : c == 0x9010 ? h[2] : c == 0x9011 ? h[3] : h[0] & 0x10)).toArray()).toList());
+    return new MovedByKeys().run(Capture.onlyTrace(trace), Blackboard.EMPTY).facts().stream().filter(f -> f.type().startsWith("position_")).toList();
+  }
+
+  static List<Integer> proven(List<Fact> facts) {
+    return facts.stream().filter(f -> f.proof().holds()).map(Fact::lo).sorted().toList();
+  }
+
+  @Test
+  void anXAndAYNotToldFromOthersAreProvenWhenTheyAddUpToTheOneKeptTwice() {
+    List<Fact> before = drawnWithOthers(NOT_ADDING), found = drawnWithOthers(ADDING);
+    assertEquals(List.of(0x9000), proven(before), before.toString());
+    assertEquals(List.of(0x9000, 0x9010, 0x9011), proven(found), found.toString());
+    assertEquals(named(before).stream().sorted().toList(), named(found).stream().sorted().toList());
+  }
+
+  /** as Saboteur: 9100 = 30*(9110) + (9111) is another that walks on its own, with the other steps of the same keys. */
+  @Test
+  void twoCharactersKeptTwiceHaveEachItsOwnXAndY() {
+    int[][] held = {{0, 5, 1, 7, 3}, {10, 5, 2, 7, 4}, {20, 6, 2, 8, 4}, {30, 6, 3, 8, 6}, {40, 7, 3, 9, 6}, {50, 7, 4, 10, 3}};
+    List<KeyWrite> writes = new ArrayList<>(KEPT_TWICE);
+    writes.addAll(List.of(wide(0x9100, 10, 213, 214), step(0x9110, 12, 7, 8), step(0x9111, 10, 3, 4)));
+    List<ScreenReach> all = List.of(reach(0x9200, List.of(0x9000), List.of(0x9000)), reach(0x9300, List.of(0x9100), List.of(0x9100)));
+    KeyedTrace trace = new KeyedTrace(new AnalysisDB(), writes, all, cells -> Arrays.stream(held).map(h -> IntStream.concat(IntStream.of(h[0]), Arrays.stream(cells).map(c -> {
+      int who = c >= 0x9100 ? 3 : 1, sum = 30 * h[who] + h[who + 1];
+      return switch (c & 0xff) {
+        case 0 -> sum & 0xff;
+        case 1 -> sum >> 8;
+        case 0x10 -> h[who];
+        default -> h[who + 1];
+      };
+    })).toArray()).toList());
+    List<Fact> found = new MovedByKeys().run(Capture.onlyTrace(trace), Blackboard.EMPTY).facts().stream().filter(f -> f.type().startsWith("position_")).toList();
+    assertEquals(List.of(0x9000, 0x9010, 0x9011, 0x9100, 0x9110, 0x9111), proven(found), found.toString());
+  }
+
   @Test
   void twoCellsThatAreTheSameXAreToldAmbiguous() {
     List<KeyWrite> writes = new ArrayList<>(KEPT_TWICE);

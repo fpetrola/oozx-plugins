@@ -485,6 +485,58 @@ class ScreenReachTest {
     assertEquals(List.of(CELL), reach.squares());
   }
 
+  /**
+   * The squares of two rows of a map at 917D, as many bytes to a square as said, each drawn where its turn falls:
+   * HL goes over the map, E over the columns of the screen. The byte of the square chooses the shape.
+   */
+  static int[] scanOf(int bytesToASquare) {
+    return new int[]{
+        0x21, 0x7D, 0x91,                    // 00 LD HL,917D
+        0x11, 0x00, 0x40,                    // 03 LD DE,4000
+        0x7E, 0xB7, 0x28, 0x06,              // 06 LD A,(HL); OR A; JR Z,10
+        0xE5, 0x6F, 0x26, 0xA0, 0x7E, 0xE1,  // 0A PUSH HL; LD L,A; LD H,A0; LD A,(HL); POP HL
+        0x12,                                // 10 LD (DE),A
+        0x01, bytesToASquare, 0x00, 0x09,    // 11 LD BC,size; ADD HL,BC
+        0x1C, 0x7B, 0xFE, 0x40, 0x20, 0xEA}; // 15 INC E; LD A,E; CP 40; JR NZ,06
+  }
+
+  /** A holds the square: it is put in the map, its own and the one beside it. HL is 917D + A by the bytes of a square. */
+  static int[] putIn(int doublings) {
+    int[] put = new int[3 + doublings + 4 + 2 + 4 + 2];
+    int at = 0;
+    for (int b : new int[]{0x6F, 0x26, 0x00})                     // LD L,A; LD H,0
+      put[at++] = b;
+    for (int i = 0; i < doublings; i++)
+      put[at++] = 0x29;                                           // ADD HL,HL
+    for (int b : new int[]{0x11, 0x7D, 0x91, 0x19, 0x36, 0x05, 0x11, 1 << doublings, 0x00, 0x19, 0x36, 0x05})
+      put[at++] = b;                                              // LD DE,917D; ADD HL,DE; LD (HL),5; LD DE,size; ADD HL,DE; LD (HL),5
+    return put;
+  }
+
+  @Test
+  void theColumnOfAMapOfFourBytesToASquareIsAColumnOfTheScreenItsScanDraws() {
+    List<ScreenReach> reaches = reaches(program(READ_CELL, COLUMN, putIn(2), scanOf(4)));
+    assertTrue(reaches.stream().anyMatch(r -> r.horizontal().contains(CELL)), reaches.toString());
+    assertTrue(reaches.stream().allMatch(r -> r.vertical().isEmpty()), reaches.toString());
+  }
+
+  @Test
+  void theRowOfAMapOfFourBytesToASquareIsARowOfTheScreenItsScanDraws() {
+    int[] row = {0xE6, 0x01, 0x0F, 0x0F, 0x0F};                   // AND 1; RRCA x3
+    List<ScreenReach> reaches = reaches(program(READ_CELL, row, putIn(2), scanOf(4)));
+    assertTrue(reaches.stream().anyMatch(r -> r.vertical().contains(CELL)), reaches.toString());
+    assertTrue(reaches.stream().allMatch(r -> r.horizontal().isEmpty()), reaches.toString());
+  }
+
+  @Test
+  void aMapOfThreeBytesToASquareStillSaysNoAxisItCannotTell() {
+    int[] three = {0xE6, 0x1F, 0x57, 0x82, 0x82};                 // AND 31; LD D,A; ADD A,D; ADD A,D
+    List<ScreenReach> reaches = reaches(program(READ_CELL, three, putIn(0), scanOf(3)));
+    List<ScreenReach> before = reaches(program(READ_CELL, three, putIn(0), SCAN, SHAPE, DRAW_AT_A_FIXED_PLACE));
+    assertTrue(before.stream().allMatch(r -> r.vertical().isEmpty()), before.toString());
+    assertTrue(reaches.stream().allMatch(r -> r.vertical().isEmpty()), reaches.toString());
+  }
+
   @Test
   void aSquareTheCellNeverPutBringsNothing() {
     int[] another = {0x3A, 0x20, 0x91}; // LD A,(9120)

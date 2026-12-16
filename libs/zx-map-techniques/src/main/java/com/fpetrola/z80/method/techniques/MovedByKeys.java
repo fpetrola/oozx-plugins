@@ -187,13 +187,14 @@ public final class MovedByKeys implements Technique {
    * move that add up to the drawn one every time the three were still, whoever moved them then. Two values of the Y
    * solve the width, so each must take a third for the sum to be proof of anything; and an X as wide as the row would
    * be no column of it. The drawn one need not draw by itself: it may choose a square of a map as wide as that row,
-   * which says no axis, and then it is a position only when the sum is found.
+   * which says no axis, and then it is a position only when the sum is found. An X or a Y the drawing had already given
+   * but not told from others is proven by the sum; one it gave on another axis is left as it was. Each drawn one has its
+   * own X and Y: those of another character kept the same way (Saboteur: A3AE is 30 times A3B2 plus A3B3) put none in doubt.
    */
   private static void packed(Trace t, Map<Integer, Map<Integer, List<KeyWrite>>> byKey, List<Fact> facts, StringBuilder report) {
     Set<Integer> placed = new TreeSet<>(), moved = new TreeSet<>();
     facts.stream().filter(f -> f.type().startsWith("position_")).forEach(f -> placed.add(f.lo()));
     byKey.values().forEach(cells -> moved.addAll(cells.keySet()));
-    moved.removeAll(placed);
     Set<Integer> drawn = facts.stream().filter(f -> f.type().equals("position_xy")).map(Fact::lo).collect(java.util.stream.Collectors.toCollection(TreeSet::new));
     t.screenReaches().stream().filter(r -> !r.attributes()).flatMap(r -> r.squares().stream()).filter(moved::contains).forEach(drawn::add);
     if (drawn.isEmpty() || moved.size() < 2)
@@ -203,8 +204,8 @@ public final class MovedByKeys implements Technique {
     List<int[]> held = t.heldBy(cells);
     // found changed again on the next frame: they may have been halfway
     List<int[]> still = IntStream.range(0, held.size()).filter(i -> i + 1 == held.size() || held.get(i + 1)[0] > held.get(i)[0] + 1).mapToObj(held::get).toList();
-    Map<String, Map<Integer, String>> found = new TreeMap<>();
     for (int d = 0; d < both.size(); d++) {
+      Map<String, Map<Integer, String>> found = new TreeMap<>();
       int low = moved.size() + 1 + 2 * d, cell = both.get(d);
       for (boolean word : new boolean[]{true, false}) {
         // the same sum is the same row and column: what is not the same whenever the drawn one is, is neither
@@ -221,14 +222,17 @@ public final class MovedByKeys implements Technique {
               found.computeIfAbsent("position_xy", k -> new TreeMap<>()).put(cell, said);
           }
       }
+      found.forEach((type, of) -> of.forEach((part, said) -> {
+        boolean shared = of.size() > 1;
+        if (placed.contains(part) && (shared || facts.stream().noneMatch(f -> f.lo() == part && f.type().equals(type) && !f.proof().holds())))
+          return;
+        List<String> keys = byKey.entrySet().stream().filter(e -> e.getValue().containsKey(part)).map(e -> Keys.name(e.getKey())).toList();
+        facts.removeIf(f -> f.lo() == part && f.type().equals(type));
+        facts.add(Fact.of(7, DECL.name(), type, "position@" + part, part, part,
+            (shared ? Proof.ambiguous(said) : Proof.proven(said)).with("keys", keys).with("sites", 0).with("root", shared ? "ambiguous" : "single")));
+        report.append(String.format("  %-14s %04X  %s%n", type, part, said));
+      }));
     }
-    found.forEach((type, of) -> of.forEach((cell, said) -> {
-      boolean shared = of.size() > 1;
-      List<String> keys = byKey.entrySet().stream().filter(e -> e.getValue().containsKey(cell)).map(e -> Keys.name(e.getKey())).toList();
-      facts.add(Fact.of(7, DECL.name(), type, "position@" + cell, cell, cell,
-          (shared ? Proof.ambiguous(said) : Proof.proven(said)).with("keys", keys).with("sites", 0).with("root", shared ? "ambiguous" : "single")));
-      report.append(String.format("  %-14s %04X  %s%n", type, cell, said));
-    }));
   }
 
   /** whether the cell held one value, and more than two in all, for each value of the drawn one. */

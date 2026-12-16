@@ -178,6 +178,16 @@ public final class KeyFlow implements ExecutionListener {
    */
   private final long[][] regArea = new long[SLOTS][], memArea = new long[0x10000][];
   private long[] carried;
+  /**
+   * A map laid out as the screen but with 2, 4 or 8 bytes to a square -a list to draw, not a byte- has its column in
+   * other bits of the address. Which of them is told by the loop that draws it: so many bytes of the map for each
+   * square of the screen. Until it is told, an area keeps after its six the places that would be a column and those that
+   * would be a row for each of the three sizes, of the byte itself and of what was found by it, and where in the map each was.
+   */
+  private static final int SIZES = 3, OF_IT = 6, FOUND_BY = OF_IT + 2 * SIZES, OF_IT_AT = FOUND_BY + 2 * SIZES, FOUND_BY_AT = OF_IT_AT + 1, AREA = FOUND_BY_AT + 1;
+  private final long[][] memSplit = new long[0x10000][];
+  /** for each instruction that draws, the last byte of a map it drew for, the square it drew, and the bytes to a square they keep telling. */
+  private final int[] drewFor = new int[0x10000], drewAt = new int[0x10000], bytesToASquare = new int[0x10000];
   /** how far the last byte each instruction copied landed from where it came. */
   private final int[] copyGap = new int[0x10000];
   private final Map<ScreenReach, Long> reaches = new LinkedHashMap<>();
@@ -402,22 +412,39 @@ public final class KeyFlow implements ExecutionListener {
     boolean screen = address >= 0x4000 && address < 0x5B00;
     if (memReach[address] != null) {
       long column = memReach[address][0], rows = memReach[address][1], mixed = screen ? 0 : column & rows;
-      area = merge(area, new long[]{column & ~mixed, rows & ~mixed, 0, 0, mixed, 0});
+      long[] own = new long[AREA];
+      own[0] = column & ~mixed;
+      own[1] = rows & ~mixed;
+      own[4] = mixed;
+      if (!screen && memSplit[address] != null) {
+        System.arraycopy(memSplit[address], 0, own, OF_IT, 2 * SIZES);
+        own[OF_IT_AT] = address;
+      }
+      area = merge(area, own);
     }
     return memArea[address] == null || screen ? area : merge(area, memArea[address]);
   }
 
   /** what is read at an address made with a byte of that area. */
   private static long[] found(long[] area) {
-    return new long[]{0, 0, area[0] | area[2], area[1] | area[3], 0, area[4] | area[5]};
+    long[] found = new long[AREA];
+    found[2] = area[0] | area[2];
+    found[3] = area[1] | area[3];
+    found[5] = area[4] | area[5];
+    for (int i = 0; i < 2 * SIZES; i++)
+      found[FOUND_BY + i] = area[OF_IT + i] | area[FOUND_BY + i];
+    found[FOUND_BY_AT] = area[OF_IT_AT] != 0 ? area[OF_IT_AT] : area[FOUND_BY_AT];
+    return found;
   }
 
   private static long[] merge(long[] area, long[] more) {
     if (area == null)
       return more.clone();
     long[] both = new long[more.length];
-    for (int i = 0; i < both.length; i++)
+    for (int i = 0; i < OF_IT_AT; i++)
       both[i] = area[i] | more[i];
+    for (int i = OF_IT_AT; i < AREA; i++)
+      both[i] = more[i] != 0 ? more[i] : area[i];
     return both;
   }
 
@@ -1353,14 +1380,65 @@ public final class KeyFlow implements ExecutionListener {
               area[half * 8 + b < 5 ? 0 : 1] |= regKeys[pair[1 - half] * 8 + b];
     memReach[address] = ((area[0] | area[1]) & ~KEYS) != 0 ? area.clone() : null;
     memArea[address] = carried;
+    memSplit[address] = memReach[address] == null || address < 0x5B00 ? null : split(info);
     long squares = 0;
     if (carried != null) {
-      area[0] |= carried[2];
-      area[1] |= carried[3];
+      long column = carried[2], rows = carried[3];
       squares = carried[5];
+      int size = address >= 0x4000 && address < 0x5B00 && carried[FOUND_BY_AT] != 0 ? sizeOfTheSquares(address, (int) carried[FOUND_BY_AT]) : -1;
+      if (size >= 0) {
+        long across = carried[FOUND_BY + 2 * size], down = carried[FOUND_BY + 2 * size + 1], told = across ^ down;
+        column = column & ~told | across & told;
+        rows = rows & ~told | down & told;
+        squares &= ~told;
+      }
+      area[0] |= column;
+      area[1] |= rows;
     }
     if (address >= 0x4000 && address < 0x5B00 && ((area[0] | area[1] | value | squares) & ~KEYS) != 0)
       reaches.merge(new ScreenReach(pc, address >= 0x5800, cellsOf(area[0]), cellsOf(area[1]), cellsOf(value), cellsOf(squares), 0), 1L, Long::sum);
+  }
+
+  /**
+   * For 2, 4 and 8 bytes to a square, the places that are in the column of the address being stored at and those in its row.
+   * A place is where its lowest bit falls: the ones above may be only the carry of adding where the map starts.
+   */
+  private long[] split(Z80OpcodeInfo info) {
+    long[] split = new long[2 * SIZES];
+    for (int[] pair : PAIRS) {
+      if ((info.addrReads >> pair[0] & 1) == 0 && (info.addrReads >> pair[1] & 1) == 0 || info.bulk && pair != PAIRS[1])
+        continue;
+      long below = 0;
+      for (int b = 0; b < 16; b++) {
+        long lowest = regKeys[pair[b < 8 ? 1 : 0] * 8 + (b & 7)] & ~KEYS & ~below;
+        below |= lowest;
+        for (int size = 0; size < SIZES; size++)
+          if (b > size)
+            split[2 * size + (b < size + 6 ? 0 : 1)] |= lowest;
+      }
+    }
+    return split;
+  }
+
+  /**
+   * Which of the sizes the map has, 0 for 2 bytes to a square, once this instruction drew for two bytes of it in two squares
+   * of the screen; -1 until then, when it is another, and for good once two pairs disagree: that is no map with the screen's shape.
+   */
+  private int sizeOfTheSquares(int address, int from) {
+    int square = 1 + (address >= 0x5800 ? address & 0x3ff : address >> 3 & 0x300 | address & 0xff);
+    int steps = square - drewAt[pc], bytes = from - drewFor[pc];
+    if (drewAt[pc] != 0 && steps != 0 && bytesToASquare[pc] >= 0) {
+      int each = bytes % steps == 0 ? bytes / steps : -1;
+      bytesToASquare[pc] = each > 0 && (bytesToASquare[pc] == 0 || bytesToASquare[pc] == each) ? each : -1;
+    }
+    drewAt[pc] = square;
+    drewFor[pc] = from;
+    return switch (bytesToASquare[pc]) {
+      case 2 -> 0;
+      case 4 -> 1;
+      case 8 -> 2;
+      default -> -1;
+    };
   }
 
   private List<Integer> cellsOf(long places) {
