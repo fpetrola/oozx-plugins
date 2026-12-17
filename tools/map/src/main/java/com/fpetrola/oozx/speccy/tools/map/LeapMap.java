@@ -139,7 +139,8 @@ public final class LeapMap {
     ticks = timeline.ticks();
     out = new WaysOut(timeline, kept);
     stays = new Stays(timeline, out, this::left);
-    area = out.area();
+    // where the game is played by what a room walked out of draws again: what the player gets to falls short when they are big
+    area = com.fpetrola.z80.method.techniques.RedrawnArea.of(timeline, out);
     for (int address = Timeline.FROM; address < Timeline.FROM + Screens.SCREEN; address++)
       display[address - Timeline.FROM] = (byte) timeline.initial(address);
     // the first tick holds all that was drawn before the game's clock began to run: a menu gone, the first room drawn
