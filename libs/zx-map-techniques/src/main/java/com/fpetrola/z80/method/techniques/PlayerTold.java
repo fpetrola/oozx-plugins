@@ -56,11 +56,11 @@ public final class PlayerTold implements Technique {
     for (boolean row : new boolean[]{false, true}) {
       int cell = row ? y : x;
       // its own line, said a round ago, is no one else's: it would be taken back the next
-      if (board.ofType(row ? "screen_row" : "screen_column").stream().noneMatch(f -> f.lo() == cell && !f.technique().equals(DECL.name()))) {
+      if (board.ofType(row ? "screen_row" : "screen_column").stream().noneMatch(f -> f.lo() == cell && !f.proof().evidence().containsKey("told"))) {
         Fact line = ScreenAxis.placeOf(capture.timeline(), board, cell, row);
         if (line == null)
           return Result.noData(String.format("the screen does not follow %04X", cell));
-        facts.add(line);
+        facts.add(Fact.of(line.phase(), line.technique(), line.type(), line.key(), line.lo(), line.hi(), line.proof().with("told", true)));
       }
       facts.add(Fact.of(7, DECL.name(), row ? "player_y" : "player_x", String.format("%04X", cell), cell, cell, Proof.proven("told")));
     }
