@@ -27,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 /**
  * Saboteur: the player is big and never gets near the top nor the bottom of where the game is played, and under it a
- * panel changes all the time, and one of its cells changes with every room walked out of. What is drawn again when a room is left is where the game is played; the panel is not.
+ * panel changes all the time, and one of its cells changes with every room walked out of. What is drawn again when a
+ * room is left, and changes while it is played, is where the game is played; the panel is not.
  */
 class RedrawnAreaTest {
   private static final int X = 0x9000, Y = 0x9001;
@@ -37,35 +38,49 @@ class RedrawnAreaTest {
   private int tick;
   private boolean scoreWhenLeaving;
   private int tall = 16;
+  private boolean named, jumps;
 
   @Test
   void whereTheGameIsPlayedIsWhatARoomLeftDrawsAgain() {
-    assertArrayEquals(new int[]{1, 30, 8, 135}, playThreeRooms());
+    assertArrayEquals(new int[]{1, 30, 8, 135}, playFiveRooms());
   }
 
   /** Bruce Lee: the score is right over where the game is played, and it went up once just as a room was left. */
   @Test
   void aPanelThatChangedOnceWithARoomLeftIsNotWhereTheGameIsPlayed() {
     scoreWhenLeaving = true;
-    assertArrayEquals(new int[]{1, 30, 8, 135}, playThreeRooms());
+    assertArrayEquals(new int[]{1, 30, 8, 135}, playFiveRooms());
   }
 
   /** Antiriad: what is drawn of the player is as tall as half the screen when it is measured, and would take in the panel under where the game is played. */
   @Test
   void aTallPlayerDoesNotTakeInThePanel() {
     tall = 100;
-    assertArrayEquals(new int[]{1, 30, 8, 135}, playThreeRooms());
+    assertArrayEquals(new int[]{1, 30, 8, 135}, playFiveRooms());
   }
 
-  private int[] playThreeRooms() {
+  /** Technician Ted and Jet Set Willy II: the room's name, right under the room, is written with every room and never changes while it is played. */
+  @Test
+  void theRoomsNameUnderItIsNotWhereTheGameIsPlayed() {
+    named = true;
+    assertArrayEquals(new int[]{1, 30, 8, 135}, playFiveRooms());
+  }
+
+  /** Zorro: the player jumps over the score, which no room draws again. */
+  @Test
+  void aJumpOverTheScoreDoesNotTakeItIn() {
+    jumps = true;
+    assertArrayEquals(new int[]{1, 30, 8, 135}, playFiveRooms());
+  }
+
+  private int[] playFiveRooms() {
     room(1);
     walk(80, 160);
-    room(2);
-    at(80);
-    walk(80, 160);
-    room(3);
-    at(80);
-    walk(80, 120);
+    for (int number = 2; number <= 5; number++) {
+      room(number);
+      at(80);
+      walk(80, 160);
+    }
     Timeline timeline = game.build();
     WaysOut out = new WaysOut(timeline, new PlayerPosition.Kept() {
       public int xCell() {
@@ -88,7 +103,7 @@ class RedrawnAreaTest {
   }
 
   private void walk(int from, int to) {
-    for (int x = from; x != to; x += Integer.signum(to - from) * 4)
+    for (int x = from; x != to; x += Integer.signum(to - from))
       at(x);
     at(to);
   }
@@ -100,6 +115,10 @@ class RedrawnAreaTest {
         memory[0x4000 | (line & 0xC0) << 5 | (line & 7) << 8 | (line & 0x38) << 2 | column] = (line * 31 + column) * number & 0xFF | 1;
     // the rooms seen, in the panel: it changes with a room walked out of, but apart from where the game is played
     memory[0x5A9C] = number;
+    // the room's name, on the line right under it
+    if (named)
+      for (int column = 4; column < 20; column++)
+        memory[0x4000 | (136 & 0xC0) << 5 | (136 & 0x38) << 2 | column] = number * 11 + column & 0xFF;
     // the score, on the line right over where the game is played
     if (scoreWhenLeaving && number == 3)
       memory[0x4000 | 12] = 0x55;
@@ -107,7 +126,15 @@ class RedrawnAreaTest {
 
   private void at(int x) {
     memory[X] = x;
-    memory[Y] = 80;
+    // a jump now and then, up and down, so high that its top is drawn over the score on the top line
+    int up = x % 20 <= 8 ? x % 20 : Math.max(0, 16 - x % 20);
+    int y = jumps ? (up == 8 ? 2 : 80 - 10 * up) : 80;
+    memory[Y] = y;
+    memory[0x4000 | x / 8] = y < 8 ? 0x3C : 0;
+    // something moves about the room while it is played, a column at a time, top to bottom
+    int column = 1 + tick * 7 % 30;
+    for (int line = 8; line <= 135; line += 8)
+      memory[0x4000 | (line & 0xC0) << 5 | (line & 0x38) << 2 | column] ^= 0xFF;
     // the score in the panel, which changes every tick
     memory[0x5000 | 5] = tick & 0xFF;
     memory[0x5A85] = tick * 3 & 0x7F;
