@@ -295,7 +295,10 @@ public final class RoomCell implements Technique {
     }
     Map<Long, Boolean> alike = new HashMap<>();
     List<Candidate> candidates = new ArrayList<>();
-    for (int cell = Screen.END; cell < 0x10000 && walked > 0; cell++) {
+    java.util.BitSet unseen = unseen(timeline);
+    for (int cell = 0x4000; cell < 0x10000 && walked > 0; cell++) {
+      if (cell < Screen.END && !unseen.get(cell))
+        continue;
       int[] trail = timeline.trail(cell);
       Candidate one = candidate(timeline, stays, all, byAChange, walked, alike, cell, false, trail, timeline.changesOf(cell));
       if (one != null)
@@ -350,4 +353,28 @@ public final class RoomCell implements Technique {
     return Result.of(List.of(fact, Fact.of(8, DECL.name(), "room_apart", String.format("%04X", apart), apart, apart,
         Proof.proven("a number of the room cell is several rooms; this cell changes only while the player is in one of them, and with it each of its doors leads to one room").with("room_cell", best.cell))), Map.of("cell", best.cell, "apart", apart), report.toString());
   }
+
+  /**
+   * THE SCREEN NEVER SEEN: Jet Set Willy II keeps the player's X and Y and the room in screen bytes
+   * whose attribute has the ink the colour of the paper all the game long, so they are never seen. Those
+   * bytes are cells like any other; the rest of the screen is the drawing.
+   */
+  static java.util.BitSet unseen(Timeline timeline) {
+    java.util.BitSet unseen = new java.util.BitSet();
+    for (int square = 0; square < 768; square++) {
+      int attribute = Screen.ATTRIBUTES + square;
+      boolean hidden = hides(timeline.initial(attribute));
+      for (int change : timeline.changesOf(attribute))
+        hidden &= hides(change & 0xff);
+      if (hidden)
+        for (int line = 0; line < 8; line++)
+          unseen.set(0x4000 | (square / 256) << 11 | line << 8 | square % 256);
+    }
+    return unseen;
+  }
+
+  private static boolean hides(int attribute) {
+    return (attribute & 7) == (attribute >> 3 & 7);
+  }
+
 }

@@ -42,6 +42,15 @@ class RoomCellTest {
     assertEquals(List.of("9002 proven"), roomCell(theGame(true, false, false)), "Wanted: Monty Mole keeps the rooms each side leads to in C520..C523");
   }
 
+  /**
+   * Jet Set Willy II keeps its variables in screen bytes it never shows -their attributes have the ink
+   * the colour of the paper-: the room at 5082, next to the player's X and Y.
+   */
+  @Test
+  void aRoomKeptInAPartOfTheScreenNeverSeenIsTheRoomCell() {
+    assertEquals(List.of("50C0 proven"), roomCell(theGame(true, false, false, 0x50C0)));
+  }
+
   @Test
   void aGameThatComesBackToFewRoomsAndTellsNothingBeforeLeavingCannotTell() {
     assertEquals(List.of("9002 not proven"), roomCell(theGame(false, false, false)));
@@ -274,10 +283,16 @@ class RoomCellTest {
 
   /** right through the six rooms, left back through them, then back and forth in the first; the neighbours kept when asked. */
   private static Timeline theGame(boolean keepsNeighbours, boolean byAddress, boolean putsAway) {
+    return theGame(keepsNeighbours, byAddress, putsAway, ROOM);
+  }
+
+  /** the same, the room kept at the cell given; the screen in black on white but its bottom rows, never seen, where a cell on the screen goes. */
+  private static Timeline theGame(boolean keepsNeighbours, boolean byAddress, boolean putsAway, int roomCell) {
     int[] memory = new int[0x10000];
+    java.util.Arrays.fill(memory, 0x5800, 0x5800 + 21 * 32, 0x38);
     int[] at = {0};
     int x = 2, y = 120, rising = 0, away = 0;
-    enter(memory, 0, keepsNeighbours, byAddress);
+    enter(memory, 0, keepsNeighbours, byAddress, roomCell);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     for (int tick = 0; tick < (byAddress ? 2400 : 1200); tick++) {
       long walk = byAddress ? (tick / 180 % 2 == 0 ? RIGHT : LEFT) : tick < 180 ? RIGHT : tick < 360 ? LEFT : tick / 10 % 2 == 0 ? RIGHT : LEFT;
@@ -288,7 +303,7 @@ class RoomCellTest {
         if (x < 29)
           x++;
         else if (at[0] < ROOMS.length - 1) {
-          enter(memory, ++at[0], keepsNeighbours, byAddress);
+          enter(memory, ++at[0], keepsNeighbours, byAddress, roomCell);
           x = 1;
           away = putsAway ? 3 : 0;
         }
@@ -296,7 +311,7 @@ class RoomCellTest {
         if (x > 1)
           x--;
         else if (at[0] > 0) {
-          enter(memory, --at[0], keepsNeighbours, byAddress);
+          enter(memory, --at[0], keepsNeighbours, byAddress, roomCell);
           x = 29;
           away = putsAway ? 3 : 0;
         }
@@ -314,10 +329,10 @@ class RoomCellTest {
   }
 
   /** the room's number, or, kept by address, the address of its data: 8000, 8080, 8100... whose low byte repeats every other room. */
-  private static void enter(int[] memory, int room, boolean keepsNeighbours, boolean byAddress) {
-    memory[ROOM] = byAddress ? room * 0x80 & 0xFF : ROOMS[room];
+  private static void enter(int[] memory, int room, boolean keepsNeighbours, boolean byAddress, int roomCell) {
+    memory[roomCell] = byAddress ? room * 0x80 & 0xFF : ROOMS[room];
     if (byAddress)
-      memory[ROOM + 1] = 0x80 + (room * 0x80 >> 8);
+      memory[roomCell + 1] = 0x80 + (room * 0x80 >> 8);
     memory[TO_THE_RIGHT] = keepsNeighbours && room < ROOMS.length - 1 ? ROOMS[room + 1] : 0;
     memory[TO_THE_LEFT] = keepsNeighbours && room > 0 ? ROOMS[room - 1] : 0;
     for (int line = 90; line < 106; line++)
