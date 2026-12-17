@@ -20,15 +20,21 @@ package com.fpetrola.z80.method.techniques;
 import com.fpetrola.z80.method.Timeline;
 
 /**
- * WHERE THE GAME IS PLAYED, BY WHAT A ROOM LEFT DRAWS AGAIN. When the player leaves a room the next one is drawn
- * where the game is played; a panel beside it changes too, a score, a bar, but not because a room was left. A
- * character cell is where the game is played when it is drawn again more often around a room walked out of -the
- * tick before, the tick of it, the tick after, as {@link WaysOut} takes a room drawn just before or after the
- * player is moved- than in the other ticks. A room left with no side, a death or the game drawn anew, draws the
- * panel too and says nothing. Some of the panel changes with a room walked out of all the same -Saboteur's, the
- * room's own counters-, but apart: of those cells only the ones that touch, one by one, where the player gets
- * to are kept. The area is what holds them and what the player gets to: a player as big as Saboteur's never
- * reaches the top nor the bottom, and the ends they reach are kept anyway.
+ * WHERE THE GAME IS PLAYED, BY WHAT A ROOM LEFT DRAWS AGAIN. Where the game is played is a rectangle with no gap in
+ * it, and where the player gets to is in it for sure -where their corner gets, not what is drawn of them: a drawing
+ * as tall as Antiriad's, measured once, reaches into the panel-. From there each side of the rectangle is pushed out
+ * a whole line at a time, a row or a column, while the line is where the game is played; the first that is not ends
+ * that side, as there is no gap. A line is where the game is played when it is drawn again with a good part of the
+ * rooms walked out of -the tick before, the tick of it or the tick after, as {@link WaysOut} takes a room drawn just
+ * before or after the player is moved-: a panel changes too, a score, a bar, but hardly ever because a room was
+ * left, and the frame round it never. A line is where the game is played when its part is, in proportion, nearer
+ * the part of the lines the player gets to -their median- than the part of a line drawn again with a single room
+ * left: over the geometric mean of the two. Saboteur's ceiling, drawn again with two rooms of five, is in; Bruce
+ * Lee's score, drawn with one of twenty-five, is out. A room left with no side, a death or the game drawn anew, draws the panel too
+ * and says nothing.
+ * <p>
+ * Not told apart yet: a line drawn again with every room that never changes while the room is played. Jet Set Willy
+ * II writes the room's name under the room, and that line is taken as where the game is played.
  */
 public final class RedrawnArea {
   private RedrawnArea() {
@@ -36,104 +42,74 @@ public final class RedrawnArea {
 
   /** first and last column, first and last pixel line, as {@link WaysOut#area()}. */
   public static int[] of(Timeline timeline, WaysOut out) {
+    int[] reached = out.reached();
     int ticks = timeline.ticks();
+    if (reached[0] > reached[1] || reached[2] > reached[3])
+      return out.area();
     boolean[] near = new boolean[ticks];
-    int around = 0, walked = 0;
+    int walked = 0;
     for (int at = 1; at < ticks; at++)
       if (out.side(at) >= 0) {
         walked++;
         for (int by = Math.max(0, at - 1); by <= Math.min(ticks - 1, at + 1); by++)
           near[by] = true;
       }
-    int[] nearChanges = new int[768], otherChanges = new int[768];
-    int[] seen = new int[768];
-    java.util.Arrays.fill(seen, -1);
-    // the first tick holds all that was drawn before the game's clock began to run, and is no change of a room
+    if (walked == 0)
+      return out.area();
+    // how many rooms walked out of draw each cell again: a cell drawn on the three ticks around one counts it once
+    int[] drawn = new int[768], lastWalk = new int[768];
+    java.util.Arrays.fill(lastWalk, -1);
+    int walk = -1;
+    // the first tick holds all that was drawn before the game's clock began to run, and is no room walked out of
     for (int at = 1; at < ticks; at++) {
-      if (near[at])
-        around++;
+      if (near[at] && !near[at - 1])
+        walk++;
+      if (!near[at])
+        continue;
       for (int change = timeline.firstChange(at); change < timeline.firstChange(at + 1); change++) {
         int address = timeline.address(change);
         if (address < 0x4000 || address >= 0x5B00)
           continue;
         int cell = cellOf(address);
-        if (seen[cell] == at)
-          continue;
-        seen[cell] = at;
-        if (near[at])
-          nearChanges[cell]++;
-        else
-          otherChanges[cell]++;
+        if (lastWalk[cell] != walk) {
+          lastWalk[cell] = walk;
+          drawn[cell]++;
+        }
       }
     }
-    int[] area = out.area().clone();
-    int others = ticks - 1 - around;
-    if (around == 0)
-      return area;
-    boolean[] drawn = new boolean[768];
-    for (int cell = 0; cell < 768; cell++)
-      // more often around a room walked out of than at other times: a rate against a rate, without dividing
-      drawn[cell] = nearChanges[cell] > 0 && (long) nearChanges[cell] * others > (long) otherChanges[cell] * around;
-    // A cell of a panel that hardly ever changes beats that rate by changing once or twice by chance with a room left
-    // -Bruce Lee's score, over where the game is played-, where the game is played is drawn again with a good part of
-    // the rooms left. The cells out of where the player gets to fall in two heaps by how many rooms left draw them again, and the higher
-    // heap is kept.
-    // Only the cells out of where the player gets to are in question: those in it are kept anyway.
-    boolean[] beyond = drawn.clone();
-    for (int line = area[2] / 8; line <= area[3] / 8; line++)
-      for (int column = area[0]; column <= area[1]; column++)
-        beyond[line * 32 + column] = false;
-    int split = split(nearChanges, beyond, walked);
-    for (int cell = 0; cell < 768; cell++)
-      drawn[cell] &= !beyond[cell] || nearChanges[cell] > split;
-    java.util.ArrayDeque<Integer> touching = new java.util.ArrayDeque<>();
-    for (int line = area[2] / 8; line <= area[3] / 8; line++)
-      for (int column = area[0]; column <= area[1]; column++)
-        if (drawn[line * 32 + column]) {
-          drawn[line * 32 + column] = false;
-          touching.add(line * 32 + column);
-        }
-    while (!touching.isEmpty()) {
-      int cell = touching.poll(), column = cell % 32, line = cell / 32;
-      area[0] = Math.min(area[0], column);
-      area[1] = Math.max(area[1], column);
-      area[2] = Math.min(area[2], line * 8);
-      area[3] = Math.max(area[3], line * 8 + 7);
-      for (int next : new int[]{column > 0 ? cell - 1 : -1, column < 31 ? cell + 1 : -1, cell - 32, cell + 32})
-        if (next >= 0 && next < 768 && drawn[next]) {
-          drawn[next] = false;
-          touching.add(next);
-        }
-    }
-    return area;
+    int top = reached[2] / 8, bottom = reached[3] / 8, left = reached[0], right = reached[1];
+    // each row across the columns the player gets to, each column down the rows they get to
+    double[] rows = new double[24], columns = new double[32];
+    for (int line = 0; line < 24; line++)
+      rows[line] = part(drawn, line, 0, left, right, walked);
+    for (int column = 0; column < 32; column++)
+      columns[column] = part(drawn, column, 1, top, bottom, walked);
+    // The lines the player gets to are where the game is played; a line drawn again with a single room walked out of
+    // is next to never. A line is where the game is played when, in proportion, it is nearer the first than the second.
+    double[] sure = new double[bottom - top + 1 + right - left + 1];
+    for (int line = top; line <= bottom; line++)
+      sure[line - top] = rows[line];
+    for (int column = left; column <= right; column++)
+      sure[bottom - top + 1 + column - left] = columns[column];
+    java.util.Arrays.sort(sure);
+    double split = Math.sqrt(sure[sure.length / 2] / walked);
+    while (top > 0 && rows[top - 1] > split)
+      top--;
+    while (bottom < 23 && rows[bottom + 1] > split)
+      bottom++;
+    while (left > 0 && columns[left - 1] > split)
+      left--;
+    while (right < 31 && columns[right + 1] > split)
+      right++;
+    return new int[]{left, right, top * 8, bottom * 8 + 7};
   }
 
-  /** Otsu's split of how many rooms left draw each cell again: the count that best parts them in two heaps, lower and higher. */
-  private static int split(int[] counts, boolean[] among, int most) {
-    long[] many = new long[most + 2];
-    long all = 0, sum = 0;
-    for (int cell = 0; cell < counts.length; cell++)
-      if (among[cell]) {
-        many[Math.min(counts[cell], most + 1)]++;
-        all++;
-        sum += Math.min(counts[cell], most + 1);
-      }
-    long below = 0, belowSum = 0;
-    double best = -1;
-    int split = 0;
-    for (int at = 0; at <= most; at++) {
-      below += many[at];
-      belowSum += at * many[at];
-      long above = all - below;
-      if (below == 0 || above == 0)
-        continue;
-      double apart = (double) belowSum / below - (double) (sum - belowSum) / above, between = (double) below * above * apart * apart;
-      if (between > best) {
-        best = between;
-        split = at;
-      }
-    }
-    return split;
+  /** the part of the rooms walked out of that draw again a row (0) or a column (1), cell by cell along from..to. */
+  private static double part(int[] drawn, int at, int ofTheColumn, int from, int to, int walked) {
+    long sum = 0;
+    for (int along = from; along <= to; along++)
+      sum += drawn[ofTheColumn == 0 ? at * 32 + along : along * 32 + at];
+    return (double) sum / (to - from + 1) / walked;
   }
 
   private static int cellOf(int address) {

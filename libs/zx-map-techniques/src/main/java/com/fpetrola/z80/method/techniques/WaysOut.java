@@ -32,7 +32,7 @@ public final class WaysOut {
   /** The sides a room is walked out by, in the order every table of four is kept in: right, left, down, up. */
   public static final int[] ACROSS = {1, -1, 0, 0}, DOWN = {0, 0, 1, -1};
 
-  private final int[] column, row, area, pixels;
+  private final int[] column, row, area, reached, pixels;
   private final byte[] side;
   private final boolean[] left;
 
@@ -59,6 +59,7 @@ public final class WaysOut {
         most[1] = Math.max(most[1], row[at]);
       }
     }
+    reached = new int[]{Math.max(0, least[0]), Math.min(31, Math.max(least[0], most[0])), Math.max(0, least[1]), Math.min(191, Math.max(least[1], most[1]))};
     int[] size = ticks == 0 ? new int[4] : kept.box(xs[0], ys[0]);
     area = new int[]{Math.max(0, least[0]), Math.min(31, most[0] + size[1] - 1), Math.max(0, least[1]) & ~7, Math.min(191, most[1] + size[3] - 1) | 7};
     // A place the player never walked to, or off the screen, is no place: some games put the player away, off where the game
@@ -194,5 +195,14 @@ public final class WaysOut {
   /** where the game is played, as far as the player ever gets with what is drawn of them: first and last column, first and last pixel row. */
   public int[] area() {
     return area;
+  }
+
+  /**
+   * where the player's corner gets to, without what is drawn of them: first and last column, first and last pixel row.
+   * It is where the game is played for sure, which {@link #area()} is not: what is drawn of the player is measured on
+   * the first tick, and a drawing as tall as Antiriad's takes the area into the panel under it.
+   */
+  public int[] reached() {
+    return reached;
   }
 }

@@ -36,6 +36,7 @@ class RedrawnAreaTest {
   private final Timeline.Builder game = new Timeline.Builder("by hand", address -> memory[address]);
   private int tick;
   private boolean scoreWhenLeaving;
+  private int tall = 16;
 
   @Test
   void whereTheGameIsPlayedIsWhatARoomLeftDrawsAgain() {
@@ -46,6 +47,13 @@ class RedrawnAreaTest {
   @Test
   void aPanelThatChangedOnceWithARoomLeftIsNotWhereTheGameIsPlayed() {
     scoreWhenLeaving = true;
+    assertArrayEquals(new int[]{1, 30, 8, 135}, playThreeRooms());
+  }
+
+  /** Antiriad: what is drawn of the player is as tall as half the screen when it is measured, and would take in the panel under where the game is played. */
+  @Test
+  void aTallPlayerDoesNotTakeInThePanel() {
+    tall = 100;
     assertArrayEquals(new int[]{1, 30, 8, 135}, playThreeRooms());
   }
 
@@ -69,7 +77,7 @@ class RedrawnAreaTest {
       }
 
       public int[] box(int x, int y) {
-        return new int[]{x / 8, 2, y, 16};
+        return new int[]{x / 8, 2, y, tall};
       }
 
       public int[] trail(Timeline of, boolean ofTheRow) {
@@ -94,7 +102,7 @@ class RedrawnAreaTest {
     memory[0x5A9C] = number;
     // the score, on the line right over where the game is played
     if (scoreWhenLeaving && number == 3)
-      memory[0x4000 | 5] = 0x55;
+      memory[0x4000 | 12] = 0x55;
   }
 
   private void at(int x) {
