@@ -32,6 +32,14 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
  */
 class RedrawnAreaTest {
   private static final int X = 0x9000, Y = 0x9001;
+  /** a font of 96 letters, each one's eight rows of pixels different from any other's */
+  private static final byte[] FONT = new byte[768];
+
+  static {
+    for (int letter = 1; letter < 96; letter++)
+      for (int pixels = 0; pixels < 8; pixels++)
+        FONT[letter * 8 + pixels] = (byte) (pixels == 0 ? 0 : letter * 7 + pixels * 13 | 0x81);
+  }
 
   private final int[] memory = new int[0x10000];
   private final Timeline.Builder game = new Timeline.Builder("by hand", address -> memory[address]);
@@ -59,7 +67,7 @@ class RedrawnAreaTest {
     assertArrayEquals(new int[]{1, 30, 8, 135}, playFiveRooms());
   }
 
-  /** Technician Ted and Jet Set Willy II: the room's name, right under the room, is written with every room and never changes while it is played. */
+  /** Jet Set Willy: the room's name, right under the room, is written with every room in the letters of the ROM. */
   @Test
   void theRoomsNameUnderItIsNotWhereTheGameIsPlayed() {
     named = true;
@@ -99,7 +107,7 @@ class RedrawnAreaTest {
         return of.trail(ofTheRow ? Y : X);
       }
     });
-    return RedrawnArea.of(timeline, out);
+    return RedrawnArea.of(timeline, out, FONT);
   }
 
   private void walk(int from, int to) {
@@ -115,10 +123,11 @@ class RedrawnAreaTest {
         memory[0x4000 | (line & 0xC0) << 5 | (line & 7) << 8 | (line & 0x38) << 2 | column] = (line * 31 + column) * number & 0xFF | 1;
     // the rooms seen, in the panel: it changes with a room walked out of, but apart from where the game is played
     memory[0x5A9C] = number;
-    // the room's name, on the line right under it
+    // the room's name, on the line right under it, in the letters of the font
     if (named)
       for (int column = 4; column < 20; column++)
-        memory[0x4000 | (136 & 0xC0) << 5 | (136 & 0x38) << 2 | column] = number * 11 + column & 0xFF;
+        for (int pixels = 0; pixels < 8; pixels++)
+          memory[0x4000 | (136 & 0xC0) << 5 | pixels << 8 | (136 & 0x38) << 2 | column] = FONT[((number * 11 + column) % 95 + 1) * 8 + pixels] & 0xFF;
     // the score, on the line right over where the game is played
     if (scoreWhenLeaving && number == 3)
       memory[0x4000 | 12] = 0x55;

@@ -98,6 +98,8 @@ public final class LeapMap {
   private final int[] roomTrail;
   private final Map<Integer, Room> numbered = new HashMap<>();
   private final int[] area;
+  /** the 96 letters the ROM keeps at 3D00, eight bytes each; none when the emulator's ROM is not at hand */
+  private static final byte[] ROM_LETTERS = romLetters();
   private final List<Room> rooms = new ArrayList<>();
   private final byte[] display = new byte[Screens.SCREEN];
   /** The screen as it was the last tick the game held the number it then left, and that number: the room's picture, when the game draws the next room before the player is seen to leave. */
@@ -140,7 +142,8 @@ public final class LeapMap {
     out = new WaysOut(timeline, kept);
     stays = new Stays(timeline, out, this::left);
     // where the game is played by what a room walked out of draws again: what the player gets to falls short when they are big
-    area = com.fpetrola.z80.method.techniques.RedrawnArea.of(timeline, out);
+    // and a row written in the ROM's letters is none of it: a room's name, a score
+    area = com.fpetrola.z80.method.techniques.RedrawnArea.of(timeline, out, ROM_LETTERS);
     for (int address = Timeline.FROM; address < Timeline.FROM + Screens.SCREEN; address++)
       display[address - Timeline.FROM] = (byte) timeline.initial(address);
     // the first tick holds all that was drawn before the game's clock began to run: a menu gone, the first room drawn
@@ -638,5 +641,13 @@ public final class LeapMap {
     paint(pen);
     pen.dispose();
     return map;
+  }
+
+  private static byte[] romLetters() {
+    try (java.io.InputStream rom = LeapMap.class.getResourceAsStream("/roms/48.rom")) {
+      return rom == null ? null : java.util.Arrays.copyOfRange(rom.readAllBytes(), 0x3D00, 0x4000);
+    } catch (java.io.IOException cannot) {
+      return null;
+    }
   }
 }
