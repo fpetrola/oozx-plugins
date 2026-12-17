@@ -40,7 +40,8 @@ import java.util.Set;
  * WHICH OF THE POSITIONS IS THE PLAYER'S: {@link MovedByKeys} leaves several -the player, their copies, a shot
  * that comes out of where they are-, and of those that reach the column, the X is the one whose going one way or
  * the other, frame by frame, tells the most of which keys were held: the information the two share, up to
- * three frames after the key. The Y is, of those that reach the row and say anything of the keys, the one that
+ * three frames after the key, among those drawn with some row -what only moves the picture, as a frame of animation,
+ * is drawn with none-; alike to a hundredth, the one that decides more of the column drawn. The Y is, of those that reach the row and say anything of the keys, the one that
  * decides the row in the writes that X decides the column in, for the two draw the player together; alike to a
  * hundredth, the one kept nearest to it.
  */
@@ -63,8 +64,15 @@ public final class PlayerByKeys implements Technique {
   public Result run(Capture capture, Blackboard board) {
     Trace trace = capture == null ? null : capture.trace();
     Map<Integer, String> positions = new LinkedHashMap<>();
+    // a place kept twice -Saboteur: 9C42 is 30 times 9C40 plus 9C41-: the X and the Y the sum names go together, drawn or not
+    Map<Integer, Integer> summed = new HashMap<>();
     for (String axis : new String[]{"x", "y", "xy"})
-      board.ofType("position_" + axis).forEach(f -> positions.putIfAbsent(f.lo(), axis));
+      board.ofType("position_" + axis).forEach(f -> {
+        positions.putIfAbsent(f.lo(), axis);
+        java.util.regex.Matcher sum = SUM.matcher(f.proof().reason());
+        if (axis.equals("x") && sum.find())
+          summed.put(f.lo(), Integer.parseInt(sum.group(1), 16));
+      });
     if (trace == null || positions.isEmpty())
       return Result.noData("no position the keys move");
     int[] cells = positions.keySet().stream().mapToInt(Integer::intValue).toArray();
@@ -72,15 +80,29 @@ public final class PlayerByKeys implements Technique {
     Map<Integer, Double> told = new HashMap<>();
     for (int i = 0; i < cells.length; i++)
       told.put(cells[i], toldOfTheKeys(played, i));
-    Integer x = positions.keySet().stream().filter(c -> positions.get(c).contains("x") && told.get(c) > 0).max(Comparator.comparingDouble(told::get)).orElse(null);
-    if (x == null)
-      return Result.noData("no column tells anything of the keys");
     Map<Integer, Map<Integer, Long>> across = new HashMap<>(), down = new HashMap<>();
     for (ScreenReach reach : trace.screenReaches())
       if (!reach.attributes()) {
         reach.horizontal().forEach(c -> across.computeIfAbsent(c, k -> new HashMap<>()).merge(reach.pc(), reach.writes(), Long::sum));
         reach.vertical().forEach(c -> down.computeIfAbsent(c, k -> new HashMap<>()).merge(reach.pc(), reach.writes(), Long::sum));
       }
+    List<Integer> rows = positions.keySet().stream().filter(c -> positions.get(c).contains("y") && told.get(c) > 0).toList();
+    List<Integer> columns = positions.keySet().stream().filter(c -> positions.get(c).contains("x") && told.get(c) > 0).toList();
+    // a column drawn with no row is no place of anything drawn: what moves the picture of it -Camelot's frame of animation-
+    List<Integer> placed = columns.stream().filter(c -> summed.containsKey(c) || rows.stream().anyMatch(r -> !r.equals(c)
+        && hundredths(shared(across.getOrDefault(c, Map.of()), down.getOrDefault(r, Map.of()))) > 0)).toList();
+    // alike to a hundredth -a copy, a frame late-, the one that decides more of the column drawn: Exolon's copy is drawn 104 times
+    Integer x = (placed.isEmpty() ? columns : placed).stream().max(Comparator.comparingLong((Integer c) -> hundredths(told.get(c)))
+        .thenComparingLong(c -> across.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum())).orElse(null);
+    if (x == null)
+      return Result.noData("no column tells anything of the keys");
+    if (summed.containsKey(x) && positions.containsKey(summed.get(x))) {
+      List<Fact> facts = new ArrayList<>();
+      StringBuilder report = new StringBuilder("===== PLAYER BY KEYS =====\n");
+      say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a frame", told.get(x)));
+      say(facts, report, "player_y", summed.get(x), "the Y of the same sum");
+      return Result.of(facts, Map.of("x", x, "y", summed.get(x)), report.toString());
+    }
     Map<Integer, Double> together = new HashMap<>();
     positions.forEach((c, axis) -> {
       if (axis.contains("y") && !c.equals(x) && told.get(c) > 0)
@@ -94,6 +116,13 @@ public final class PlayerByKeys implements Technique {
     if (y != null)
       say(facts, report, "player_y", y, String.format("draws the row in %.2f of what %04X draws the column of", together.get(y), x));
     return Result.of(facts, Map.of("x", x, "y", y == null ? -1 : y), report.toString());
+  }
+
+  /** how {@link MovedByKeys} says a place kept twice: the cell drawn, the width of a row, the Y and the X. */
+  private static final java.util.regex.Pattern SUM = java.util.regex.Pattern.compile("^[0-9A-F]{4} = \\d+\\*([0-9A-F]{4}) \\+ [0-9A-F]{4}");
+
+  private static long hundredths(double value) {
+    return Math.round(value * 100);
   }
 
   /** None is proven: each is the best of those there were. */

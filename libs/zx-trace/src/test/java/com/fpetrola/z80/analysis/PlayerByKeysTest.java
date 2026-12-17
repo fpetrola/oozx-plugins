@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Of the cells the keys move, whose are the player's: the one that goes as the keys say, and the one that draws with it. */
 class PlayerByKeysTest {
-  private static final int X = 0x9000, Y = 0x9010, SHOT = 0x9002, SHOTS_ROW = 0x9001, COPY = 0x9003;
+  private static final int X = 0x9000, Y = 0x9010, SHOT = 0x9002, SHOTS_ROW = 0x9001, COPY = 0x9003, FRAME = 0x9004, LATE = 0x9005, HALF = 0x9006;
   private static final long LEFT = 1, RIGHT = 2, UP = 4;
   private final Random random = new Random(7);
 
@@ -53,17 +53,21 @@ class PlayerByKeysTest {
       y += jump > 8 ? -1 : jump > 0 ? 1 : 0;
       shot = at % 30 == 0 ? x : shot + 2;
       row = at % 30 == 0 ? y : row + at % 2;
-      frames.add(new int[]{(int) keys, x & 0xff, y & 0xff, shot & 0xff, row & 0xff, y & 0xff});
+      frames.add(new int[]{(int) keys, x & 0xff, y & 0xff, shot & 0xff, row & 0xff, y & 0xff, x & 0xff, x & 0xff, x >> 1 & 0xff});
     }
     return frames;
   }
 
   private Map<String, Object> chosen(ScreenReach... reaches) {
+    return chosen(Blackboard.of(List.of(position("x", FRAME), position("x", LATE), position("x", X), position("x", SHOT), position("y", Y), position("y", SHOTS_ROW), position("y", COPY))), reaches);
+  }
+
+  private Map<String, Object> chosen(Blackboard positions, ScreenReach... reaches) {
     List<int[]> frames = play();
-    List<Integer> order = List.of(X, Y, SHOT, SHOTS_ROW, COPY);
+    List<Integer> order = List.of(X, Y, SHOT, SHOTS_ROW, COPY, FRAME, LATE, HALF);
     KeyedTrace trace = new KeyedTrace(new AnalysisDB(), List.of(), List.of(reaches), cells -> List.of(), cells -> frames.stream()
         .map(f -> new Played(f[0], java.util.Arrays.stream(cells).map(c -> f[1 + order.indexOf(c)]).toArray())).toList());
-    return new PlayerByKeys().run(Capture.onlyTrace(trace), Blackboard.of(List.of(position("x", X), position("x", SHOT), position("y", Y), position("y", SHOTS_ROW), position("y", COPY)))).data();
+    return new PlayerByKeys().run(Capture.onlyTrace(trace), positions).data();
   }
 
   private static Fact position(String axis, int cell) {
@@ -80,6 +84,30 @@ class PlayerByKeysTest {
   @Test
   void whereBothDrawWithTheXTheNearestIsTheY() {
     assertEquals(Map.of("x", X, "y", COPY), chosen(new ScreenReach(0x8000, false, List.of(X), List.of(Y, COPY), List.of(), 500)));
+  }
+
+  /** Camelot: the frame of animation goes as the keys say, as much as the X, but it is drawn with no row. */
+  @Test
+  void aColumnDrawnWithNoRowIsNoPlace() {
+    assertEquals(X, chosen(new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), 500),
+        new ScreenReach(0x8200, false, List.of(FRAME), List.of(), List.of(), 900)).get("x"));
+  }
+
+  /** Exolon: a copy of the X tells as much of the keys, and decides far less of what is drawn. */
+  @Test
+  void ofTwoThatTellAsMuchTheXIsTheOneThatDrawsMore() {
+    assertEquals(X, chosen(new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), 500),
+        new ScreenReach(0x8300, false, List.of(LATE), List.of(Y), List.of(), 4)).get("x"));
+  }
+
+  /** Saboteur: the X and the Y are drawn only summed into one cell, 30 times the Y plus the X, which says no axis; half the X, drawn with a row, tells less of the keys. */
+  @Test
+  void aPlaceKeptTwiceIsTheXAndTheYOfTheSum() {
+    String sum = String.format("9100 = 30*%04X + %04X and a constant, every time they were still", Y, X);
+    Fact x = Fact.of(7, "moved by keys", "position_x", "position@" + X, X, X, Proof.proven(sum));
+    Fact y = Fact.of(7, "moved by keys", "position_y", "position@" + Y, Y, Y, Proof.proven(sum));
+    assertEquals(Map.of("x", X, "y", Y), chosen(Blackboard.of(List.of(position("x", HALF), x, position("y", COPY), y)),
+        new ScreenReach(0x8100, false, List.of(HALF), List.of(COPY), List.of(), 900)));
   }
 
   @Test

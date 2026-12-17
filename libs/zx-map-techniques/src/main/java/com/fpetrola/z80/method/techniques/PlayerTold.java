@@ -30,7 +30,8 @@ import java.util.Map;
 
 /**
  * THE PLAYER, TOLD FROM OUTSIDE: another algorithm -{@link PlayerByKeys}, or somebody- says which cells keep them, and
- * all there is to work out is how the screen reads each as a place. Says nothing when it follows either by no line.
+ * all there is to work out is how the screen reads each as a place: the cell, or for the X the byte after it when that one
+ * changes less often and the screen follows it better, for the cell was the fraction of a place kept in two. Says nothing when it follows neither.
  */
 public final class PlayerTold implements Technique {
   private static final Decl DECL = Decl.phase(7)
@@ -38,11 +39,25 @@ public final class PlayerTold implements Technique {
       .says("the cells said to keep the player, each read as the place on the screen that follows it best")
       .witness("jsw", "85D3 and 85CF")
       .frozenIn("PlayerByKeysTest");
-  private final int x, y;
+  private int x, y;
 
   public PlayerTold(int x, int y) {
     this.x = x;
     this.y = y;
+  }
+
+  /** The line the screen reads the cell by: the one the screen offers, or the one it follows it best by, told as such; null when none. */
+  private static Fact lineOf(Capture capture, Blackboard board, int cell, boolean row) {
+    // its own line, said a round ago, is no one else's: it would be taken back the next
+    Fact offered = board.ofType(row ? "screen_row" : "screen_column").stream().filter(f -> f.lo() == cell && !f.proof().evidence().containsKey("told")).findFirst().orElse(null);
+    if (offered != null)
+      return offered;
+    Fact line = ScreenAxis.placeOf(capture.timeline(), board, cell, row);
+    return line == null ? null : Fact.of(line.phase(), line.technique(), line.type(), line.key(), line.lo(), line.hi(), line.proof().with("told", true));
+  }
+
+  private static double followed(Fact line) {
+    return (double) (Integer) line.proof().evidence().get("hits") / (Integer) line.proof().evidence().get("samples");
   }
 
   public Decl decl() {
@@ -53,17 +68,30 @@ public final class PlayerTold implements Technique {
     if (capture.timeline() == null)
       return Result.noData("this run has no timeline");
     List<Fact> facts = new ArrayList<>();
+    int[] said = new int[2];
     for (boolean row : new boolean[]{false, true}) {
-      int cell = row ? y : x;
-      // its own line, said a round ago, is no one else's: it would be taken back the next
-      if (board.ofType(row ? "screen_row" : "screen_column").stream().noneMatch(f -> f.lo() == cell && !f.proof().evidence().containsKey("told"))) {
-        Fact line = ScreenAxis.placeOf(capture.timeline(), board, cell, row);
-        if (line == null)
-          return Result.noData(String.format("the screen does not follow %04X", cell));
-        facts.add(Fact.of(line.phase(), line.technique(), line.type(), line.key(), line.lo(), line.hi(), line.proof().with("told", true)));
+      int cell = -1;
+      Fact read = null;
+      // an X may be kept with a fraction in the byte below it -Horace, King's Valley-: then the byte after, which changes less often than the
+      // fraction, is the one the screen follows in more of its changes; never the Y, and a Y is told as it is
+      int told = row ? y : x, after = told + 1 & 0xffff;
+      boolean fraction = !row && after != y && capture.timeline().changesOf(after).length < capture.timeline().changesOf(told).length;
+      for (int byte_ : fraction ? new int[]{told, after} : new int[]{told}) {
+        Fact line = lineOf(capture, board, byte_, row);
+        if (line != null && (read == null || followed(line) > followed(read))) {
+          read = line;
+          cell = byte_;
+        }
       }
+      if (read == null)
+        return Result.noData(String.format("the screen does not follow %04X", row ? y : x));
+      if (read.proof().evidence().containsKey("told"))
+        facts.add(read);
+      said[row ? 1 : 0] = cell;
       facts.add(Fact.of(7, DECL.name(), row ? "player_y" : "player_x", String.format("%04X", cell), cell, cell, Proof.proven("told")));
     }
+    x = said[0];
+    y = said[1];
     return Result.of(facts, Map.of("x", x, "y", y), String.format("===== PLAYER TOLD =====%n  %04X and %04X%n", x, y));
   }
 }
