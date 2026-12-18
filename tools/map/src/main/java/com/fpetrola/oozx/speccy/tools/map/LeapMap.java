@@ -656,6 +656,16 @@ public final class LeapMap {
     return said.append((char) (screen[6144 + row * 32 + column] & 0xff)).toString();
   }
 
+  /** where each room the game numbers is drawn, by its number: left, top, width and height in the map's own pixels; the first room of a number. */
+  public synchronized Map<Long, int[]> numbered() {
+    Map<Long, int[]> squares = new HashMap<>();
+    places().forEach((room, at) -> {
+      if (room.number >= 0)
+        squares.putIfAbsent((long) room.number, new int[]{at[1] * wide(), at[2] * high(), wide(), high()});
+    });
+    return squares;
+  }
+
   /** where each room's square starts on the game's screen: the column's pixel and the line its picture is cut from. */
   public synchronized int[] cutFrom() {
     return new int[]{area[0] * 8, area[2]};

@@ -48,13 +48,29 @@ public final class Sighting {
   /** The player was seen there in this frame. */
   static synchronized void at(long frame, int left, int top, int width, int height, long room) {
     seen[next] = new Seen(frame, left, top, width, height, room);
+    if (room >= 0) {
+      int column = (int) Math.floor((left + width / 2.0) / 8), row = (int) Math.floor((top + height / 2.0) / 8);
+      if (column >= 0 && column < 32 && row >= 0 && row < 24)
+        heat.computeIfAbsent(room, nothing -> new int[768])[row * 32 + column]++;
+    }
     next = (next + 1) % REMEMBERED;
     count = Math.min(REMEMBERED, count + 1);
+  }
+
+  /** How many frames the player spent in each square of eight by eight of each room, by the room's number as the map has it. */
+  private static final java.util.Map<Long, int[]> heat = new java.util.HashMap<>();
+
+  /** How many frames the player spent in each square of eight by eight of each room: a copy, by the room's number. */
+  public static synchronized java.util.Map<Long, int[]> heat() {
+    java.util.Map<Long, int[]> copy = new java.util.HashMap<>();
+    heat.forEach((room, squares) -> copy.put(room, squares.clone()));
+    return copy;
   }
 
   /** Nothing says where the player is any more: what was seen is forgotten, and the map. */
   static synchronized void lost() {
     count = 0;
+    heat.clear();
     map = null;
   }
 

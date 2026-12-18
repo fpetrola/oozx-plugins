@@ -113,9 +113,10 @@ final class LiveMap {
     if (where != null) {
       int[] box = where.boxIn(address -> machine.memory.peek(address));
       int[] cells = roomHeldIn;
+      // as the map numbers its rooms: the first cell the low byte
       long room = cells.length == 0 ? -1 : 0;
-      for (int cell : cells)
-        room = room << 8 | machine.memory.peek(cell) & 0xff;
+      for (int cell = 0; cell < cells.length; cell++)
+        room |= (long) (machine.memory.peek(cells[cell]) & 0xff) << 8 * cell;
       Sighting.at(now, box[0] * 8, box[2], box[1] * 8, box[3], room);
     }
     Twin again = twin;

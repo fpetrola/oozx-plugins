@@ -27,6 +27,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The map in a corner of the window while the game is played, the way games of today show it: the rooms
@@ -42,7 +43,9 @@ public class Minimap implements ScreenEffect {
   /** Frames the ring of a room come into takes to open out. */
   private static final int OPENING = 30;
 
-  private boolean shown = true;
+  private boolean shown = true, heated = true;
+  /** Where the player spent their time, over the map: transparent where never, blue to yellow to red the longer. */
+  private BufferedImage heat;
   private String corner = CORNERS.get(0);
   private double percent = 30, opacity = 85;
 
@@ -75,6 +78,8 @@ public class Minimap implements ScreenEffect {
     return List.of(
         Knob.switching("minimap", "Minimap", "The map in a corner of the screen, while the map follows the game.", "Minimap", true,
             () -> shown, value -> shown = (Boolean) value),
+        Knob.switching("minimap.heat", "Heat", "Where the player spent their time, over the map: blue to yellow to red the longer.", "Minimap", true,
+            () -> heated, value -> heated = (Boolean) value),
         Knob.choice("minimap.corner", "Corner", "Which corner of the screen it goes in.", "Minimap", CORNERS, CORNERS.get(0),
             () -> corner, value -> corner = String.valueOf(value)),
         Knob.number("minimap.size", "Size", "How wide it is, as a share of the screen.", "Minimap", 15, 60, 5, 30,
@@ -130,6 +135,8 @@ public class Minimap implements ScreenEffect {
       double originX = left + width / 2 - lookX * zoom, originY = top + height / 2 - lookY * zoom;
       pen.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
       pen.drawImage(picture, (int) Math.round(originX), (int) Math.round(originY), (int) Math.round(picture.getWidth() * zoom), (int) Math.round(picture.getHeight() * zoom), null);
+      if (heated && heat != null)
+        pen.drawImage(heat, (int) Math.round(originX), (int) Math.round(originY), (int) Math.round(picture.getWidth() * zoom), (int) Math.round(picture.getHeight() * zoom), null);
       pen.setComposite(AlphaComposite.SrcOver);
       fog(pen, originX, originY, alpha);
       Rectangle2D here = new Rectangle2D.Double(originX + room[0] * zoom, originY + room[1] * zoom, room[2] * zoom, room[3] * zoom);
@@ -172,6 +179,56 @@ public class Minimap implements ScreenEffect {
       pen.dispose();
     }
     return screen;
+  }
+
+  /**
+   * The heat over the map, the size of its picture: each square of eight by eight of a room the player
+   * spent time in, coloured by how long against the longest anywhere -by its logarithm, so a moment shows
+   * as well as minutes-, softened so the squares melt into each other.
+   */
+  private BufferedImage heat(LeapMap map, int wide, int high) {
+    Map<Long, int[]> spent = Sighting.heat(), squares = map.numbered();
+    int[] cut = map.cutFrom();
+    // a pixel a square, spread to the squares around so a path is a band and not a thread, then let the scaling blur it
+    int smallWide = Math.max(1, wide / 8), smallHigh = Math.max(1, high / 8);
+    double[] spread = new double[smallWide * smallHigh];
+    spent.forEach((number, room) -> {
+      int[] at = squares.get(number);
+      if (at == null)
+        return;
+      for (int square = 0; square < room.length; square++) {
+        if (room[square] == 0)
+          continue;
+        int x = (at[0] + square % 32 * 8 - cut[0]) / 8, y = (at[1] + square / 32 * 8 - cut[1]) / 8;
+        for (int aside = -1; aside <= 1; aside++)
+          for (int above = -1; above <= 1; above++) {
+            int nearX = x + aside, nearY = y + above;
+            if (nearX < at[0] / 8 || nearY < at[1] / 8 || nearX >= (at[0] + at[2]) / 8 || nearY >= (at[1] + at[3]) / 8 || nearX >= smallWide || nearY >= smallHigh)
+              continue;
+            spread[nearY * smallWide + nearX] += room[square] * (aside == 0 && above == 0 ? 1 : aside == 0 || above == 0 ? 0.5 : 0.25);
+          }
+      }
+    });
+    double longest = 1;
+    for (double frames : spread)
+      longest = Math.max(longest, frames);
+    BufferedImage small = new BufferedImage(smallWide, smallHigh, BufferedImage.TYPE_INT_ARGB);
+    for (int at = 0; at < spread.length; at++)
+      if (spread[at] > 0)
+        small.setRGB(at % smallWide, at / smallWide, warm(Math.log1p(spread[at]) / Math.log1p(longest)));
+    BufferedImage smooth = new BufferedImage(wide, high, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D pen = smooth.createGraphics();
+    pen.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+    pen.drawImage(small, 0, 0, small.getWidth() * 8, small.getHeight() * 8, null);
+    pen.dispose();
+    return smooth;
+  }
+
+  /** From a cool see-through blue for a moment to an opaque red for the longest, through yellow. */
+  private static int warm(double warmth) {
+    float hue = (float) (0.62 - 0.62 * warmth);
+    int rgb = Color.HSBtoRGB(hue, 0.95f, 1f) & 0xffffff, alpha = (int) Math.round(110 + 140 * warmth);
+    return alpha << 24 | rgb;
   }
 
   /** The squares likely to lie beyond an open side, not walked yet: dashed, misty, with a question mark that breathes. */
@@ -225,6 +282,7 @@ public class Minimap implements ScreenEffect {
       cameIn = drawn;
     picture = map.drawn();
     fog = map.unexplored();
+    heat = heat(map, picture.getWidth(), picture.getHeight());
     room = now;
     cut = map.cutFrom();
     rooms = map.rooms();
