@@ -1,0 +1,215 @@
+/*
+ * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.fpetrola.oozx.speccy.tools.map;
+
+import com.fpetrola.oozx.speccy.screen.Knob;
+import com.fpetrola.oozx.speccy.screen.ScreenContext;
+import com.fpetrola.oozx.speccy.screen.ScreenEffect;
+
+import java.awt.*;
+import java.awt.geom.Arc2D;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.util.List;
+
+/**
+ * A sight on the player, the way films follow what they track: a ring that turns, corners around the
+ * player, and what the game keeps of where the player is; behind, the trail the player left. It closes in
+ * when the player is first seen and each time they come into a room, and follows them with a little
+ * delay. It is drawn over the window, after the scaler, from what the map that follows the game saw -so
+ * only while a map is following one-.
+ */
+@dev.crystal.plugins.api.Offers(value = "The screen/Player sight", description = "A sight on the player and the trail they leave, while the map follows the game", icon = "focus-2")
+public class PlayerSight implements ScreenEffect {
+  /** The picture the machine draws, border and all, and where the screen of 256 by 192 starts in it. */
+  private static final int WIDE = 320, HIGH = 240, LEFT = 32, TOP = 24;
+  /** How far the player has to move in a frame for it to be another room, or another place: the sight closes in again. */
+  private static final double LEAP = 40;
+  /** Frames the sight takes to close in. */
+  private static final int CLOSING = 18;
+  private static final Color SIGHT = new Color(0x3F, 0xE0, 0xFF), TRAIL = new Color(0xFF, 0xB0, 0x20);
+
+  private boolean sight = true, trail = true;
+  private double trailSeconds = 3;
+
+  /** Where the sight is now, catching up with the player: middle and half sizes, in pixels of the screen. */
+  private double x, y, halfWide, halfHigh;
+  private long lastFrame = -1, closingFrom, lastChange;
+  private int drawn;
+
+  @Override
+  public String label() {
+    return "Player sight";
+  }
+
+  @Override
+  public When when() {
+    return When.ON_THE_SCREEN;
+  }
+
+  @Override
+  public boolean isTransparent() {
+    return !sight && !trail;
+  }
+
+  @Override
+  public List<Knob> knobs() {
+    return List.of(
+        Knob.switching("player.sight", "Sight on the player", "A ring and corners that follow the player, while the map follows the game.", "Player", true,
+            () -> sight, value -> sight = (Boolean) value),
+        Knob.switching("player.trail", "Player's trail", "Where the player went in the last seconds, fading.", "Player", true,
+            () -> trail, value -> trail = (Boolean) value),
+        Knob.number("player.trail.seconds", "Trail seconds", "How long the trail lasts.", "Player", 0.5, 10, 0.5, 3,
+            () -> trailSeconds, value -> trailSeconds = ((Number) value).doubleValue()));
+  }
+
+  @Override
+  public BufferedImage apply(BufferedImage picture, ScreenContext context) {
+    List<Sighting.Seen> seen = Sighting.all();
+    if (seen.isEmpty()) {
+      lastFrame = -1;
+      return picture;
+    }
+    drawn++;
+    Sighting.Seen now = seen.get(seen.size() - 1);
+    if (now.frame() != lastFrame) {
+      boolean leapt = lastFrame < 0 || Math.hypot(now.middleX() - x, now.middleY() - y) > LEAP;
+      if (leapt) {
+        x = now.middleX();
+        y = now.middleY();
+        halfWide = now.width() / 2.0;
+        halfHigh = now.height() / 2.0;
+        closingFrom = drawn;
+      }
+      lastFrame = now.frame();
+      lastChange = System.nanoTime();
+    }
+    // still for a second and more: the game is paused, or the player is gone; the sight fades
+    double stale = (System.nanoTime() - lastChange) / 1e9;
+    float fade = (float) Math.max(0, Math.min(1, 2 - stale));
+    if (fade <= 0)
+      return picture;
+    x += (now.middleX() - x) * 0.3;
+    y += (now.middleY() - y) * 0.3;
+    halfWide += (now.width() / 2.0 - halfWide) * 0.3;
+    halfHigh += (now.height() / 2.0 - halfHigh) * 0.3;
+
+    Graphics2D g = picture.createGraphics();
+    try {
+      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+      g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      double scaleX = picture.getWidth() / (double) WIDE, scaleY = picture.getHeight() / (double) HIGH;
+      g.translate(LEFT * scaleX, TOP * scaleY);
+      g.scale(scaleX, scaleY);
+      if (trail)
+        trail(g, seen, fade);
+      if (sight)
+        sight(g, now, fade);
+    } finally {
+      g.dispose();
+    }
+    return picture;
+  }
+
+  /** The middles the player went through since they last leapt, the newest brightest and widest. */
+  private void trail(Graphics2D g, List<Sighting.Seen> seen, float fade) {
+    long newest = seen.get(seen.size() - 1).frame(), oldest = newest - Math.round(trailSeconds * 50);
+    int from = seen.size() - 1;
+    while (from > 0 && seen.get(from - 1).frame() >= oldest
+        && Math.hypot(seen.get(from).middleX() - seen.get(from - 1).middleX(), seen.get(from).middleY() - seen.get(from - 1).middleY()) <= LEAP)
+      from--;
+    for (int at = from + 1; at < seen.size(); at++) {
+      Sighting.Seen before = seen.get(at - 1), after = seen.get(at);
+      double age = (newest - after.frame()) / (double) Math.max(1, newest - oldest);
+      float alpha = (float) Math.max(0, 1 - age) * fade;
+      if (alpha <= 0 || before.middleX() == after.middleX() && before.middleY() == after.middleY())
+        continue;
+      Line2D step = new Line2D.Double(before.middleX(), before.middleY(), after.middleX(), after.middleY());
+      g.setStroke(new BasicStroke((float) (3.5 * (1 - age) + 0.5), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      g.setColor(with(TRAIL, 0.25f * alpha));
+      g.draw(step);
+      g.setStroke(new BasicStroke((float) (1.2 * (1 - age) + 0.3), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      g.setColor(with(TRAIL, 0.9f * alpha));
+      g.draw(step);
+    }
+  }
+
+  /** A ring of two arcs that turn, a faint whole ring, corners around the player and what the game keeps of them. */
+  private void sight(Graphics2D g, Sighting.Seen now, float fade) {
+    double closing = Math.min(1, (drawn - closingFrom) / (double) CLOSING), wide = 1 + 1.6 * Math.pow(1 - closing, 2);
+    float alpha = fade * (float) (0.35 + 0.65 * closing);
+    double radius = (Math.max(halfWide, halfHigh) + 5) * wide, turn = drawn * 3.0;
+    Ellipse2D whole = new Ellipse2D.Double(x - radius, y - radius, radius * 2, radius * 2);
+    glow(g, whole, 0.6f, 0.25f * alpha);
+    for (int arc = 0; arc < 2; arc++)
+      glow(g, new Arc2D.Double(x - radius, y - radius, radius * 2, radius * 2, turn + arc * 180, 110, Arc2D.OPEN), 1.1f, alpha);
+    for (int tick = 0; tick < 4; tick++) {
+      double angle = Math.toRadians(tick * 90 - turn * 0.5), cos = Math.cos(angle), sin = Math.sin(angle);
+      glow(g, new Line2D.Double(x + cos * (radius + 1.5), y + sin * (radius + 1.5), x + cos * (radius + 4.5), y + sin * (radius + 4.5)), 1f, alpha);
+    }
+    double left = x - halfWide * wide - 2, right = x + halfWide * wide + 2, top = y - halfHigh * wide - 2, bottom = y + halfHigh * wide + 2, arm = 3.5;
+    for (double[] corner : new double[][]{{left, top, 1, 1}, {right, top, -1, 1}, {left, bottom, 1, -1}, {right, bottom, -1, -1}}) {
+      glow(g, new Line2D.Double(corner[0], corner[1], corner[0] + arm * corner[2], corner[1]), 1f, alpha);
+      glow(g, new Line2D.Double(corner[0], corner[1], corner[0], corner[1] + arm * corner[3]), 1f, alpha);
+    }
+    label(g, now, radius, closing, alpha);
+  }
+
+  /** What the game keeps of the player, on a tag off the ring, that blinks LOCK while the sight closes in. */
+  private void label(Graphics2D g, Sighting.Seen now, double radius, double closing, float alpha) {
+    String said = closing < 1 ? (drawn / 4 % 2 == 0 ? "LOCK" : "") : String.format("X %03d  Y %03d", now.left(), now.top());
+    double fromX = x + radius * 0.7, fromY = y - radius * 0.7, toX = fromX + 8, toY = fromY - 8;
+    boolean onTheLeft = toX + 50 > 256;
+    if (onTheLeft) {
+      fromX = x - radius * 0.7;
+      toX = fromX - 8;
+    }
+    if (toY < 6)
+      toY = fromY + 8;
+    glow(g, new Line2D.Double(fromX, fromY, toX, toY), 0.8f, alpha);
+    if (said.isEmpty())
+      return;
+    g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 6));
+    FontMetrics metrics = g.getFontMetrics();
+    double width = metrics.stringWidth(said) + 5, height = 8, left = onTheLeft ? toX - width : toX;
+    g.setColor(new Color(0, 0, 0, (int) (150 * alpha)));
+    g.fill(new RoundRectangle2D.Double(left, toY - height / 2, width, height, 3, 3));
+    g.setStroke(new BasicStroke(0.5f));
+    g.setColor(with(SIGHT, 0.8f * alpha));
+    g.draw(new RoundRectangle2D.Double(left, toY - height / 2, width, height, 3, 3));
+    g.setColor(with(Color.WHITE, alpha));
+    g.drawString(said, (float) (left + 2.5), (float) (toY + metrics.getAscent() / 2.0 - 1));
+  }
+
+  /** A shape drawn twice: wide and faint, then thin and bright. */
+  private static void glow(Graphics2D g, Shape shape, float width, float alpha) {
+    g.setStroke(new BasicStroke(width * 3, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.setColor(with(SIGHT, 0.2f * alpha));
+    g.draw(shape);
+    g.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.setColor(with(SIGHT, 0.95f * alpha));
+    g.draw(shape);
+  }
+
+  private static Color with(Color colour, float alpha) {
+    return new Color(colour.getRed(), colour.getGreen(), colour.getBlue(), Math.max(0, Math.min(255, Math.round(alpha * 255))));
+  }
+}

@@ -153,6 +153,12 @@ final class Screen {
       return bare(rows, slope, read) + offset;
     }
 
+    /** what the cell holds now in the memory given, as this line reads it. */
+    int now(java.util.function.IntUnaryOperator memory, int cell) {
+      int value = memory.applyAsInt(cell) & 0xff;
+      return rows && slope == PACKED ? read(true, slope, value, memory.applyAsInt(cell - 1) & 0xff) : value;
+    }
+
     /** the cell's values tick by tick as this line reads them. */
     int[] trail(Timeline timeline, int cell) {
       int[] trail = timeline.trail(cell);

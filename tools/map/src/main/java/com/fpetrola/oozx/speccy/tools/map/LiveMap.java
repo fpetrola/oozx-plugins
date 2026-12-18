@@ -107,6 +107,11 @@ final class LiveMap {
     frame = now;
     byte[] screen = Screens.of(machine.memory::peek);
     mapper.frame(screen, inputs.frame());
+    PlayerPosition.Kept where = kept;
+    if (where != null) {
+      int[] box = where.boxIn(address -> machine.memory.peek(address));
+      Sighting.at(now, box[0] * 8, box[2], box[1] * 8, box[3]);
+    }
     Twin again = twin;
     if (again != null && again.caughtUp()) {
       caughtUp = again.rooms;
@@ -258,6 +263,7 @@ final class LiveMap {
   void stop() {
     watching.off();
     leaping.interrupt();
+    Sighting.lost();
     keys.stop();
     inputs.off();
     recorder.stop();

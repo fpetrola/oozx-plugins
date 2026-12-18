@@ -74,6 +74,11 @@ public final class PlayerPosition implements Technique {
 
     /** the column cell's values tick by tick, or the row cell's, as they are read as a place. */
     int[] trail(Timeline timeline, boolean ofTheRow);
+
+    /** the box, as {@link #box}, for what the two cells hold now in the memory given. */
+    default int[] boxIn(java.util.function.IntUnaryOperator memory) {
+      return box(memory.applyAsInt(xCell()) & 0xff, memory.applyAsInt(yCell()) & 0xff);
+    }
   }
 
   /** What the board says of where the player is kept; null while it says nothing. */
@@ -98,6 +103,10 @@ public final class PlayerPosition implements Technique {
 
       public int[] trail(Timeline timeline, boolean ofTheRow) {
         return ofTheRow ? row.trail(timeline, yCell) : column.trail(timeline, xCell);
+      }
+
+      public int[] boxIn(java.util.function.IntUnaryOperator memory) {
+        return box(column.now(memory, xCell), row.now(memory, yCell));
       }
     };
   }
