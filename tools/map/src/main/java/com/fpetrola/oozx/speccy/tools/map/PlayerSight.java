@@ -160,26 +160,34 @@ public class PlayerSight implements ScreenEffect {
     if (now.room() < 0 || went == null || went.size() < 2)
       return;
     java.awt.geom.Path2D.Double line = new java.awt.geom.Path2D.Double();
-    boolean lifted = true;
+    List<double[]> piece = new java.util.ArrayList<>();
     double[] before = null;
     for (double[] at : went) {
-      if (Double.isNaN(at[0]) || before != null && Math.hypot(at[0] - before[0], at[1] - before[1]) > LEAP)
-        lifted = true;
-      if (!Double.isNaN(at[0])) {
-        if (lifted)
-          line.moveTo(at[0], at[1]);
-        else
-          line.lineTo(at[0], at[1]);
-        lifted = false;
-        before = at;
+      if (Double.isNaN(at[0]) || before != null && Math.hypot(at[0] - before[0], at[1] - before[1]) > LEAP) {
+        draw(line, piece);
+        piece.clear();
       }
+      if (!Double.isNaN(at[0]))
+        piece.add(at);
+      before = Double.isNaN(at[0]) ? null : at;
     }
+    draw(line, piece);
     g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
     g.setColor(with(PATHS, 0.08f));
     g.draw(line);
     g.setStroke(new BasicStroke(0.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
     g.setColor(with(PATHS, 0.35f));
     g.draw(line);
+  }
+
+  /** A piece of the paths, smooth, onto the line. */
+  private static void draw(java.awt.geom.Path2D.Double line, List<double[]> piece) {
+    List<double[]> curve = smooth(piece);
+    for (int at = 0; at < curve.size(); at++)
+      if (at == 0)
+        line.moveTo(curve.get(at)[0], curve.get(at)[1]);
+      else
+        line.lineTo(curve.get(at)[0], curve.get(at)[1]);
   }
 
   /** The middles the player went through since they last leapt, the newest brightest and widest. */
@@ -189,13 +197,17 @@ public class PlayerSight implements ScreenEffect {
     while (from > 0 && seen.get(from - 1).frame() >= oldest
         && Math.hypot(seen.get(from).middleX() - seen.get(from - 1).middleX(), seen.get(from).middleY() - seen.get(from - 1).middleY()) <= LEAP)
       from--;
-    for (int at = from + 1; at < seen.size(); at++) {
-      Sighting.Seen before = seen.get(at - 1), after = seen.get(at);
-      double age = (newest - after.frame()) / (double) Math.max(1, newest - oldest);
+    List<double[]> went = new java.util.ArrayList<>();
+    for (int at = from; at < seen.size(); at++)
+      went.add(new double[]{seen.get(at).middleX(), seen.get(at).middleY(), (newest - seen.get(at).frame()) / (double) Math.max(1, newest - oldest)});
+    List<double[]> curve = smooth(went);
+    for (int at = 1; at < curve.size(); at++) {
+      double[] before = curve.get(at - 1), after = curve.get(at);
+      double age = after[2];
       float alpha = (float) Math.max(0, 1 - age) * fade;
-      if (alpha <= 0 || before.middleX() == after.middleX() && before.middleY() == after.middleY())
+      if (alpha <= 0)
         continue;
-      Line2D step = new Line2D.Double(before.middleX(), before.middleY(), after.middleX(), after.middleY());
+      Line2D step = new Line2D.Double(before[0], before[1], after[0], after[1]);
       g.setStroke(new BasicStroke((float) (3.5 * (1 - age) + 0.5), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
       g.setColor(with(TRAIL, 0.25f * alpha));
       g.draw(step);
@@ -203,6 +215,42 @@ public class PlayerSight implements ScreenEffect {
       g.setColor(with(TRAIL, 0.9f * alpha));
       g.draw(step);
     }
+  }
+
+  /** Steps closer than this, in pixels of the screen, are one: the column and the row of a game change on frames of their own, and each step would be a tooth. */
+  private static final double STEP = 4;
+
+  /**
+   * A line through the places given -x, y and whatever else they carry, as the age- as a smooth curve: the
+   * places a step apart kept, the last always, then each corner cut three times (Chaikin), the ends where
+   * they were.
+   */
+  static List<double[]> smooth(List<double[]> places) {
+    List<double[]> kept = new java.util.ArrayList<>();
+    for (double[] place : places)
+      if (kept.isEmpty() || Math.hypot(place[0] - kept.get(kept.size() - 1)[0], place[1] - kept.get(kept.size() - 1)[1]) >= STEP)
+        kept.add(place);
+    if (!places.isEmpty() && kept.get(kept.size() - 1) != places.get(places.size() - 1))
+      kept.add(places.get(places.size() - 1));
+    for (int round = 0; round < 3 && kept.size() > 2; round++) {
+      List<double[]> cut = new java.util.ArrayList<>();
+      cut.add(kept.get(0));
+      for (int at = 1; at < kept.size(); at++) {
+        double[] one = kept.get(at - 1), other = kept.get(at);
+        cut.add(between(one, other, 0.25));
+        cut.add(between(one, other, 0.75));
+      }
+      cut.add(kept.get(kept.size() - 1));
+      kept = cut;
+    }
+    return kept;
+  }
+
+  private static double[] between(double[] one, double[] other, double share) {
+    double[] at = new double[one.length];
+    for (int part = 0; part < one.length; part++)
+      at[part] = one[part] + (other[part] - one[part]) * share;
+    return at;
   }
 
   /** A ring of two arcs that turn, a faint whole ring, corners around the player and what the game keeps of them. */
