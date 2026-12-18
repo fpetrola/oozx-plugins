@@ -210,6 +210,19 @@ class CoordinatesScenarioTest {
     assertEquals(0, column.proof().evidence().get("slope"), "v, not v & 31: " + column.proof().evidence());
   }
 
+  /**
+   * A column and a row kept with a bias, column + 20 and row + 90 or + 130: the numbers cross 31/32 and 191/192 -or
+   * 225/226- as the player walks and jumps, and are no place going round. They are still the player's, read v - 20 and v - 90.
+   */
+  @Test
+  void aPlaceKeptWithABiasPastTheEndsOfTheScreenIsStillThePlayer() {
+    for (Play play : List.of(Play.KEPT_PAST_191, Play.KEPT_PAST_225)) {
+      Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(play)));
+      assertEquals(List.of("9000 proven"), said(run, "player_x"), play.name());
+      assertEquals(List.of("9001 proven"), said(run, "player_y"), play.name());
+    }
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -224,7 +237,7 @@ class CoordinatesScenarioTest {
    * for some of the times he stands, when it holds the guardian's, as Monty on the Run's FF02 holds something else when he is
    * out of play.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS, IN_A_TABLE, ABOVE_THE_TOP, ROUND_JITTER, OFF_THE_LEFT}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS, IN_A_TABLE, ABOVE_THE_TOP, ROUND_JITTER, OFF_THE_LEFT, KEPT_PAST_191, KEPT_PAST_225}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -319,8 +332,8 @@ class CoordinatesScenarioTest {
         drawnX = pushed ? wasX : shownColumn(play, x);
         drawnY = pushed ? wasY : shown(play, y);
         drawPlayer(memory, play, drawnX, drawnY, tick + 2);
-      if (play == Play.OFF_THE_LEFT)
-        draw(memory, 31, 176, tick + 2);
+        if (play == Play.OFF_THE_LEFT)
+          draw(memory, 31, 176, tick + 2);
       }
       if (pushed) {
         memory[PUSHED_X] = tick % 101 < 10 ? 31 : drawnX;
@@ -338,8 +351,9 @@ class CoordinatesScenarioTest {
 
   private static void keep(int[] memory, Play play, int x, int y) {
     int address = 0x8000 | screen(x, y) & 0x1FFF;
-    memory[X] = play == Play.BY_ADDRESS ? address & 0xFF : shownColumn(play, x) & 0xFF;
-    memory[Y] = play == Play.BY_ADDRESS ? address >> 8 : shown(play, y) & 0xFF;
+    int[] bias = play == Play.KEPT_PAST_191 ? new int[]{20, 90} : play == Play.KEPT_PAST_225 ? new int[]{20, 130} : new int[2];
+    memory[X] = play == Play.BY_ADDRESS ? address & 0xFF : shownColumn(play, x) + bias[0] & 0xFF;
+    memory[Y] = play == Play.BY_ADDRESS ? address >> 8 : shown(play, y) + bias[1] & 0xFF;
   }
 
   /** the row the player is at on the screen: above the top, the highest jumps, when he walks near it. */

@@ -25,12 +25,14 @@ import com.fpetrola.z80.method.Timeline;
  * they went out -no further along that side than a step-, the room was walked out of by that side.
  * When the whole screen is drawn again with no such leap near -a death, a lift, a teleport- the room
  * was left too, and nothing says by where.
+ *
+ * <p>A known limit: the last step has to go towards the side left by. A player who steps back on the threshold before
+ * leaving -column 0, then -1, -2 and back to -1, as 255, 254, 255- has last stepped away from it, and that way out is not
+ * told. Draconus's recording never does: it goes 0, 255 and into the next room.
  */
 public final class WaysOut {
   /** Pixel bytes changed in a tick from which the whole screen was drawn again. */
   private static final int REDRAWN = 1024;
-  /** the share of the player's steps a band of columns joined by steps has to take to be part of the room: Draconus's threshold band, 30 and 31, takes well under 1%. */
-  private static final double SHARE_OF_A_BAND = 0.05;
   /**
    * Times the player has to step onto a row -come to it from another row- for it to be an end of the room: Draconus falls
    * past its usual bottom, row 157, stepped onto 8 times or more, to rows 159..171, each stepped onto once or twice in two
@@ -74,13 +76,6 @@ public final class WaysOut {
     if (rows != null) {
       least[1] = rows[0];
       most[1] = rows[1];
-    }
-    // the columns are those of the bands joined by steps the player is in a fair share of the time: a byte read as its low five
-    // bits puts Draconus's column of -1 at 31, a place no step from the room leads to, and the room would end there and not at 28
-    int[] joined = walked(column, 32, ticks);
-    if (joined != null) {
-      least[0] = joined[0];
-      most[0] = joined[1];
     }
     // who never takes a step -Zynaps's ship, moved by the scroll- tells nothing of where the game is played: the whole screen
     if (least[0] > most[0] || least[1] > most[1]) {
@@ -199,36 +194,6 @@ public final class WaysOut {
     while (last >= 0 && times[last] < TIMES_AT_AN_END_ROW && steps[last] < SHARE_OF_A_ROW * all)
       last--;
     return first > last || all == 0 ? null : new int[]{first, last};
-  }
-
-  /**
-   * the first and the last of the places in the bands of places joined by steps the player is in for
-   * {@link #SHARE_OF_A_BAND} of their steps or more; null when they never stepped. A room may be walked in bands
-   * apart -ten steps in from each side-; Draconus's 30 and 31, its -2 and -1 read as five bits, are a band of a few
-   * steps on the threshold.
-   */
-  private int[] walked(int[] place, int places, int ticks) {
-    boolean[] joinedToNext = new boolean[places];
-    int[] times = new int[places];
-    int all = 0;
-    for (int at = 1; at < ticks; at++)
-      if (stepped(at) && onScreen(at) && onScreen(at - 1)) {
-        times[place[at]]++;
-        all++;
-        for (int between = Math.min(place[at], place[at - 1]); between < Math.max(place[at], place[at - 1]); between++)
-          joinedToNext[between] = true;
-      }
-    int first = -1, last = -1;
-    for (int start = 0, end; start < places; start = end + 1) {
-      int band = times[start];
-      for (end = start; end < places - 1 && joinedToNext[end]; end++)
-        band += times[end + 1];
-      if (band > 0 && band >= SHARE_OF_A_BAND * all) {
-        first = first < 0 ? start : first;
-        last = end;
-      }
-    }
-    return first < 0 ? null : new int[]{first, last};
   }
 
   /** whether the whole screen was drawn again at this tick. */

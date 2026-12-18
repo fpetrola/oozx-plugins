@@ -198,7 +198,9 @@ public final class OnScreenPairs implements Technique {
 
   /**
    * where a value of a cell puts the box: a byte that tells a place going round names, past the far end, one before the near end,
-   * when the box read so still touches the screen -Draconus's y of 230 is 26 rows above it-. Every reading of the pair goes through here.
+   * when the box read so still touches the screen -Draconus's y of 230 is 26 rows above it-. Every reading of the pair goes through here,
+   * and ScreenAxis counts a change going round too; other readings of a place do not go round yet: ScreenAxis's check of how far
+   * a line takes the drawing, PlayerPosition.withTheColumn and GovernedByKeys.
    */
   private static int place(Line line, int value, int far) {
     int at = line.at(value);

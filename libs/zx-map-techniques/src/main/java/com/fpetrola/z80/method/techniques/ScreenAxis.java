@@ -197,17 +197,23 @@ public final class ScreenAxis implements Technique {
       for (int word = 0; word < (rows ? 3 : 1); word++)
         for (long changed = rows ? screen.rowsAround(tick, word) : screen.columnsAround(tick) & 0xFFFFFFFFL; changed != 0; changed &= changed - 1) {
           int place = word * 64 + Long.numberOfTrailingZeros(changed);
-          for (int slope = 0; slope < (round ? Line.PACKED : hits.length); slope++)
-            hits[slope][place - going(rows, slope, Line.read(rows, slope, value, rows ? before[tick] : 0)) + MIDDLE]++;
+          for (int slope = 0; slope < (round ? Line.PACKED : hits.length); slope++) {
+            int read = Line.read(rows, slope, value, rows ? before[tick] : 0), at = Line.bare(rows, slope, read), going = going(rows, slope, read);
+            hits[slope][place - at + MIDDLE]++;
+            if (going != at)
+              hits[slope][place - going + MIDDLE]++;
+          }
         }
     }
     return samples;
   }
 
   /**
-   * the value as the slope reads it, going round as a byte does when that is read past the far end of the screen and back
-   * on it below zero: Draconus's column of -1 is 255, drawn cut at column 0, which v & 31 would put at 31. As
-   * {@link OnScreenPairs} reads a pair. A packed reading -the low five bits, a row of a screen address- does not go round.
+   * the value as the slope reads it going round as a byte does, when it is read past the far end of the screen -with no
+   * offset yet- and back on it below zero: Draconus's column of -1 is 255, drawn cut at column 0, which v & 31 would put at
+   * 31. Whether it goes round is not known before the offset is: a row kept as v + 90 crosses 191 and is no place going
+   * round. So the change is counted at both offsets, as read and going round, and the one the screen follows wins. A packed
+   * reading -the low five bits, a row of a screen address- does not go round.
    */
   private static int going(boolean rows, int slope, int read) {
     int at = Line.bare(rows, slope, read), far = rows ? 191 : 31;

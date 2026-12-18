@@ -38,7 +38,7 @@ class WaysOutTest {
   private final Timeline.Builder game = new Timeline.Builder("by hand", address -> memory[address]);
   private final List<String> expected = new ArrayList<>();
   private int tick, margin, tall = 16;
-  private boolean columnRead31;
+  private boolean columnAsByte;
 
   /** Switchblade, played in part of the screen: they go out by the right, show up four pixels left of the next room and turn back before being on the screen. */
   @Test
@@ -92,19 +92,17 @@ class WaysOutTest {
   }
 
   /**
-   * Draconus keeps the column 0..28 and one or two left of the screen as 255 and 254, read as the low five bits: 31 and 30.
-   * Those two are no place the player walks to from the room, and the room still ends at 28 on the right. The recording comes
-   * into the next room from 255 only -at 26, 27 or 23-, never from 254.
+   * Draconus keeps the column 0..28 and one left of the screen as 255, read going round as a byte: -1, the threshold of the
+   * left side. The recording goes 0, 255 and into the next room at 26, 27 or 23; the room still ends at 28 on the right.
    */
   @Test
-  void aColumnReadPastTheEndIsNoPartOfTheRoom() {
-    columnRead31 = true;
+  void aColumnGoingRoundPastTheLeftIsTheThresholdOfTheRoom() {
+    columnAsByte = true;
     room(1);
     columns(14, 0, 100);
     at(255, 100);
-    at(254, 100);
-    at(255, 100);
-    leave("left", 2, 28, 100);
+    leave("left", 2, 26, 100);
+    columns(27, 28, 100);
     columns(27, 10, 100);
     columns(11, 28, 100);
     leave("right", 3, 0, 100);
@@ -202,21 +200,6 @@ class WaysOutTest {
     sides();
   }
 
-  /** Ten steps into each room from its side and back out: the columns are walked in two bands apart, and both ends are the room's. */
-  @Test
-  void aRoomWalkedInTwoBandsOfColumnsEndsAtBoth() {
-    columnRead31 = true;
-    room(1);
-    columns(15, 28, 100);
-    for (int crossing = 0; crossing < 6; crossing++) {
-      boolean right = crossing % 2 == 0;
-      leave(right ? "right" : "left", 2 - crossing % 2, right ? 0 : 28, 100);
-      columns(right ? 1 : 27, right ? 10 : 18, 100);
-      columns(right ? 9 : 19, right ? 0 : 28, 100);
-    }
-    sides();
-  }
-
   /** Zynaps: a ship that never takes a step tells no room, and the area where the game is played is still on the screen. */
   @Test
   void whoNeverStepsLeavesTheAreaOnTheScreen() {
@@ -255,7 +238,7 @@ class WaysOutTest {
       }
 
       public int[] box(int x, int y) {
-        return new int[]{columnRead31 ? x & 31 : Math.floorDiv(x, 8) + margin, 1, y, tall};
+        return new int[]{columnAsByte ? x : Math.floorDiv(x, 8) + margin, 1, y, tall};
       }
 
       public int[] trail(Timeline of, boolean ofTheRow) {
