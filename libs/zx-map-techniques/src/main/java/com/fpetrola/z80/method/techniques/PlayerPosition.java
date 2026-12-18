@@ -59,6 +59,39 @@ public final class PlayerPosition implements Technique {
           + " to be: measured 50 times and more; closer than twice, they are told apart by nothing"))
       .frozenIn("CoordinatesTest");
 
+  /** the cells the keys say keep the player -{@link PlayerByKeys}-, -1 while they say none. */
+  private final int keysX, keysY;
+
+  public PlayerPosition() {
+    this(-1, -1);
+  }
+
+  /**
+   * Knowing besides which cells the keys say keep the player: of a cell and its copy -one only repeats the other-,
+   * the keys' one, whether the screen pairs it or not. The screen alone takes the one it follows soonest, which may be the working copy
+   * of the routine that draws -Three Weeks in Paradise's 6CBF, that holds another figure's place as it is drawn-;
+   * the keys follow what the player's place is made from. Nothing changes while they say none, nor between pairs
+   * that are not one thing: the one first may be where he means to go -Sir Fred, Abu Simbel-.
+   */
+  public PlayerPosition(int keysX, int keysY) {
+    this.keysX = keysX;
+    this.keysY = keysY;
+  }
+
+  /**
+   * the cell the keys say instead of the one chosen when one only repeats the other: the screen may pair only the
+   * copy -Three Weeks in Paradise's 6CBF, never 6CB6-; the cell chosen when they say none, or another thing.
+   */
+  private static int byTheKeys(Blackboard board, int chosen, int keys) {
+    if (keys < 0 || keys == chosen)
+      return chosen;
+    for (Fact copy : board.ofType("copy_of"))
+      if (copy.proof().holds() && (copy.lo() == chosen && copy.proof().evidence().get("source").equals(keys)
+          || copy.lo() == keys && copy.proof().evidence().get("source").equals(chosen)))
+        return keys;
+    return chosen;
+  }
+
   public Decl decl() {
     return DECL;
   }
@@ -195,7 +228,7 @@ public final class PlayerPosition implements Technique {
     List<Scored> same = scored.stream().filter(other -> repeats(board, other.pair, scored.get(0).pair)).toList();
     Scored player = same.stream().min(Comparator.comparingDouble((Scored one) -> (Double) one.pair.proof().evidence().get("waited"))
         .thenComparingDouble(one -> -followed(one.pair))).orElseThrow();
-    int x = (Integer) player.pair.proof().evidence().get("x"), y = (Integer) player.pair.proof().evidence().get("y");
+    int x = byTheKeys(board, (Integer) player.pair.proof().evidence().get("x"), keysX), y = byTheKeys(board, (Integer) player.pair.proof().evidence().get("y"), keysY);
     Timeline timeline = capture.timeline();
     boolean[] redrawn = Redraws.around(board, timeline.ticks());
     boolean human = walkers.contains(x);

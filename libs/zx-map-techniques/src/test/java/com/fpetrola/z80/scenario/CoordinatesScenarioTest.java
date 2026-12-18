@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * cells are found, and nothing else is taken for them.
  */
 class CoordinatesScenarioTest {
-  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BIRD_X = 0x9040, BIRD_Y = 0x9041, SLOT = 0x9050, SLOT_Y = 0x9051, KEYS_ONE_TICK_AGO = 0x5B00, KEYS_TWO_TICKS_AGO = 0x5B01, METER = 0x9060, BUFFER = 0xA000, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
+  private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BIRD_X = 0x9040, BIRD_Y = 0x9041, SLOT = 0x9050, SLOT_Y = 0x9051, KEYS_ONE_TICK_AGO = 0x5B00, KEYS_TWO_TICKS_AGO = 0x5B01, METER = 0x9060, BUFFER = 0xA000, AROUND = 0x9070, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
   private static final int MIRRORED = screen(10, 60);
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
 
@@ -177,6 +177,39 @@ class CoordinatesScenarioTest {
     assertEquals(List.of("9000 proven"), said(run, "player_x"));
   }
 
+  /**
+   * Draconus keeps the row in a byte that goes round: jumping off the top of the screen the player's row is
+   * 249..255, a few rows above it, and he is drawn in part. He is on the screen then, not put away.
+   */
+  @Test
+  void aPlayerWhoJumpsPartlyOffTheTopIsStillThePairTheScreenFollows() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.ABOVE_THE_TOP)));
+    assertEquals(List.of("9000 proven"), said(run, "player_x"));
+    assertEquals(List.of("9001 proven"), said(run, "player_y"));
+  }
+
+  /**
+   * A byte near the player's row that jitters and goes round, 226..255 and 0..22, is no row of his: read going round
+   * it is still not followed by the screen, and it pairs with nothing.
+   */
+  @Test
+  void aByteThatGoesRoundButIsNotTheRowPairsWithNothing() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.ROUND_JITTER)));
+    assertEquals(List.of(), run.board().ofType("on_screen").stream().filter(one -> (Integer) one.proof().evidence().get("y") == AROUND).map(Fact::toString).toList());
+    assertEquals(List.of("9001 proven"), said(run, "player_y"));
+  }
+
+  /**
+   * Draconus keeps the column in a byte, -1 as 255 when the player goes off the left and is drawn cut at column 0, while
+   * something at column 31 changes all the time. The column is the byte going round, not its low five bits, which put him at 31.
+   */
+  @Test
+  void aColumnThatGoesRoundOffTheLeftIsReadGoingRoundNotByItsLowBits() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.OFF_THE_LEFT)));
+    Fact column = run.board().ofType("screen_column").stream().filter(f -> f.lo() == X).findFirst().orElseThrow();
+    assertEquals(0, column.proof().evidence().get("slope"), "v, not v & 31: " + column.proof().evidence());
+  }
+
   private static List<String> said(Store.Run run, String type) {
     return run.board().ofType(type).stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : f.proof().reason())).toList();
   }
@@ -191,16 +224,17 @@ class CoordinatesScenarioTest {
    * for some of the times he stands, when it holds the guardian's, as Monty on the Run's FF02 holds something else when he is
    * out of play.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS, IN_A_TABLE}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS, IN_A_TABLE, ABOVE_THE_TOP, ROUND_JITTER, OFF_THE_LEFT}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
     int[] memory = new int[0x10000];
-    int x = 10, y = 120, guardian = 3, way = 1, height = 40, fall = 2, rising = 0, drawnX = x, drawnY = y;
+    int x = 10, y = 120, guardian = 3, way = 1, height = 40, fall = 2, rising = 0, drawnX = shownColumn(play, x), drawnY = y;
     keep(memory, play, x, y);
+    drawnY = shown(play, y);
     memory[GUARDIAN_X] = guardian;
     memory[GUARDIAN_Y] = height;
-    draw(memory, x, y, 1);
+    drawPlayer(memory, play, shownColumn(play, x), shown(play, y), 1);
     draw(memory, guardian, height, 1);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     boolean byAPerson = play == Play.A_GUARDIAN_THE_KEYS_NUDGE || play == Play.A_METER || play == Play.IN_A_TABLE;
@@ -223,7 +257,7 @@ class CoordinatesScenarioTest {
       boolean undrawn = (play == Play.NOT_ALWAYS_DRAWN || play == Play.A_GUARDIAN_THE_KEYS_NUDGE) && tick % 40 >= 10 && tick % 40 < (byAPerson ? 12 : 14)
           || play == Play.BEHIND_A_PILLAR && x >= 12 && x <= 14 || play == Play.A_METER && tick % 400 < 30;
       if (!undrawn)
-        draw(memory, drawnX, drawnY, 0);
+        drawPlayer(memory, play, drawnX, drawnY, 0);
       draw(memory, guardian, height, 0);
       int wasX = x, wasY = y;
       if (byAPerson) {
@@ -271,6 +305,8 @@ class CoordinatesScenarioTest {
       memory[GUARDIAN_X] = guardian;
       memory[GUARDIAN_Y] = height;
       memory[COUNTER] = tick % 19;
+      if (play == Play.ROUND_JITTER)
+        memory[AROUND] = y - 110 + (tick * 7 % 13) & 0xFF;
       memory[X_IN_PIXELS] = x * 8 + 4 & 0xFF;
       if (play == Play.WALKS && x != wasX)
         memory[X_WAS] = wasX;
@@ -280,9 +316,11 @@ class CoordinatesScenarioTest {
         memory[SLOT_Y] = outOfPlay ? height : y;
       }
       if (!undrawn) {
-        drawnX = pushed ? wasX : x;
-        drawnY = pushed ? wasY : y;
-        draw(memory, drawnX, drawnY, tick + 2);
+        drawnX = pushed ? wasX : shownColumn(play, x);
+        drawnY = pushed ? wasY : shown(play, y);
+        drawPlayer(memory, play, drawnX, drawnY, tick + 2);
+      if (play == Play.OFF_THE_LEFT)
+        draw(memory, 31, 176, tick + 2);
       }
       if (pushed) {
         memory[PUSHED_X] = tick % 101 < 10 ? 31 : drawnX;
@@ -300,17 +338,34 @@ class CoordinatesScenarioTest {
 
   private static void keep(int[] memory, Play play, int x, int y) {
     int address = 0x8000 | screen(x, y) & 0x1FFF;
-    memory[X] = play == Play.BY_ADDRESS ? address & 0xFF : x;
-    memory[Y] = play == Play.BY_ADDRESS ? address >> 8 : y;
+    memory[X] = play == Play.BY_ADDRESS ? address & 0xFF : shownColumn(play, x) & 0xFF;
+    memory[Y] = play == Play.BY_ADDRESS ? address >> 8 : shown(play, y) & 0xFF;
+  }
+
+  /** the row the player is at on the screen: above the top, the highest jumps, when he walks near it. */
+  private static int shown(Play play, int y) {
+    return play == Play.ABOVE_THE_TOP ? y - 83 : y;
   }
 
   private static int screen(int column, int row) {
     return 0x4000 | (row & 0xC0) << 5 | (row & 7) << 8 | (row & 0x38) << 2 | column;
   }
 
+  /** the column the player is at on the screen: one left of it, at -1 kept as 255, when he walks to the left end. */
+  private static int shownColumn(Play play, int x) {
+    return play == Play.OFF_THE_LEFT ? x - 2 : x;
+  }
+
+  /** the player, two bytes wide when he goes off the left, cut where the screen ends. */
+  private static void drawPlayer(int[] memory, Play play, int column, int row, int step) {
+    for (int at = column; at < column + (play == Play.OFF_THE_LEFT ? 2 : 1); at++)
+      if (at >= 0)
+        draw(memory, at, row, step);
+  }
+
   /** eight rows of one byte at the column and row, each row with its own pattern, another at every step; 0 rubs it out. */
   private static void draw(int[] memory, int column, int row, int step) {
-    for (int line = row; line < row + 8; line++)
+    for (int line = Math.max(0, row); line < row + 8; line++)
       memory[screen(column, line)] = step == 0 ? 0 : (step * 37 + (line - row) * 11 & 0x7F) | 0x80;
   }
 }

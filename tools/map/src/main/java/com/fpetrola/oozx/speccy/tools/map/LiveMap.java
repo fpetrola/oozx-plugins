@@ -74,10 +74,12 @@ final class LiveMap {
   private static final int LEAPS_EVERY_MILLIS = 500;
   private volatile LeapMap leaps;
   private volatile PlayerPosition.Kept kept;
+  /** The answer the map by leaps is made from: another replaces it only when it is better ({@link PlayerAndRoom#replaces}). */
+  private PlayerAndRoom held;
   private volatile String leapsTold = "";
   /** Who the player is by another way, asked while watching the screen does not settle it. */
   private final KeysFollowed keys;
-  private volatile boolean settled;
+  private volatile boolean settled, copied;
   private volatile String foundBy = "", roomCells = "[]";
   /** The cells that tell the room, for the sight to remember where the player went in each; none while there are none. */
   private volatile int[] roomHeldIn = new int[0];
@@ -137,7 +139,9 @@ final class LiveMap {
       try {
         Thread.sleep(LEAPS_EVERY_MILLIS);
         leapAgain();
-        if (!settled) keys.again();
+        // settled, the keys are still asked once when a cell of the player has a copy: of the two, they tell the player's;
+        // with no copy there is nothing for them to tell, and the recording is not replayed for nothing -Draconus-
+        if (!settled || keys.player() == null && copied) keys.again();
       } catch (InterruptedException stopped) {
         return;
       } catch (Exception | LinkageError failed) {
@@ -147,27 +151,38 @@ final class LiveMap {
 
   /**
    * The map by the player's leaps, made again from the whole timeline played so far: where the player
-   * is kept, deduced from it, and the map those two give. Both are a function of the timeline and of
-   * nothing else -not of how fast the game is run, nor of when this happens to be asked-, so the same
-   * play gives the same map, the one a recording of it gives. Where watching the screen does not settle
-   * who the player is, the keys are followed besides, and what they say counts from when it is known.
+   * is kept, deduced from it, and the map those two give. Both are a function of the timeline played and of
+   * what is held from before -not of how fast the game is run-. Where watching the screen does not settle
+   * who the player is, the keys are followed besides, and what they say counts from when it is known; when
+   * a cell of the player has a copy, they are followed once besides, to tell the two apart.
+   * Only one thing is held from before: a cell of the player is not given up for its copy unless the keys say
+   * that copy ({@link PlayerAndRoom#replaces}). Until the keys answer -minutes, as long as was played- a game whose
+   * screen first takes the copy -Three Weeks in Paradise's 6CBF- keeps it, and the sight leaps with it.
    */
   synchronized void leapAgain() {
     Timeline timeline = clocks.build();
     if (timeline == null || timeline.ticks() < 2) return;
-    PlayerAndRoom byTheScreen = PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET), found = byTheScreen;
     KeysFollowed.Player byKeys = keys.player();
+    PlayerAndRoom byTheScreen = byKeys == null ? PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET)
+        : PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET, byKeys.x(), byKeys.y()), found = byTheScreen;
     if (byKeys != null && !byTheScreen.settled())
       found = byTheScreen.against(PlayerAndRoom.told(timeline, Deduced.QUIET, byKeys.x(), byKeys.y()));
     settled = byTheScreen.settled();
-    if (found.kept() == null) {
+    copied = byTheScreen.hasACopy();
+    if (found.kept() == null && held == null) {
       leapsTold = "the player is not found yet in the " + timeline.ticks() + " ticks played";
       return;
     }
+    boolean replaced = found.replaces(held, byKeys == null ? -1 : byKeys.x(), byKeys == null ? -1 : byKeys.y());
+    if (!replaced)
+      found = held;
     LeapMap map = new LeapMap(timeline, found.kept(), found.room());
     while (map.advance()) {
     }
-    foundBy = found == byTheScreen ? "the screen" : "the keys";
+    if (replaced) {
+      foundBy = found == byTheScreen ? "the screen" : "the keys";
+      held = found;
+    }
     kept = found.kept();
     roomHeldIn = found.room().clone();
     roomCells = Arrays.stream(found.room()).mapToObj(cell -> String.format("%04X", cell)).toList().toString();

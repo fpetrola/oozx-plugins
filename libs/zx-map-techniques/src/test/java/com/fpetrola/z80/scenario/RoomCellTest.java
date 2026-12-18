@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * back once: it comes back to five rooms only, too few to prove the room cell by what it holds.
  */
 class RoomCellTest {
-  private static final int X = 0x9000, Y = 0x9001, ROOM = 0x9002, TO_THE_RIGHT = 0x9100, TO_THE_LEFT = 0x9101, LEVEL = 0x9010;
+  private static final int X = 0x9000, Y = 0x9001, ROOM = 0x9002, TO_THE_RIGHT = 0x9100, TO_THE_LEFT = 0x9101, LEVEL = 0x9010, DRAWING = 0x8F00;
   private static final int[] ROOMS = {7, 3, 12, 5, 9, 1};
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35, UP = 1L << 27, DOWN = 1L << 28;
 
@@ -49,6 +49,16 @@ class RoomCellTest {
   @Test
   void aRoomKeptInAPartOfTheScreenNeverSeenIsTheRoomCell() {
     assertEquals(List.of("50C0 proven"), roomCell(theGame(true, false, false, 0x50C0)));
+  }
+
+  /**
+   * Through the six rooms to the last, then back and forth between the last two a few times: the rooms by the left are
+   * always the one before the last, still waiting in the table of neighbours, and the recording is too short to come
+   * back to rooms ten times. The table proves the room cell, as it did before a side of one room only told no table.
+   */
+  @Test
+  void aTableOfNeighboursProvesTheRoomCellThoughOneSideLeadsToOneRoomOnly() {
+    assertEquals(List.of("9002 proven"), roomCell(theGame(true, false, false, ROOM, true)));
   }
 
   @Test
@@ -75,17 +85,17 @@ class RoomCellTest {
    */
   @Test
   void aRoomKeptAsItsColumnAndRowIsTheTwoCellsTogether() {
-    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGrid()));
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGrid(false)));
     assertEquals(List.of(ROOM, ROOM + 1), java.util.Arrays.stream(com.fpetrola.z80.method.techniques.RoomCell.on(run.board())).boxed().toList());
   }
 
   /** three columns by two rows of rooms walked round and round -right along the top, down from the middle of the last, left along the bottom, up from the middle of the first-, with rests and turns as a person makes them. */
-  private static Timeline theGrid() {
+  private static Timeline theGrid(boolean drawings) {
     int[] memory = new int[0x10000], visits = new int[6];
     java.util.Random person = new java.util.Random(7);
     int x = 2, y = 100, column = 0, row = 0, back = 0;
     long turned = 0;
-    enterGrid(memory, column, row, visits);
+    enterGrid(memory, column, row, visits, drawings);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     for (int tick = 0; tick < 6000; tick++) {
       long way = row == 0 ? column < 2 || x < 15 ? RIGHT : DOWN : column > 0 || x > 15 ? LEFT : UP;
@@ -96,10 +106,10 @@ class RoomCellTest {
       long keys = person.nextInt(5) == 0 ? 0 : back > 0 ? turned : way;
       back = Math.max(0, back - 1);
       draw(memory, x, y, 0);
-      if ((keys & RIGHT) != 0 && ++x > 29 && column < 2) { enterGrid(memory, ++column, row, visits); x = 1; }
-      if ((keys & LEFT) != 0 && --x < 1 && column > 0) { enterGrid(memory, --column, row, visits); x = 29; }
-      if ((keys & DOWN) != 0 && (y += 2) > 176 && row < 1) { enterGrid(memory, column, ++row, visits); y = 40; }
-      if ((keys & UP) != 0 && (y -= 2) < 8 && row > 0) { enterGrid(memory, column, --row, visits); y = 140; }
+      if ((keys & RIGHT) != 0 && ++x > 29 && column < 2) { enterGrid(memory, ++column, row, visits, drawings); x = 1; }
+      if ((keys & LEFT) != 0 && --x < 1 && column > 0) { enterGrid(memory, --column, row, visits, drawings); x = 29; }
+      if ((keys & DOWN) != 0 && (y += 2) > 176 && row < 1) { enterGrid(memory, column, ++row, visits, drawings); y = 40; }
+      if ((keys & UP) != 0 && (y -= 2) < 8 && row > 0) { enterGrid(memory, column, --row, visits, drawings); y = 140; }
       x = Math.max(1, Math.min(29, x));
       y = Math.max(8, Math.min(176, y));
       memory[X] = x;
@@ -110,7 +120,16 @@ class RoomCellTest {
     return builder.build();
   }
 
-  private static void enterGrid(int[] memory, int column, int row, int[] visits) {
+  private static void enterGrid(int[] memory, int column, int row, int[] visits, boolean drawings) {
+    if (drawings) {
+      int drawing = new int[]{0, 1, 2, 1, 2, 3}[row * 3 + column];
+      memory[ROOM] = row * 20 + column + 1;
+      memory[DRAWING] = drawing;
+      for (int line = 90; line < 106; line++)
+        for (int at = 0; at < 32; at++)
+          memory[address(at, line)] = (drawing * 29 + at * (drawing + 3) + line) & 0xFF | 1;
+      return;
+    }
     memory[ROOM] = column + 4;
     memory[ROOM + 1] = row + 9;
     int seen = visits[row * 3 + column]++;
@@ -193,6 +212,71 @@ class RoomCellTest {
   @Test
   void goingRoundTheSameRoomIsNoWayOut() {
     assertEquals(List.of("9002 proven"), roomCell(theRoomsThatCloseOnThemselves()));
+  }
+
+  /**
+   * Draconus keeps the room at ED59 and which drawing it has at ED46: rooms drawn alike share the drawing, and the
+   * drawings, numbered in order, fill their range as well as the rooms. The room is the cell whose values tell
+   * the drawing's, with more values, and that the game knew before leaving: a room has one drawing, a drawing is several rooms.
+   */
+  @Test
+  void theRoomIsTheCellThatTellsItsDrawingNotTheDrawing() {
+    assertEquals(List.of("9002 proven"), roomCell(theRoomsSharingDrawings(true)));
+  }
+
+  /** Draconus's grid has holes: two rows of three rooms, 1..3 and 21..23, the right step 1 and the step down 20; the drawings fill their range, the rooms do not. */
+  @Test
+  void theRoomInAGridWithHolesTellsItsDrawingAndWins() {
+    assertEquals(List.of("9002 proven"), roomCell(theGrid(true)));
+  }
+
+  /**
+   * A cell with more values that tells the drawing, but that the game did not know before leaving -rooms numbered in no order,
+   * no table of neighbours-, does not take the drawing's place. That the drawing is then proven the room is a known limit:
+   * nothing here tells a room numbered in no order from a byte that goes with the drawing.
+   */
+  @Test
+  void aCellThatTellsTheDrawingButIsNotKnownBeforeLeavingIsNotTheRoom() {
+    assertEquals(List.of("8F00 proven"), roomCell(theRoomsSharingDrawings(false)));
+  }
+
+  /** six rooms in a row, 20 to 25 or numbered in no order, walked through there and back again and again; rooms 0 and 3, and 1 and 4, drawn alike. */
+  private static Timeline theRoomsSharingDrawings(boolean inOrder) {
+    int[] memory = new int[0x10000], drawings = {0, 1, 2, 0, 1, 3};
+    java.util.Random person = new java.util.Random(7);
+    int x = 2, y = 120, room = 0, way = 1, rising = 0;
+    drawn(memory, room, drawings[room], inOrder);
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 9000; tick++) {
+      long walk = person.nextInt(6) == 0 ? (way > 0 ? LEFT : RIGHT) : way > 0 ? RIGHT : LEFT;
+      long keys = (person.nextInt(5) == 0 ? 0 : walk) | (tick % 53 == 5 ? JUMP : 0);
+      draw(memory, x, y, 0);
+      x += (keys & RIGHT) != 0 ? 1 : (keys & LEFT) != 0 ? -1 : 0;
+      if (x > 29 && room < ROOMS.length - 1 || x < 1 && room > 0) {
+        room += x > 29 ? 1 : -1;
+        x = x > 29 ? 1 : 29;
+        drawn(memory, room, drawings[room], inOrder);
+        way = room == ROOMS.length - 1 ? -1 : room == 0 ? 1 : way;
+      }
+      x = Math.max(1, Math.min(29, x));
+      if ((keys & JUMP) != 0 && rising == 0)
+        rising = 40;
+      if (rising > 0)
+        y += rising-- > 20 ? -2 : 2;
+      memory[X] = x;
+      memory[Y] = y;
+      draw(memory, x, y, tick + 2);
+      builder.sample(keys, tick, address -> memory[address]);
+    }
+    return builder.build();
+  }
+
+  private static void drawn(int[] memory, int room, int drawing, boolean inOrder) {
+    memory[ROOM] = inOrder ? 20 + room : ROOMS[room];
+    memory[DRAWING] = drawing;
+    for (int line = 0; line < 192; line++)
+      for (int column = 0; column < 32; column++)
+        memory[address(column, line)] = (drawing * 29 + column * (drawing + 3) + line) & 0xFF | 1;
   }
 
   /** King's Valley keeps apart which half of the pyramid is on the screen: 0 and 1, one more to the right and one less to the left, in every pyramid. */
@@ -316,14 +400,19 @@ class RoomCellTest {
 
   /** the same, the room kept at the cell given; the screen in black on white but its bottom rows, never seen, where a cell on the screen goes. */
   private static Timeline theGame(boolean keepsNeighbours, boolean byAddress, boolean putsAway, int roomCell) {
+    return theGame(keepsNeighbours, byAddress, putsAway, roomCell, false);
+  }
+
+  /** the same; when asked, right to the last room and then back and forth across its left side, eight times. */
+  private static Timeline theGame(boolean keepsNeighbours, boolean byAddress, boolean putsAway, int roomCell, boolean endsAtTheLast) {
     int[] memory = new int[0x10000];
     java.util.Arrays.fill(memory, 0x5800, 0x5800 + 21 * 32, 0x38);
     int[] at = {0};
     int x = 2, y = 120, rising = 0, away = 0;
     enter(memory, 0, keepsNeighbours, byAddress, roomCell);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
-    for (int tick = 0; tick < (byAddress ? 2400 : 1200); tick++) {
-      long walk = byAddress ? (tick / 180 % 2 == 0 ? RIGHT : LEFT) : tick < 180 ? RIGHT : tick < 360 ? LEFT : tick / 10 % 2 == 0 ? RIGHT : LEFT;
+    for (int tick = 0; tick < (endsAtTheLast ? 500 : byAddress ? 2400 : 1200); tick++) {
+      long walk = endsAtTheLast ? (tick < 180 || (tick - 180) / 40 % 2 == 1 ? RIGHT : LEFT) : byAddress ? (tick / 180 % 2 == 0 ? RIGHT : LEFT) : tick < 180 ? RIGHT : tick < 360 ? LEFT : tick / 10 % 2 == 0 ? RIGHT : LEFT;
       long keys = walk | (tick % 53 == 5 ? JUMP : 0);
       if (away < 0)
         draw(memory, x, y, 0);

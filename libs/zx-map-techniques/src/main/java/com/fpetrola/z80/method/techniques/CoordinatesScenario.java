@@ -29,6 +29,7 @@ import com.fpetrola.z80.method.Store;
 public final class CoordinatesScenario implements Scenario {
   private final Store results;
   private final PlayerTold told;
+  private final int keysX, keysY;
 
   public CoordinatesScenario(Store results) {
     this(results, null);
@@ -36,8 +37,19 @@ public final class CoordinatesScenario implements Scenario {
 
   /** With the player already told, nothing is asked of who they are: only how the screen reads them, and the room. */
   public CoordinatesScenario(Store results, PlayerTold told) {
+    this(results, told, -1, -1);
+  }
+
+  /** Watching the screen, knowing besides the cells the keys say keep the player: see {@link PlayerPosition#PlayerPosition(int, int)}. */
+  public CoordinatesScenario(Store results, int keysX, int keysY) {
+    this(results, null, keysX, keysY);
+  }
+
+  private CoordinatesScenario(Store results, PlayerTold told, int keysX, int keysY) {
     this.results = results;
     this.told = told;
+    this.keysX = keysX;
+    this.keysY = keysY;
   }
 
   @Override
@@ -62,7 +74,7 @@ public final class CoordinatesScenario implements Scenario {
         .phase(4, "what the screen follows").with(new ScreenAxis()).and()
         .phase(5, "what moves on the screen").with(new OnScreenPairs()).with(new DerivedCells()).and()
         .phase(6, "what the keys govern").with(new GovernedByKeys()).and()
-        .phase(7, "the player").with(new PlayerPosition()).and()
+        .phase(7, "the player").with(new PlayerPosition(keysX, keysY)).and()
         .phase(8, "the room").with(new RoomCell()).and()
         .fixedPoint(9, "each phase reads the one before off the previous round's board: six rounds fill it and one more says nothing moved")
         .results(results)

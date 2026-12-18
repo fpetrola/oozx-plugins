@@ -198,10 +198,23 @@ public final class ScreenAxis implements Technique {
         for (long changed = rows ? screen.rowsAround(tick, word) : screen.columnsAround(tick) & 0xFFFFFFFFL; changed != 0; changed &= changed - 1) {
           int place = word * 64 + Long.numberOfTrailingZeros(changed);
           for (int slope = 0; slope < (round ? Line.PACKED : hits.length); slope++)
-            hits[slope][place - Line.bare(rows, slope, Line.read(rows, slope, value, rows ? before[tick] : 0)) + MIDDLE]++;
+            hits[slope][place - going(rows, slope, Line.read(rows, slope, value, rows ? before[tick] : 0)) + MIDDLE]++;
         }
     }
     return samples;
+  }
+
+  /**
+   * the value as the slope reads it, going round as a byte does when that is read past the far end of the screen and back
+   * on it below zero: Draconus's column of -1 is 255, drawn cut at column 0, which v & 31 would put at 31. As
+   * {@link OnScreenPairs} reads a pair. A packed reading -the low five bits, a row of a screen address- does not go round.
+   */
+  private static int going(boolean rows, int slope, int read) {
+    int at = Line.bare(rows, slope, read), far = rows ? 191 : 31;
+    if (slope == Line.PACKED || at <= far)
+      return at;
+    int round = Line.bare(rows, slope, read - 256);
+    return round > -far ? round : at;
   }
 
   /** the slope and offset with the most hits, the plainest slope and the lowest offset on a tie, and its support in thousandths. */

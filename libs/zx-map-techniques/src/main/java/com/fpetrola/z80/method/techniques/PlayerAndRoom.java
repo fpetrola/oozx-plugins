@@ -23,6 +23,9 @@ import com.fpetrola.z80.method.Engine;
 import com.fpetrola.z80.method.Store;
 import com.fpetrola.z80.method.Timeline;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * WHERE THE PLAYER IS KEPT AND WHICH CELLS SAY THE ROOM, by one way of finding the player: watching the screen
  * ({@link PlayerPosition}) or following the keys ({@link PlayerByKeys}). Each way answers by itself, and
@@ -31,10 +34,24 @@ import com.fpetrola.z80.method.Timeline;
  * @param kept null while the player is not found
  * @param room the cells that say the room; none while they are not found
  * @param sure whether who the player is was proven
+ * @param copies of each cell that only repeats another ({@link DerivedCells}), that other
  */
-public record PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure) {
+public record PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure, Map<Integer, Integer> copies) {
+  public PlayerAndRoom {
+    copies = Map.copyOf(copies);
+  }
+
+  public PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure) {
+    this(kept, room, sure, Map.of());
+  }
+
   public static PlayerAndRoom byTheScreen(Timeline timeline, Store results) {
     return of(timeline, new CoordinatesScenario(results));
+  }
+
+  /** By the screen, knowing besides the cells the keys say keep the player: of a pair and its copy, the keys'. */
+  public static PlayerAndRoom byTheScreen(Timeline timeline, Store results, int keysX, int keysY) {
+    return of(timeline, new CoordinatesScenario(results, keysX, keysY));
   }
 
   public static PlayerAndRoom told(Timeline timeline, Store results, int x, int y) {
@@ -44,7 +61,9 @@ public record PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure) 
 
   private static PlayerAndRoom of(Timeline timeline, CoordinatesScenario scenario) {
     Blackboard board = Engine.run(scenario, Capture.ofTimeline(timeline)).board();
-    return new PlayerAndRoom(PlayerPosition.keptOn(board), RoomCell.on(board), board.ofType("player_x").stream().anyMatch(f -> f.proof().holds()));
+    Map<Integer, Integer> copies = new HashMap<>();
+    board.ofType("copy_of").forEach(copy -> copies.put(copy.lo(), (Integer) copy.proof().evidence().get("source")));
+    return new PlayerAndRoom(PlayerPosition.keptOn(board), RoomCell.on(board), board.ofType("player_x").stream().anyMatch(f -> f.proof().holds()), copies);
   }
 
   /**
@@ -60,6 +79,39 @@ public record PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure) 
     if (room.length == 0 != (other.room.length == 0))
       return room.length > 0 ? this : other;
     return sure ? this : other;
+  }
+
+  /**
+   * Whether this answer is worth giving up a map made from the one before: always, but when one of its cells is only a
+   * copy of the one before's -by what either answer knows- and the keys do not say that copy for that cell: the screen
+   * alone takes one or the other as more is played, the copy may be the drawing routine's, that holds other figures
+   * too -Three Weeks in Paradise-, and the sight would leap between them. Back from the copy to the cell it repeats is
+   * no loss. How sure each answer is counts for nothing here: an early one proven -a cursor of the menu- is no reason
+   * to hold on to it.
+   *
+   * @param keysX the column cell the keys say, -1 when none; it lets only the column go to its copy
+   * @param keysY the same for the row
+   */
+  public boolean replaces(PlayerAndRoom before, int keysX, int keysY) {
+    if (before == null || before.kept == null)
+      return true;
+    if (kept == null)
+      return false;
+    int[][] axes = {{kept.xCell(), before.kept.xCell(), keysX}, {kept.yCell(), before.kept.yCell(), keysY}};
+    for (int[] axis : axes)
+      if (axis[0] != axis[1] && axis[0] != axis[2] && (repeats(axis[0], axis[1]) || before.repeats(axis[0], axis[1])))
+        return false;
+    return true;
+  }
+
+  /** whether one of this answer's cells is a copy or the cell a copy repeats. */
+  public boolean hasACopy() {
+    return kept != null && (copies.containsKey(kept.xCell()) || copies.containsValue(kept.xCell()) || copies.containsKey(kept.yCell()) || copies.containsValue(kept.yCell()));
+  }
+
+  /** whether the first cell only repeats the second. */
+  private boolean repeats(int copy, int source) {
+    return Integer.valueOf(source).equals(copies.get(copy));
   }
 
   /** whether nothing is left to ask: the player is proven and the room was found. */

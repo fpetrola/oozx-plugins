@@ -146,7 +146,7 @@ public final class OnScreenPairs implements Technique {
     for (int tick = 1; tick < ticks; tick++) {
       if (xs[tick] == xs[tick - 1] && ys[tick] == ys[tick - 1] || redrawn[tick] || redrawn[tick + 1])
         continue;
-      int atColumn = column.at(xs[tick]), atRow = row.at(ys[tick]), stays = tick + 1, patience = (int) DECL.knob("drawn.within").value();
+      int atColumn = place(column, xs[tick], 31), atRow = place(row, ys[tick], 191), stays = tick + 1, patience = (int) DECL.knob("drawn.within").value();
       while (stays < ticks && stays < tick + patience && xs[stays] == xs[tick] && ys[stays] == ys[tick])
         stays++;
       stays = Math.max(stays, tick + 2);
@@ -168,18 +168,18 @@ public final class OnScreenPairs implements Technique {
         for (int at = tick; !screen.changedIn(at, at + 1, atColumn, column.size(), atRow, row.size()); at++)
           waited++;
       }
-      else if (stays < ticks && (Math.abs(column.at(xs[stays]) - atColumn) >= column.size() || Math.abs(row.at(ys[stays]) - atRow) >= row.size())) {
+      else if (stays < ticks && (Math.abs(place(column, xs[stays], 31) - atColumn) >= column.size() || Math.abs(place(row, ys[stays], 191) - atRow) >= row.size())) {
         samples--;
         undrawn++;
         continue;
       } else {
         misses++;
         behind++;
-        steady &= Math.abs(atColumn - column.at(xs[tick - 1])) < column.size() && Math.abs(atRow - row.at(ys[tick - 1])) < row.size();
+        steady &= Math.abs(atColumn - place(column, xs[tick - 1], 31)) < column.size() && Math.abs(atRow - place(row, ys[tick - 1], 191)) < row.size();
         if (misses - behind > samples * (1 - DECL.knob("support.worth.keeping").value()) + 4)
           return null;
       }
-      int other = (int) ((tick * 7919L + 13) % ticks), farColumn = column.at(xs[other]), farRow = row.at(ys[other]);
+      int other = (int) ((tick * 7919L + 13) % ticks), farColumn = place(column, xs[other], 31), farRow = place(row, ys[other], 191);
       if (Math.abs(farColumn - atColumn) >= 2 * column.size()) {
         far[0]++;
         farHits[0] += screen.changedIn(tick, stays, farColumn, column.size(), atRow, row.size()) ? 1 : 0;
@@ -194,5 +194,18 @@ public final class OnScreenPairs implements Technique {
         || farHits[0] > far[0] * most || farHits[1] > far[1] * most)
       return null;
     return new Pair(x, y, hits, samples, Math.max((double) farHits[0] / far[0], (double) farHits[1] / far[1]), (double) waited / hits, undrawn, hidden);
+  }
+
+  /**
+   * where a value of a cell puts the box: a byte that tells a place going round names, past the far end, one before the near end,
+   * when the box read so still touches the screen -Draconus's y of 230 is 26 rows above it-. Every reading of the pair goes through here.
+   */
+  private static int place(Line line, int value, int far) {
+    int at = line.at(value);
+    // a packed reading -the low five bits, a row of a screen address- does not go round as a number does
+    if (line.slope() == Line.PACKED)
+      return at;
+    int round = line.at(value - 256);
+    return at > far && round + line.size() > 0 ? round : at;
   }
 }

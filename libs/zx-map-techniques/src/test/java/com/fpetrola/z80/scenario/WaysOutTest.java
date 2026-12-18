@@ -37,7 +37,8 @@ class WaysOutTest {
   private final int[] memory = new int[0x10000];
   private final Timeline.Builder game = new Timeline.Builder("by hand", address -> memory[address]);
   private final List<String> expected = new ArrayList<>();
-  private int tick, margin;
+  private int tick, margin, tall = 16;
+  private boolean columnRead31;
 
   /** Switchblade, played in part of the screen: they go out by the right, show up four pixels left of the next room and turn back before being on the screen. */
   @Test
@@ -90,9 +91,161 @@ class WaysOutTest {
     sides();
   }
 
+  /**
+   * Draconus keeps the column 0..28 and one or two left of the screen as 255 and 254, read as the low five bits: 31 and 30.
+   * Those two are no place the player walks to from the room, and the room still ends at 28 on the right. The recording comes
+   * into the next room from 255 only -at 26, 27 or 23-, never from 254.
+   */
+  @Test
+  void aColumnReadPastTheEndIsNoPartOfTheRoom() {
+    columnRead31 = true;
+    room(1);
+    columns(14, 0, 100);
+    at(255, 100);
+    at(254, 100);
+    at(255, 100);
+    leave("left", 2, 28, 100);
+    columns(27, 10, 100);
+    columns(11, 28, 100);
+    leave("right", 3, 0, 100);
+    columns(1, 10, 100);
+    sides();
+  }
+
+  /**
+   * Draconus: the player falls past the usual bottom of the room once -from 150 down to 170 and back- and later leaves by the
+   * bottom from 150. The bottom of the room is a row they step onto again and again, not once.
+   */
+  @Test
+  void aFallPastTheUsualBottomOnceDoesNotMoveIt() {
+    room(1);
+    roomWalked(false);
+    leave("right", 2, 8, 150);
+    roomWalked(false);
+    walk(240, 8, 150);
+    leave("left", 1, 240, 150);
+    walk(240, 120, 150);
+    bounce(false);
+    climb(150, 170, 2);
+    climb(170, 140, -2);
+    climb(140, 150, 2);
+    leave("down", 2, 120, 0);
+    climb(0, 40, 10);
+    sides();
+  }
+
+  /** The lowest rows are stepped onto for a tick or two only, but every time the room is walked; they are the bottom, and the room is left from there. */
+  @Test
+  void theLowestRowsSteppedOntoLittleButEveryTimeAreTheBottom() {
+    room(1);
+    roomWalked(true);
+    leave("right", 2, 8, 150);
+    roomWalked(true);
+    walk(240, 8, 150);
+    leave("left", 1, 240, 150);
+    walk(240, 120, 150);
+    bounce(true);
+    climb(150, 170, 4);
+    leave("down", 2, 120, 0);
+    climb(0, 40, 10);
+    sides();
+  }
+
+  /** across the room at row 150 and up to the top and back, dipping to 170 for two ticks when asked. */
+  private void roomWalked(boolean dips) {
+    walk(8, 240, 150);
+    bounce(dips);
+  }
+
+  private void bounce(boolean dips) {
+    climb(150, 0, -10);
+    climb(0, 150, 10);
+    if (dips) {
+      climb(150, 170, 10);
+      climb(170, 150, -10);
+    }
+  }
+
+  /** The same tall drawing jumping up and down in its room, from the floor to near the top and back, never leaves it. */
+  @Test
+  void aTallPlayerJumpingInHisRoomLeavesNothing() {
+    tall = 32;
+    room(1);
+    walk(8, 120, 150);
+    for (int jump = 0; jump < 4; jump++) {
+      climb(150, 10, -10);
+      climb(10, 150, 10);
+      walk(memory[X], memory[X] + 16, 150);
+    }
+    sides();
+  }
+
+  /**
+   * A floor walked through several rooms without a jump is stepped onto once, and a platform above it hopped on three times:
+   * the floor, where the player is nearly all the time, is still a row of the room, and the rooms are left by its sides.
+   */
+  @Test
+  void aFloorWalkedWithoutJumpingIsStillARowOfTheRoom() {
+    room(1);
+    walk(8, 240, 150);
+    leave("right", 2, 8, 150);
+    walk(8, 120, 150);
+    climb(150, 120, -10);
+    for (int hop = 0; hop < 3; hop++) {
+      climb(120, 112, -8);
+      climb(112, 120, 8);
+    }
+    climb(120, 150, 10);
+    walk(120, 240, 150);
+    leave("right", 1, 8, 150);
+    walk(8, 240, 150);
+    sides();
+  }
+
+  /** Ten steps into each room from its side and back out: the columns are walked in two bands apart, and both ends are the room's. */
+  @Test
+  void aRoomWalkedInTwoBandsOfColumnsEndsAtBoth() {
+    columnRead31 = true;
+    room(1);
+    columns(15, 28, 100);
+    for (int crossing = 0; crossing < 6; crossing++) {
+      boolean right = crossing % 2 == 0;
+      leave(right ? "right" : "left", 2 - crossing % 2, right ? 0 : 28, 100);
+      columns(right ? 1 : 27, right ? 10 : 18, 100);
+      columns(right ? 9 : 19, right ? 0 : 28, 100);
+    }
+    sides();
+  }
+
+  /** Zynaps: a ship that never takes a step tells no room, and the area where the game is played is still on the screen. */
+  @Test
+  void whoNeverStepsLeavesTheAreaOnTheScreen() {
+    room(1);
+    for (int still = 0; still < 50; still++)
+      at(80, 100);
+    int[] area = waysOut(game.build()).area(), reached = waysOut(game.build()).reached();
+    assertEquals(List.of(0, 31, 0, 191), java.util.Arrays.stream(area).boxed().toList());
+    assertEquals(List.of(0, 31, 0, 191), java.util.Arrays.stream(reached).boxed().toList());
+  }
+
+  private void columns(int from, int to, int y) {
+    for (int x = from; x != to; x += Integer.signum(to - from))
+      at(x, y);
+    at(to, y);
+  }
+
   private void sides() {
     Timeline timeline = game.build();
-    WaysOut out = new WaysOut(timeline, new PlayerPosition.Kept() {
+    WaysOut out = waysOut(timeline);
+    List<String> found = new ArrayList<>();
+    for (int at = 0; at < timeline.ticks(); at++)
+      if (out.side(at) >= 0)
+        found.add(new String[]{"right", "left", "down", "up"}[out.side(at)] + " at " + at);
+    assertEquals(expected, found);
+  }
+
+  private WaysOut waysOut(Timeline timeline) {
+    return new WaysOut(timeline, new PlayerPosition.Kept() {
       public int xCell() {
         return X;
       }
@@ -102,18 +255,13 @@ class WaysOutTest {
       }
 
       public int[] box(int x, int y) {
-        return new int[]{Math.floorDiv(x, 8) + margin, 1, y, 16};
+        return new int[]{columnRead31 ? x & 31 : Math.floorDiv(x, 8) + margin, 1, y, tall};
       }
 
       public int[] trail(Timeline of, boolean ofTheRow) {
         return of.trail(ofTheRow ? Y : X);
       }
     });
-    List<String> found = new ArrayList<>();
-    for (int at = 0; at < timeline.ticks(); at++)
-      if (out.side(at) >= 0)
-        found.add(new String[]{"right", "left", "down", "up"}[out.side(at)] + " at " + at);
-    assertEquals(expected, found);
   }
 
   private void walk(int from, int to, int y) {

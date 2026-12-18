@@ -161,6 +161,15 @@ public final class RoomCell implements Technique {
    * told; 0 when no two sides tell.
    */
   private static int toldBeforeLeaving(Timeline timeline, List<Stays.Stay> stays, int[] values, int mask, int tablesBut, int near, double share) {
+    return toldBeforeLeaving(timeline, stays, values, mask, tablesBut, near, share, false);
+  }
+
+  /**
+   * the same; strictly, a side that always leads to the same room tells no table: some cell always holds any one value -a
+   * grid's side walked out of one room only, Draconus's down from 3 to 23-. Asked so only when a finer cell is weighed
+   * against the best: a table of neighbours one side of which was walked out of one room only still proves the room cell.
+   */
+  private static int toldBeforeLeaving(Timeline timeline, List<Stays.Stay> stays, int[] values, int mask, int tablesBut, int near, double share, boolean strictly) {
     int ticks = timeline.ticks(), byTable = 0, told = 0;
     boolean fromSeveral = false;
     int[] step = new int[4], exits = new int[4];
@@ -168,6 +177,7 @@ public final class RoomCell implements Technique {
       Map<Integer, Integer> steps = new HashMap<>();
       Map<Integer, TreeSet<Integer>> takenFrom = new HashMap<>();
       java.util.BitSet waiting = null;
+      TreeSet<Integer> cameInto = new TreeSet<>();
       int changed = 0;
       for (int at = 1; at < stays.size(); at++) {
         if (stays.get(at).side() != side)
@@ -178,6 +188,7 @@ public final class RoomCell implements Technique {
         if (was == now)
           continue;
         changed++;
+        cameInto.add(now);
         steps.merge((now - was) & mask, 1, Integer::sum);
         takenFrom.computeIfAbsent((now - was) & mask, taken -> new TreeSet<>()).add(was);
         if (tablesBut < 0)
@@ -193,7 +204,7 @@ public final class RoomCell implements Technique {
               waiting.clear(other);
       }
       Map.Entry<Integer, Integer> most = steps.entrySet().stream().max(Map.Entry.comparingByValue()).orElse(null);
-      if (waiting != null && !waiting.isEmpty()) {
+      if (waiting != null && !waiting.isEmpty() && (!strictly || cameInto.size() >= 2)) {
         byTable++;
         told += changed;
       } else if (most != null && most.getKey() != 0 && most.getValue() >= share * changed) {
@@ -272,6 +283,41 @@ public final class RoomCell implements Technique {
     return new Candidate(cell, word, (double) changedAt / walked, values.size(), values.first(), values.last(), cameBack, sameRoom);
   }
 
+  /**
+   * A ROOM HAS ONE DRAWING, A DRAWING IS SEVERAL ROOMS: Draconus keeps the room at ED59 and which drawing it has at ED46,
+   * and the drawings, numbered in order, fill their range better. Both show the same room whenever they hold a value again:
+   * rooms drawn alike look alike, so the pictures cannot tell the two apart. Of the cells that do, one whose value in every
+   * stay tells what the best holds, with more values, tells rooms the best does not, if the game knew what it would hold
+   * before leaving -a grid, a table of neighbours: ED59 steps ±1 and ±20-, which a byte of a drawing does not. Not a word:
+   * its two bytes always tell more than either.
+   */
+  private static Candidate finest(Timeline timeline, List<Stays.Stay> all, List<Candidate> candidates, Candidate best, double sameRoomAtLeast, double comeBackAtLeast, int near) {
+    java.util.function.Predicate<Candidate> holds = one -> !one.word && one.sameRoomShare() >= sameRoomAtLeast && one.cameBack >= comeBackAtLeast;
+    for (boolean finer = holds.test(best); finer; ) {
+      finer = false;
+      int[] coarse = heldIn(timeline, all, best.cell);
+      for (Candidate one : candidates)
+        if (one.values > best.values && holds.test(one) && tells(heldIn(timeline, all, one.cell), coarse)
+            && toldBeforeLeaving(timeline, all, timeline.trail(one.cell), 0xff, one.cell, near, sameRoomAtLeast, true) >= DECL.knob("ways.out.told").value()) {
+          best = one;
+          finer = true;
+          break;
+        }
+    }
+    return best;
+  }
+
+  /** whether what one cell holds in each stay always goes with the same value of the other. */
+  private static boolean tells(int[] one, int[] other) {
+    Map<Integer, Integer> with = new HashMap<>();
+    for (int at = 0; at < one.length; at++)
+      if (with.getOrDefault(one[at], other[at]) != other[at])
+        return false;
+      else
+        with.put(one[at], other[at]);
+    return true;
+  }
+
   /** whether two stays show one room, each pair compared once. */
   private static boolean alike(Stays stays, List<Stays.Stay> all, Map<Long, Boolean> alike, int one, int other) {
     return alike.computeIfAbsent((long) one << 32 | other, pair -> stays.alike(all.get(one).picture(), all.get(other).picture()));
@@ -322,7 +368,10 @@ public final class RoomCell implements Technique {
           one.said(), one.sameRoom, one.cameBack, one.values, one.least, one.greatest, one.fills() * 100, one.changesAtWaysOut * 100));
     if (candidates.isEmpty())
       return Result.of(List.of(), Map.of(), report.append("  no cell changes only when a room is left\n").toString());
-    Candidate best = candidates.get(0);
+    Candidate best = finest(timeline, all, candidates, candidates.get(0), sameRoomAtLeast, comeBackAtLeast, near);
+    if (best != candidates.get(0))
+      report.append(String.format("  %s tells what %s holds in every stay, with %d values against %d, and the game knew it before leaving: a room has one drawing, a drawing is several rooms%n",
+          best.said(), candidates.get(0).said(), best.values, candidates.get(0).values));
     int told = 0;
     if (!best.word && best.cameBack < comeBackAtLeast && best.sameRoomShare() >= sameRoomAtLeast)
       told = toldBeforeLeaving(timeline, all, timeline.trail(best.cell), 0xff, best.cell, near, sameRoomAtLeast);
