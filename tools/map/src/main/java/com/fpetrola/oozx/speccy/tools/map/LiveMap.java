@@ -159,6 +159,7 @@ final class LiveMap {
     kept = found.kept();
     roomCells = Arrays.stream(found.room()).mapToObj(cell -> String.format("%04X", cell)).toList().toString();
     leaps = map;
+    Sighting.mapped(map);
   }
 
   /** Who the player is by the keys, followed through all that was played, here and now. */

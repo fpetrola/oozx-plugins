@@ -598,6 +598,11 @@ public final class LeapMap {
     return new int[]{at[1] * wide(), at[2] * high(), wide(), high()};
   }
 
+  /** where each room's square starts on the game's screen: the column's pixel and the line its picture is cut from. */
+  public synchronized int[] cutFrom() {
+    return new int[]{area[0] * 8, area[2]};
+  }
+
   /**
    * The map as it is now, painted from its top left corner: the blocks one under another, each square
    * cut to where the game is played, the room the player is in framed and showing the screen as it is.

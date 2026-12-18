@@ -38,6 +38,8 @@ public final class Sighting {
   }
 
   private static final Seen[] seen = new Seen[REMEMBERED];
+  /** The map the game is followed with, the last one made; null while there is none. */
+  private static volatile LeapMap map;
   private static int next, count;
 
   private Sighting() {
@@ -50,9 +52,20 @@ public final class Sighting {
     count = Math.min(REMEMBERED, count + 1);
   }
 
-  /** Nothing says where the player is any more: what was seen is forgotten. */
+  /** Nothing says where the player is any more: what was seen is forgotten, and the map. */
   static synchronized void lost() {
     count = 0;
+    map = null;
+  }
+
+  /** The map is now this one. */
+  static void mapped(LeapMap made) {
+    map = made;
+  }
+
+  /** The map the game is followed with; null while there is none. */
+  public static LeapMap map() {
+    return map;
   }
 
   /** What was seen, the oldest first. */
