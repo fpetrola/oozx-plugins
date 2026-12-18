@@ -51,7 +51,7 @@ public class PlayerSight implements ScreenEffect {
 
   private boolean sight = true, trail = true, paths = true;
   /** What is shown around the ring, each on its own: the game's numbers, rulers along the room, the way the player goes, how much of the room they went over, and where the unknown lies. */
-  private boolean numbers, rulers = true, heading = true, explored = true, unknown = true;
+  private boolean numbers, card = true, rulers = true, heading = true, explored = true, unknown = true;
   /** How fast the player goes, in pixels of the screen a frame, caught up with a little delay. */
   private double goingX, goingY;
   /** The squares of eight by eight the player went over in each room, and how many times they came into it. */
@@ -96,6 +96,8 @@ public class PlayerSight implements ScreenEffect {
             () -> paths, value -> paths = (Boolean) value),
         Knob.switching("player.numbers", "Numbers by the sight", "The column and the row as the game keeps them, on a tag off the ring.", "Player", false,
             () -> numbers, value -> numbers = (Boolean) value),
+        Knob.switching("player.card", "Card by the sight", "YOU, and one thing at a time of what was gathered of the player: how far they went, how fast, how long in this room, the rooms found.", "Player", true,
+            () -> card, value -> card = (Boolean) value),
         Knob.switching("player.rulers", "Rulers", "Rulers along the bottom and the left of the room, with where the player is on each.", "Player", true,
             () -> rulers, value -> rulers = (Boolean) value),
         Knob.switching("player.heading", "Heading", "An arc on the ring the way the player goes, longer the faster.", "Player", true,
@@ -116,6 +118,8 @@ public class PlayerSight implements ScreenEffect {
       wentIn.clear();
       wentOver.clear();
       cameInto.clear();
+      distance = 0;
+      played = 0;
       inRoom = Long.MIN_VALUE;
       return picture;
     }
@@ -136,10 +140,16 @@ public class PlayerSight implements ScreenEffect {
       Sighting.Seen before = seen.size() > 1 ? seen.get(seen.size() - 2) : now;
       double stepX = leapt ? 0 : now.middleX() - before.middleX(), stepY = leapt ? 0 : now.middleY() - before.middleY();
       goingX += (stepX - goingX) * 0.15;
+      distance += Math.hypot(stepX, stepY);
+      played++;
+      speeds[speedAt] = Math.hypot(stepX, stepY);
+      speedAt = (speedAt + 1) % SPEEDS;
       goingY += (stepY - goingY) * 0.15;
       if (now.room() >= 0) {
-        if (now.room() != inRoom)
+        if (now.room() != inRoom) {
           cameInto.merge(now.room(), 1, Integer::sum);
+          roomSince = played;
+        }
         inRoom = now.room();
         java.util.BitSet over = wentOver.computeIfAbsent(now.room(), room -> new java.util.BitSet());
         for (int line = now.top(); line < now.top() + Math.max(1, now.height()); line += 8)
@@ -450,32 +460,107 @@ public class PlayerSight implements ScreenEffect {
     g.fill(mark);
   }
 
-  /** What the game keeps of the player, on a tag off the ring, that blinks LOCK while the sight closes in. */
+  /**
+   * A card off the ring, joined to it by a line: YOU, then one thing at a time of what was gathered of the
+   * player -how far they went, how fast, how long in this room, how many rooms they found, how many times
+   * they came into this one-, each for a few seconds, and under it how fast they went lately, as a line.
+   * LOCK blinks on it while the sight closes in; the game's numbers go on it too when asked for.
+   */
   private void label(Graphics2D g, Sighting.Seen now, double radius, double closing, float alpha) {
-    String said = closing < 1 ? (drawn / 4 % 2 == 0 ? "LOCK" : "") : numbers ? String.format("X %03d  Y %03d", now.left(), now.top()) : "";
-    if (said.isEmpty() && closing >= 1)
+    if (!card && !numbers && closing >= 1)
       return;
-    double fromX = x + radius * 0.7, fromY = y - radius * 0.7, toX = fromX + 8, toY = fromY - 8;
-    boolean onTheLeft = toX + 50 > 256;
+    double fromX = x + radius * 0.7, fromY = y - radius * 0.7, toX = fromX + 8, toY = fromY - 10;
+    boolean onTheLeft = toX + 56 > 256;
     if (onTheLeft) {
       fromX = x - radius * 0.7;
       toX = fromX - 8;
     }
-    if (toY < 6)
-      toY = fromY + 8;
-    glow(g, new Line2D.Double(fromX, fromY, toX, toY), 0.8f, alpha);
-    if (said.isEmpty())
-      return;
-    g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 6));
-    FontMetrics metrics = g.getFontMetrics();
-    double width = metrics.stringWidth(said) + 5, height = 8, left = onTheLeft ? toX - width : toX;
-    g.setColor(new Color(0, 0, 0, (int) (150 * alpha)));
-    g.fill(new RoundRectangle2D.Double(left, toY - height / 2, width, height, 3, 3));
+    boolean below = toY < 14;
+    if (below)
+      toY = y + radius * 0.7 + 10;
+    glow(g, new Line2D.Double(fromX, below ? y + radius * 0.7 : fromY, toX, toY), 0.8f, alpha);
+    Font title = new Font(Font.SANS_SERIF, Font.BOLD, 6), small = new Font(Font.SANS_SERIF, Font.BOLD, 4), plain = new Font(Font.MONOSPACED, Font.BOLD, 5);
+    String[] fact = fact(now);
+    String head = closing < 1 ? (drawn / 4 % 2 == 0 ? "LOCK" : "") : "YOU";
+    String numbered = numbers ? String.format("X %03d  Y %03d", now.left(), now.top()) : null;
+    FontMetrics titleMetrics = g.getFontMetrics(title), smallMetrics = g.getFontMetrics(small), plainMetrics = g.getFontMetrics(plain);
+    double width = Math.max(44, Math.max(smallMetrics.stringWidth(fact[0]) + plainMetrics.stringWidth(fact[1]) + 8, numbered == null ? 0 : plainMetrics.stringWidth(numbered) + 6));
+    double height = card ? 24 + (numbered == null ? 0 : 6) : 9;
+    double left = onTheLeft ? toX - width : toX, top = toY - (below ? 0 : height);
+    RoundRectangle2D shape = new RoundRectangle2D.Double(left, top, width, height, 4, 4);
+    g.setColor(new Color(0, 0, 0, (int) (170 * alpha)));
+    g.fill(shape);
     g.setStroke(new BasicStroke(0.5f));
     g.setColor(with(SIGHT, 0.8f * alpha));
-    g.draw(new RoundRectangle2D.Double(left, toY - height / 2, width, height, 3, 3));
+    g.draw(shape);
+    // a band of the accent down the left, and a dot that beats like a heart
+    g.setColor(with(SIGHT, 0.9f * alpha));
+    g.fill(new RoundRectangle2D.Double(left + 1.5, top + 2, 1, height - 4, 1, 1));
+    double beat = 0.8 + 0.4 * Math.max(0, Math.sin(drawn * 0.2));
+    g.setColor(with(TRAIL, alpha));
+    g.fill(new Ellipse2D.Double(left + width - 5 - beat, top + 3.5 - beat / 2 + 1, beat * 2, beat * 2));
+    g.setFont(title);
     g.setColor(with(Color.WHITE, alpha));
-    g.drawString(said, (float) (left + 2.5), (float) (toY + metrics.getAscent() / 2.0 - 1));
+    g.drawString(head, (float) (left + 4), (float) (top + 2 + titleMetrics.getAscent() * 0.85));
+    if (!card)
+      return;
+    float shown = (float) Math.min(1, Math.min(factFor / 12.0, (FACT_FRAMES - factFor) / 12.0)) * alpha;
+    g.setFont(small);
+    g.setColor(with(RULERS, shown));
+    g.drawString(fact[0], (float) (left + 4), (float) (top + 14));
+    g.setFont(plain);
+    g.setColor(with(Color.WHITE, shown));
+    g.drawString(fact[1], (float) (left + width - 3 - plainMetrics.stringWidth(fact[1])), (float) (top + 14));
+    // how fast lately, a line from the oldest to now, the top the fastest
+    double sparkLeft = left + 4, sparkTop = top + 16.5, sparkWidth = width - 8, sparkHigh = 5;
+    double fastest = 0.5;
+    for (double one : speeds)
+      fastest = Math.max(fastest, one);
+    java.awt.geom.Path2D.Double spark = new java.awt.geom.Path2D.Double();
+    for (int at = 0; at < SPEEDS; at++) {
+      double one = speeds[(speedAt + at) % SPEEDS], px = sparkLeft + sparkWidth * at / (SPEEDS - 1.0), py = sparkTop + sparkHigh - sparkHigh * one / fastest;
+      if (at == 0)
+        spark.moveTo(px, py);
+      else
+        spark.lineTo(px, py);
+    }
+    g.setStroke(new BasicStroke(0.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.setColor(with(TRAIL, 0.9f * alpha));
+    g.draw(spark);
+    if (numbered != null) {
+      g.setColor(with(Color.WHITE, 0.7f * alpha));
+      g.drawString(numbered, (float) (left + 4), (float) (top + height - 2));
+    }
+  }
+
+  /** How long each thing on the card is shown, in frames. */
+  private static final int FACT_FRAMES = 200;
+  /** How many frames of speed the line on the card goes back: four seconds. */
+  private static final int SPEEDS = 200;
+  private final double[] speeds = new double[SPEEDS];
+  private int speedAt, factFor, factShown;
+  private double distance;
+  private long played, roomSince;
+
+  /** The thing the card shows now, a name and a value, the next every few seconds. */
+  private String[] fact(Sighting.Seen now) {
+    if (++factFor >= FACT_FRAMES) {
+      factFor = 0;
+      factShown++;
+    }
+    double screens = distance / 256, seconds = played / 50.0, average = seconds == 0 ? 0 : screens / seconds * 60;
+    long inRoomFor = (played - roomSince) / 50;
+    int visits = cameInto.getOrDefault(now.room(), 0);
+    List<String[]> facts = new java.util.ArrayList<>(List.of(
+        new String[]{"WENT", String.format("%.1f screens", screens)},
+        new String[]{"PACE", String.format("%.1f /min", average)},
+        new String[]{"PLAYED", String.format("%d:%02d", (long) seconds / 60, (long) seconds % 60)}));
+    if (now.room() >= 0) {
+      facts.add(new String[]{"IN ROOM", String.format("%d:%02d", inRoomFor / 60, inRoomFor % 60)});
+      facts.add(new String[]{"ROOMS", String.valueOf(cameInto.size())});
+      facts.add(new String[]{"VISIT", visits <= 1 ? "first" : String.valueOf(visits)});
+    }
+    return facts.get(factShown % facts.size());
   }
 
   /** A shape drawn twice: wide and faint, then thin and bright. */
