@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * back once: it comes back to five rooms only, too few to prove the room cell by what it holds.
  */
 class RoomCellTest {
-  private static final int X = 0x9000, Y = 0x9001, ROOM = 0x9002, TO_THE_RIGHT = 0x9100, TO_THE_LEFT = 0x9101;
+  private static final int X = 0x9000, Y = 0x9001, ROOM = 0x9002, TO_THE_RIGHT = 0x9100, TO_THE_LEFT = 0x9101, LEVEL = 0x9010;
   private static final int[] ROOMS = {7, 3, 12, 5, 9, 1};
   private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35, UP = 1L << 27, DOWN = 1L << 28;
 
@@ -201,17 +201,45 @@ class RoomCellTest {
     assertEquals(List.of(), roomCell(theHalves()).stream().filter(said -> said.endsWith(" proven") && !said.contains("not")).toList());
   }
 
-  /** pairs of rooms side by side, right and left and back, the next pair by itself after a while: only which half of the pair is kept. */
+  /**
+   * King's Valley keeps which half of the pyramid the player is in at F276, and the pyramid at F1ED, which
+   * changes only between pyramids, never when the player walks out of a half: the two together are the room.
+   */
+  @Test
+  void aHalfAndTheLevelItIsInAreTheRoom() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theHalves(true)));
+    assertEquals(List.of("9002 proven"), run.board().ofType("room_cell").stream().map(f -> String.format("%04X %s", f.lo(), f.proof().holds() ? "proven" : "not proven")).toList());
+    assertEquals(List.of("9010"), run.board().ofType("room_apart").stream().map(f -> String.format("%04X", f.lo())).toList());
+  }
+
   private static Timeline theHalves() {
+    return theHalves(false);
+  }
+
+  /** pairs of rooms side by side, right and left and back, the next pair by itself after a while: only which half of the pair is kept; when asked, the pair too, the whole screen drawn again for the next and the player put down in its middle. */
+  private static Timeline theHalves(boolean keepsThePair) {
     int[] memory = new int[0x10000];
+    java.util.Arrays.fill(memory, 0x5800, 0x5B00, 0x38);
     int x = 2, y = 120, half = 0, rising = 0;
     half(memory, 0, 0);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     for (int tick = 0; tick < 4000; tick++) {
       int pair = tick / 400;
       long keys = (tick / 60 % 2 == 0 ? RIGHT : LEFT) | (tick % 53 == 5 ? JUMP : 0);
-      if (tick % 400 == 0)
+      if (tick % 400 == 0) {
         half(memory, pair, half);
+        memory[LEVEL] = keepsThePair ? pair : 0;
+        if (keepsThePair && tick > 0) {
+          draw(memory, x, y, 0);
+          for (int line = 0; line < 192; line++)
+            for (int column = 0; column < 32; column++)
+              memory[address(column, line)] = (pair * 53 + column * 7 + line * 3) & 0xFF | 1;
+          half(memory, pair, half);
+          x = 15;
+          y = 60;
+          rising = 0;
+        }
+      }
       draw(memory, x, y, 0);
       x += (keys & RIGHT) != 0 ? 1 : -1;
       if (x > 29 && half == 0 || x < 1 && half == 1) {

@@ -341,9 +341,19 @@ public final class RoomCell implements Technique {
         : best.cameBack < comeBackAtLeast ? Proof.ambiguous("the recording comes back to too few rooms to tell; " + how)
         : best.sameRoomShare() < sameRoomAtLeast ? Proof.ambiguous("the same value does not always show the same room; " + how)
         : Proof.proven("it changes only when a room is left and the same value shows the same room; " + how);
+    int level = -1;
+    if (!proof.holds() && !best.word && best.cameBack >= comeBackAtLeast && best.sameRoomShare() < sameRoomAtLeast) {
+      level = level(timeline, stays, all, byAChange, walked, alike, best, near, sameRoomAtLeast, comeBackAtLeast);
+      if (level >= 0)
+        proof = Proof.proven(String.format("with the level kept at %04X the same values show the same room; %s", level, how));
+    }
     report.append(String.format("  %s: %s (%s)%n", best.said(), proof.verdict(), proof.reason()));
     Fact fact = Fact.of(8, DECL.name(), "room_cell", String.format("%04X", best.cell), best.cell, best.cell,
         proof.with("came_back", best.cameBack).with("same_room", best.sameRoomShare()).with("fills", best.fills()).with("changes_at", best.changesAtWaysOut));
+    if (level >= 0)
+      return Result.of(List.of(fact, Fact.of(8, DECL.name(), "room_apart", String.format("%04X", level), level, level,
+          Proof.proven("the level the room cell is a room of: it changes only when the player is carried, never when a room is walked out of").with("room_cell", best.cell))),
+          Map.of("cell", best.cell, "apart", level), report.toString());
     if (best.word)
       return Result.of(proof.holds() ? List.of(fact, Fact.of(8, DECL.name(), "room_apart", String.format("%04X", best.cell + 1), best.cell + 1, best.cell + 1,
           Proof.proven("the high byte of the address the room is kept as").with("room_cell", best.cell))) : List.of(fact), Map.of("cell", best.cell), report.toString());
@@ -352,6 +362,68 @@ public final class RoomCell implements Technique {
       return Result.of(List.of(fact), Map.of("cell", best.cell), report.toString());
     return Result.of(List.of(fact, Fact.of(8, DECL.name(), "room_apart", String.format("%04X", apart), apart, apart,
         Proof.proven("a number of the room cell is several rooms; this cell changes only while the player is in one of them, and with it each of its doors leads to one room").with("room_cell", best.cell))), Map.of("cell", best.cell, "apart", apart), report.toString());
+  }
+
+  /**
+   * THE LEVEL: King's Valley keeps only which half of the pyramid the player is in; the pyramid is kept
+   * apart, in a cell that changes only while the player is carried -between pyramids-, never in a room the
+   * player walked into or out of. Of the cells that change only then, the one with which the room cell
+   * shows the same room whenever the two hold the same values again; the one with the fewest values, and
+   * the lowest. -1 when none does.
+   */
+  private static int level(Timeline timeline, Stays stays, List<Stays.Stay> all, boolean[] byAChange, int walked, Map<Long, Boolean> alike,
+                           Candidate best, int near, double sameRoomAtLeast, double comeBackAtLeast) {
+    int ticks = timeline.ticks();
+    boolean[] carried = new boolean[ticks + 1];
+    for (int at = 0; at < all.size(); at++) {
+      Stays.Stay stay = all.get(at);
+      boolean walkedIn = stay.side() >= 0, walkedOut = at + 1 < all.size() && all.get(at + 1).side() >= 0;
+      // what happens before the first room is left is the game starting; a stay not walked out of ends with the player carried
+      if (at == 0 || !walkedOut)
+        for (int tick = Math.max(0, stay.from() - near); tick <= Math.min(ticks, stay.to() + near); tick++)
+          carried[tick] = true;
+      else if (!walkedIn)
+        for (int tick = Math.max(0, stay.from() - near); tick <= Math.min(ticks, stay.from() + near); tick++)
+          carried[tick] = true;
+    }
+    for (int at = 0; at < all.size(); at++)
+      if (all.get(at).side() >= 0)
+        for (int tick = Math.max(0, all.get(at).from() - near); tick <= Math.min(ticks, all.get(at).from() + near); tick++)
+          carried[tick] = false;
+    // the screens between levels are no rooms: only the stays walked into or out of are
+    List<Stays.Stay> rooms = new ArrayList<>();
+    for (int at = 0; at < all.size(); at++)
+      if (all.get(at).side() >= 0 || at + 1 < all.size() && all.get(at + 1).side() >= 0)
+        rooms.add(all.get(at));
+    int[] room = timeline.trail(best.cell());
+    java.util.BitSet unseen = unseen(timeline);
+    int found = -1, fewest = Integer.MAX_VALUE;
+    for (int cell = 0x4000; cell < 0x10000; cell++) {
+      if (cell == best.cell() || cell < Screen.END && !unseen.get(cell))
+        continue;
+      int[] changes = timeline.changesOf(cell);
+      if (changes.length == 0)
+        continue;
+      boolean onlyCarried = true;
+      for (int change : changes)
+        onlyCarried &= carried[Math.min(ticks, change >>> 8)];
+      if (!onlyCarried)
+        continue;
+      int[] its = timeline.trail(cell), both = new int[ticks];
+      TreeSet<Integer> values = new TreeSet<>();
+      for (Stays.Stay stay : all)
+        values.add(its[Math.min(ticks - 1, (stay.from() + stay.to()) / 2)]);
+      if (values.size() < 2 || values.size() >= fewest)
+        continue;
+      for (int tick = 0; tick < ticks; tick++)
+        both[tick] = room[tick] | its[tick] << 8;
+      Candidate together = candidate(timeline, stays, rooms, byAChange, walked, new HashMap<>(), best.cell(), false, both, timeline.changesOf(best.cell()));
+      if (together != null && together.cameBack >= comeBackAtLeast && together.sameRoomShare() >= sameRoomAtLeast) {
+        found = cell;
+        fewest = values.size();
+      }
+    }
+    return found;
   }
 
   /**
