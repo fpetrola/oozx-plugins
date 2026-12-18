@@ -56,7 +56,7 @@ public record PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure, 
 
   public static PlayerAndRoom told(Timeline timeline, Store results, int x, int y) {
     PlayerAndRoom answer = of(timeline, new CoordinatesScenario(results, new PlayerTold(x, y)));
-    return new PlayerAndRoom(answer.kept, answer.room, false);
+    return new PlayerAndRoom(answer.kept, answer.room, false, answer.copies);
   }
 
   private static PlayerAndRoom of(Timeline timeline, CoordinatesScenario scenario) {
@@ -82,26 +82,65 @@ public record PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure, 
   }
 
   /**
-   * Whether this answer is worth giving up a map made from the one before: always, but when one of its cells is only a
-   * copy of the one before's -by what either answer knows- and the keys do not say that copy for that cell: the screen
-   * alone takes one or the other as more is played, the copy may be the drawing routine's, that holds other figures
-   * too -Three Weeks in Paradise-, and the sight would leap between them. Back from the copy to the cell it repeats is
-   * no loss. How sure each answer is counts for nothing here: an early one proven -a cursor of the menu- is no reason
-   * to hold on to it.
+   * What a map made from the answer before is to be made from now: this answer, but where one of its cells is only a
+   * copy of the one before's -by what either answer knows- and the keys do not say that copy for that cell, which keeps
+   * the cell before; the other cell is taken all the same. The screen alone takes one or the other as more is played,
+   * the copy may be the drawing routine's, that holds other figures too -Three Weeks in Paradise-, and the sight would
+   * leap between them. Back from the copy to the cell it repeats is no loss. How sure each answer is counts for
+   * nothing here: an early one proven -a cursor of the menu- is no reason to hold on to it. The room, how sure and
+   * the copies are always this answer's. With no player found, the one before.
    *
    * @param keysX the column cell the keys say, -1 when none; it lets only the column go to its copy
    * @param keysY the same for the row
    */
-  public boolean replaces(PlayerAndRoom before, int keysX, int keysY) {
+  public PlayerAndRoom after(PlayerAndRoom before, int keysX, int keysY) {
     if (before == null || before.kept == null)
-      return true;
+      return this;
     if (kept == null)
-      return false;
-    int[][] axes = {{kept.xCell(), before.kept.xCell(), keysX}, {kept.yCell(), before.kept.yCell(), keysY}};
-    for (int[] axis : axes)
-      if (axis[0] != axis[1] && axis[0] != axis[2] && (repeats(axis[0], axis[1]) || before.repeats(axis[0], axis[1])))
-        return false;
-    return true;
+      return before;
+    boolean column = toACopy(kept.xCell(), before, before.kept.xCell(), keysX), row = toACopy(kept.yCell(), before, before.kept.yCell(), keysY);
+    if (!column && !row)
+      return this;
+    return new PlayerAndRoom(Across.of(column ? before.kept : kept, row ? before.kept : kept), room, sure, copies);
+  }
+
+  /** whether the cell is only a copy of the one before, and the keys do not say it. */
+  private boolean toACopy(int cell, PlayerAndRoom before, int was, int keys) {
+    return cell != was && cell != keys && (repeats(cell, was) || before.repeats(cell, was));
+  }
+
+  /**
+   * The column of one answer with the row of another, each read as its answer reads it. Never one inside another: of
+   * an answer that is itself across, the one its column or its row comes from is taken, for leap after leap the same
+   * cell may be held -the sight reads the box at every frame-.
+   */
+  private record Across(PlayerPosition.Kept columns, PlayerPosition.Kept rows) implements PlayerPosition.Kept {
+    static PlayerPosition.Kept of(PlayerPosition.Kept columns, PlayerPosition.Kept rows) {
+      PlayerPosition.Kept column = columns instanceof Across across ? across.columns : columns, row = rows instanceof Across across ? across.rows : rows;
+      return column == row ? column : new Across(column, row);
+    }
+
+    public int xCell() {
+      return columns.xCell();
+    }
+
+    public int yCell() {
+      return rows.yCell();
+    }
+
+    public int[] box(int x, int y) {
+      int[] column = columns.box(x, y), row = rows.box(x, y);
+      return new int[]{column[0], column[1], row[2], row[3]};
+    }
+
+    public int[] trail(Timeline timeline, boolean ofTheRow) {
+      return (ofTheRow ? rows : columns).trail(timeline, ofTheRow);
+    }
+
+    public int[] boxIn(java.util.function.IntUnaryOperator memory) {
+      int[] column = columns.boxIn(memory), row = rows.boxIn(memory);
+      return new int[]{column[0], column[1], row[2], row[3]};
+    }
   }
 
   /** whether one of this answer's cells is a copy or the cell a copy repeats. */

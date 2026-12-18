@@ -43,7 +43,7 @@ final class KeysFollowed {
   private static final double FULL = 7 / 8.0;
   private final RzxRecorder recorder;
   private volatile Player player;
-  private volatile boolean following, stopped;
+  private volatile boolean following, stopped, saidNothing;
   private volatile int followed;
   private volatile String failed = "";
 
@@ -77,14 +77,26 @@ final class KeysFollowed {
     RzxFile recording = recorder.recordedSoFar();
     followed = Math.max(1, recording.getInputRecordingBlock().frames.size());
     try {
-      Player found = in(new KeyTrace(recording, () -> !stopped && !full()));
-      if (found != null) player = found;
+      answered(in(new KeyTrace(recording, () -> !stopped && !full())));
       failed = "";
     } catch (CancellationException gaveUp) {
       failed = stopped ? "" : "not enough memory to follow the keys through " + followed + " frames";
     } catch (RuntimeException | LinkageError broken) {
       failed = "the keys could not be followed: " + broken;
     }
+  }
+
+  /** What following said: the player, or nothing -kept apart from not having followed yet, or having failed-. */
+  void answered(Player found) {
+    if (found != null)
+      player = found;
+    else
+      saidNothing = true;
+  }
+
+  /** Whether following was done to the end, at some time, and said no player. */
+  boolean saidNothing() {
+    return saidNothing;
   }
 
   /** The player the keys of a recording say; null when they say none. */

@@ -70,14 +70,14 @@ final class LiveMap {
   /** The game's timeline as it is played, by the keyboard read of its main loop: what the map by leaps is made from. */
   private final Timeline.Clocks clocks;
   private final Thread leaping;
-  /** How long the map by leaps waits before it is made again: it is made from the whole timeline each time, so the same play gives the same map. */
+  /** How long the map by leaps waits before it is made again: it is made from the whole timeline each time; only a cell of the player not given up for its copy is held from the leaps before ({@link HeldAnswer}). */
   private static final int LEAPS_EVERY_MILLIS = 500;
   private volatile LeapMap leaps;
   private volatile PlayerPosition.Kept kept;
-  /** The answer the map by leaps is made from: another replaces it only when it is better ({@link PlayerAndRoom#replaces}). */
-  private PlayerAndRoom held;
+  /** The answer the map by leaps is made from, leap after leap. */
+  private final HeldAnswer held = new HeldAnswer();
   private volatile String leapsTold = "";
-  /** Who the player is by another way, asked while watching the screen does not settle it. */
+  /** Who the player is by another way: see {@link #asksTheKeys}. */
   private final KeysFollowed keys;
   private volatile boolean settled, copied;
   private volatile String foundBy = "", roomCells = "[]";
@@ -139,9 +139,7 @@ final class LiveMap {
       try {
         Thread.sleep(LEAPS_EVERY_MILLIS);
         leapAgain();
-        // settled, the keys are still asked once when a cell of the player has a copy: of the two, they tell the player's;
-        // with no copy there is nothing for them to tell, and the recording is not replayed for nothing -Draconus-
-        if (!settled || keys.player() == null && copied) keys.again();
+        if (asksTheKeys(settled, copied, keys)) keys.again();
       } catch (InterruptedException stopped) {
         return;
       } catch (Exception | LinkageError failed) {
@@ -150,14 +148,24 @@ final class LiveMap {
   }
 
   /**
+   * Whether the keys are to be followed: while the screen does not settle who the player is, again each time twice as
+   * much was played; settled, only while a cell of the player has a copy -of the two, they tell the player's- and they
+   * have not answered yet: when they said nothing -Draconus- the recording is not replayed again until a new game.
+   * Nor when they said nothing before the screen settled it: that answer counts, and nothing is tried after.
+   */
+  static boolean asksTheKeys(boolean settled, boolean copied, KeysFollowed keys) {
+    return !settled || (copied && keys.player() == null && !keys.saidNothing());
+  }
+
+  /**
    * The map by the player's leaps, made again from the whole timeline played so far: where the player
-   * is kept, deduced from it, and the map those two give. Both are a function of the timeline played and of
-   * what is held from before -not of how fast the game is run-. Where watching the screen does not settle
-   * who the player is, the keys are followed besides, and what they say counts from when it is known; when
-   * a cell of the player has a copy, they are followed once besides, to tell the two apart.
-   * Only one thing is held from before: a cell of the player is not given up for its copy unless the keys say
-   * that copy ({@link PlayerAndRoom#replaces}). Until the keys answer -minutes, as long as was played- a game whose
-   * screen first takes the copy -Three Weeks in Paradise's 6CBF- keeps it, and the sight leaps with it.
+   * is kept, deduced from it, and the map those two give. Where watching the screen does not settle who the
+   * player is, the keys are followed besides, and what they say counts from when it is known; settled, they
+   * are followed too while a cell of the player has a copy, to tell the two apart. One thing is held from the
+   * leaps before, so the map depends on when this ran besides on what was played: a cell of the player is not
+   * given up for its copy unless the keys say that copy ({@link HeldAnswer}). Until the keys answer -minutes, as
+   * long as was played- a game whose screen first takes the copy -Three Weeks in Paradise's 6CBF- keeps it, and
+   * the sight leaps with it.
    */
   synchronized void leapAgain() {
     Timeline timeline = clocks.build();
@@ -169,20 +177,17 @@ final class LiveMap {
       found = byTheScreen.against(PlayerAndRoom.told(timeline, Deduced.QUIET, byKeys.x(), byKeys.y()));
     settled = byTheScreen.settled();
     copied = byTheScreen.hasACopy();
-    if (found.kept() == null && held == null) {
+    PlayerAndRoom chosen = held.choose(found, byKeys);
+    if (chosen == null) {
       leapsTold = "the player is not found yet in the " + timeline.ticks() + " ticks played";
       return;
     }
-    boolean replaced = found.replaces(held, byKeys == null ? -1 : byKeys.x(), byKeys == null ? -1 : byKeys.y());
-    if (!replaced)
-      found = held;
-    LeapMap map = new LeapMap(timeline, found.kept(), found.room());
+    LeapMap map = new LeapMap(timeline, chosen.kept(), chosen.room());
     while (map.advance()) {
     }
-    if (replaced) {
-      foundBy = found == byTheScreen ? "the screen" : "the keys";
-      held = found;
-    }
+    foundBy = chosen == byTheScreen ? "the screen" : chosen == found ? "the keys" : foundBy;
+    held.made(chosen);
+    found = chosen;
     kept = found.kept();
     roomHeldIn = found.room().clone();
     roomCells = Arrays.stream(found.room()).mapToObj(cell -> String.format("%04X", cell)).toList().toString();
@@ -227,7 +232,7 @@ final class LiveMap {
 
   /** What is being done to know the player better, or why it could not be; empty when there is nothing to ask. */
   String asking() {
-    return settled ? "" : keys.told();
+    return asksTheKeys(settled, copied, keys) ? keys.told() : "";
   }
 
   private void mapAgainIfReady() {

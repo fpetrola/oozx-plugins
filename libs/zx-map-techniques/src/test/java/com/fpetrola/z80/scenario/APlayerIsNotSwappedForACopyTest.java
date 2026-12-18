@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -39,49 +41,83 @@ class APlayerIsNotSwappedForACopyTest {
 
   @Test
   void theFirstAnswerIsTaken() {
-    assertTrue(answer(COPY_X, COPY_Y, true, true).replaces(null, NONE, NONE));
+    assertEquals("6CBF/6CC0", cells(answer(COPY_X, COPY_Y, true, true).after(null, NONE, NONE)));
   }
 
   @Test
   void aCopyDoesNotReplaceTheCellItRepeats() {
-    assertFalse(answer(COPY_X, COPY_Y, true, true).replaces(answer(X, Y, true, true), NONE, NONE));
+    assertEquals("6CB6/6CB7", cells(answer(COPY_X, COPY_Y, true, true).after(answer(X, Y, true, true), NONE, NONE)));
   }
 
   @Test
   void aCopyReplacesTheCellItRepeatsWhenTheKeysSaySo() {
-    assertTrue(answer(COPY_X, COPY_Y, true, true).replaces(answer(X, Y, true, true), COPY_X, COPY_Y));
+    assertEquals("6CBF/6CC0", cells(answer(COPY_X, COPY_Y, true, true).after(answer(X, Y, true, true), COPY_X, COPY_Y)));
   }
 
   @Test
   void theKeysSayingTheColumnDoNotLetTheRowGoToItsCopy() {
-    assertFalse(answer(X, COPY_Y, true, true).replaces(answer(X, Y, true, true), X, NONE));
+    assertEquals("6CB6/6CB7", cells(answer(X, COPY_Y, true, true).after(answer(X, Y, true, true), X, NONE)));
+  }
+
+  @Test
+  void ofAnAnswerThatTakesOneCellForItsCopyAndChangesTheOtherTheOtherIsTaken() {
+    PlayerAndRoom now = answer(COPY_X, OTHER_Y, true, true), chosen = now.after(answer(X, Y, true, true), NONE, NONE);
+    assertEquals("6CB6/9001", cells(chosen));
+    assertArrayEquals(new int[]{7, 1, 30, 1}, chosen.kept().box(7, 30), "the column read as the one before reads it, the row as the new one");
+    assertArrayEquals(new int[]{0x11, 1, 0x22, 1}, chosen.kept().boxIn(cell -> cell == X ? 0x11 : cell == OTHER_Y ? 0x22 : 0));
   }
 
   @Test
   void theCellACopyRepeatsReplacesTheCopy() {
-    assertTrue(answer(X, Y, true, true).replaces(answer(COPY_X, COPY_Y, true, true), NONE, NONE));
+    assertEquals("6CB6/6CB7", cells(answer(X, Y, true, true).after(answer(COPY_X, COPY_Y, true, true), NONE, NONE)));
   }
 
   @Test
   void aCopyKnownOnlyByTheAnswerBeforeIsStillACopy() {
     PlayerAndRoom now = new PlayerAndRoom(kept(COPY_X, COPY_Y), new int[]{0x6CD8}, true);
-    assertFalse(now.replaces(answer(X, Y, true, true), NONE, NONE));
+    assertEquals("6CB6/6CB7", cells(now.after(answer(X, Y, true, true), NONE, NONE)));
   }
 
   @Test
   void anAnswerOnceSureIsReplacedByAnotherThing() {
     // a cursor of the menu may be the first answer proven: what comes after is not held back by it
-    assertTrue(answer(OTHER_X, OTHER_Y, false, false).replaces(answer(X, Y, true, true), NONE, NONE));
+    assertEquals("9000/9001", cells(answer(OTHER_X, OTHER_Y, false, false).after(answer(X, Y, true, true), NONE, NONE)));
   }
 
   @Test
-  void anotherPairReplaces() {
-    assertTrue(answer(OTHER_X, OTHER_Y, true, true).replaces(answer(X, Y, true, true), NONE, NONE));
+  void noPlayerKeepsTheOneFound() {
+    assertEquals("6CB6/6CB7", cells(new PlayerAndRoom(null, new int[0], false).after(answer(X, Y, false, false), NONE, NONE)));
   }
 
   @Test
-  void noPlayerReplacesNothingFound() {
-    assertFalse(new PlayerAndRoom(null, new int[0], false).replaces(answer(X, Y, false, false), NONE, NONE));
+  void aCellHeldLeapAfterLeapAgainstItsCopyDoesNotPileUp() {
+    PlayerAndRoom held = answer(X, Y, true, true);
+    for (int leap = 0; leap < 100_000; leap++)
+      held = answer(COPY_X, leap % 2 == 0 ? OTHER_Y : Y + 0x100, true, true).after(held, NONE, NONE);
+    assertEquals(X, held.kept().xCell(), "a pile of answers one inside another would overflow the stack here");
+    int[] reads = {0};
+    held.kept().boxIn(cell -> {
+      reads[0]++;
+      return 0;
+    });
+    assertEquals(4, reads[0], "the sight reads the two cells of the column's answer and the two of the row's, at every frame");
+  }
+
+  @Test
+  void bothCellsHeldTakeTheRoomAndTheCopiesOfTheNewAnswer() {
+    PlayerAndRoom now = new PlayerAndRoom(kept(COPY_X, COPY_Y), new int[]{0x7000}, false, COPIES), chosen = now.after(answer(X, Y, true, true), NONE, NONE);
+    assertEquals("6CB6/6CB7", cells(chosen));
+    assertArrayEquals(new int[]{0x7000}, chosen.room());
+    assertFalse(chosen.sure());
+  }
+
+  @Test
+  void anAnswerMadeWithItsCopiesKeepsThem() {
+    assertTrue(new PlayerAndRoom(kept(X, Y), new int[0], false, COPIES).copies().containsKey(COPY_X));
+  }
+
+  private static String cells(PlayerAndRoom answer) {
+    return String.format("%04X/%04X", answer.kept().xCell(), answer.kept().yCell());
   }
 
   private static PlayerAndRoom answer(int x, int y, boolean sure, boolean room) {
