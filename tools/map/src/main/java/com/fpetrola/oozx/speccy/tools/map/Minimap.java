@@ -177,8 +177,8 @@ public class Minimap implements ScreenEffect {
    * as little, the first of top right, bottom right, top left, bottom left.
    */
   private String awayFromTheGame(BufferedImage screen, double width, double height, double margin) {
-    double scaleX = screen.getWidth() / 320.0, scaleY = screen.getHeight() / 240.0;
-    Rectangle2D game = new Rectangle2D.Double((32 + cut[0]) * scaleX, (24 + cut[1]) * scaleY, room[2] * scaleX, room[3] * scaleY);
+    double[] placing = Sighting.placing(screen.getWidth(), screen.getHeight());
+    Rectangle2D game = new Rectangle2D.Double((placing[2] + cut[0]) * placing[0], (placing[3] + cut[1]) * placing[1], room[2] * placing[0], room[3] * placing[1]);
     String best = null;
     double least = Double.MAX_VALUE;
     for (String one : List.of("Top right", "Bottom right", "Top left", "Bottom left")) {

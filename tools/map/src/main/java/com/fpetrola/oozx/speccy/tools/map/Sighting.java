@@ -58,6 +58,25 @@ public final class Sighting {
     map = null;
   }
 
+  /** How big the picture the window shows is before it is scaled: the screen alone, 256 by 192, unless the border is shown. */
+  private static volatile int pictureWide = 256, pictureHigh = 192;
+
+  /** The picture the window shows is this big before it is scaled. */
+  static void pictured(int wide, int high) {
+    pictureWide = wide;
+    pictureHigh = high;
+  }
+
+  /**
+   * Where a pixel of the game's screen lands in a window this big: how many window pixels a screen pixel
+   * is across and down, and where the screen's corner is in pixels of the picture -the border, when it is
+   * shown, is around the screen evenly-.
+   */
+  public static double[] placing(int windowWide, int windowHigh) {
+    int wide = pictureWide, high = pictureHigh;
+    return new double[]{windowWide / (double) wide, windowHigh / (double) high, (wide - 256) / 2.0, (high - 192) / 2.0};
+  }
+
   /** The map is now this one. */
   static void mapped(LeapMap made) {
     map = made;

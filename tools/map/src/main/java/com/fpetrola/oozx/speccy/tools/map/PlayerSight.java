@@ -38,8 +38,6 @@ import java.util.List;
  */
 @dev.crystal.plugins.api.Offers(value = "The screen/Player sight", description = "A sight on the player and the trail they leave, while the map follows the game", icon = "focus-2")
 public class PlayerSight implements ScreenEffect {
-  /** The picture the machine draws, border and all, and where the screen of 256 by 192 starts in it. */
-  private static final int WIDE = 320, HIGH = 240, LEFT = 32, TOP = 24;
   /** How far the player has to move in a frame for it to be another room, or another place: the sight closes in again. */
   private static final double LEAP = 40;
   /** Frames the sight takes to close in. */
@@ -116,9 +114,9 @@ public class PlayerSight implements ScreenEffect {
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
       g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
       g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-      double scaleX = picture.getWidth() / (double) WIDE, scaleY = picture.getHeight() / (double) HIGH;
-      g.translate(LEFT * scaleX, TOP * scaleY);
-      g.scale(scaleX, scaleY);
+      double[] placing = Sighting.placing(picture.getWidth(), picture.getHeight());
+      g.scale(placing[0], placing[1]);
+      g.translate(placing[2], placing[3]);
       if (trail)
         trail(g, seen, fade);
       if (sight)
