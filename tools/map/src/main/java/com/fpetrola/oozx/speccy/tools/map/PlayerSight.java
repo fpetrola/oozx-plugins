@@ -44,7 +44,13 @@ public class PlayerSight implements ScreenEffect {
   private static final int CLOSING = 18;
   private static final Color SIGHT = new Color(0x3F, 0xE0, 0xFF), TRAIL = new Color(0xFF, 0xB0, 0x20);
 
-  private boolean sight = true, trail = true;
+  private static final Color PATHS = new Color(0xB8, 0xC8, 0xFF);
+  /** How many places are remembered of each room: enough for minutes in it. */
+  private static final int REMEMBERED = 4000;
+
+  private boolean sight = true, trail = true, paths = true;
+  /** Where the player went in each room, by what its cells held: the middles, with a gap -NaN- where they leapt. */
+  private final java.util.Map<Long, java.util.ArrayDeque<double[]>> wentIn = new java.util.HashMap<>();
   private double trailSeconds = 3;
 
   /** Where the sight is now, catching up with the player: middle and half sizes, in pixels of the screen. */
@@ -64,7 +70,7 @@ public class PlayerSight implements ScreenEffect {
 
   @Override
   public boolean isTransparent() {
-    return !sight && !trail;
+    return !sight && !trail && !paths;
   }
 
   @Override
@@ -74,6 +80,8 @@ public class PlayerSight implements ScreenEffect {
             () -> sight, value -> sight = (Boolean) value),
         Knob.switching("player.trail", "Player's trail", "Where the player went in the last seconds, fading.", "Player", true,
             () -> trail, value -> trail = (Boolean) value),
+        Knob.switching("player.paths", "Paths in the room", "Everywhere the player went in the room they are in, each time they were in it, faint.", "Player", true,
+            () -> paths, value -> paths = (Boolean) value),
         Knob.number("player.trail.seconds", "Trail seconds", "How long the trail lasts.", "Player", 0.5, 10, 0.5, 3,
             () -> trailSeconds, value -> trailSeconds = ((Number) value).doubleValue()));
   }
@@ -83,6 +91,7 @@ public class PlayerSight implements ScreenEffect {
     List<Sighting.Seen> seen = Sighting.all();
     if (seen.isEmpty()) {
       lastFrame = -1;
+      wentIn.clear();
       return picture;
     }
     drawn++;
@@ -98,6 +107,7 @@ public class PlayerSight implements ScreenEffect {
       }
       lastFrame = now.frame();
       lastChange = System.nanoTime();
+      remember(now, leapt);
     }
     // still for a second and more: the game is paused, or the player is gone; the sight fades
     double stale = (System.nanoTime() - lastChange) / 1e9;
@@ -117,6 +127,8 @@ public class PlayerSight implements ScreenEffect {
       double[] placing = Sighting.placing(picture.getWidth(), picture.getHeight());
       g.scale(placing[0], placing[1]);
       g.translate(placing[2], placing[3]);
+      if (paths)
+        paths(g, now);
       if (trail)
         trail(g, seen, fade);
       if (sight)
@@ -125,6 +137,49 @@ public class PlayerSight implements ScreenEffect {
       g.dispose();
     }
     return picture;
+  }
+
+  /** One more place the player went in their room; a gap first when they leapt there. */
+  private void remember(Sighting.Seen now, boolean leapt) {
+    if (now.room() < 0)
+      return;
+    java.util.ArrayDeque<double[]> went = wentIn.computeIfAbsent(now.room(), room -> new java.util.ArrayDeque<>());
+    double[] last = went.peekLast();
+    if (leapt && last != null && !Double.isNaN(last[0]))
+      went.add(new double[]{Double.NaN, Double.NaN});
+    else if (last != null && last[0] == now.middleX() && last[1] == now.middleY())
+      return;
+    went.add(new double[]{now.middleX(), now.middleY()});
+    while (went.size() > REMEMBERED)
+      went.removeFirst();
+  }
+
+  /** Everywhere the player went in the room they are in, faint, as one line broken where they leapt. */
+  private void paths(Graphics2D g, Sighting.Seen now) {
+    java.util.ArrayDeque<double[]> went = wentIn.get(now.room());
+    if (now.room() < 0 || went == null || went.size() < 2)
+      return;
+    java.awt.geom.Path2D.Double line = new java.awt.geom.Path2D.Double();
+    boolean lifted = true;
+    double[] before = null;
+    for (double[] at : went) {
+      if (Double.isNaN(at[0]) || before != null && Math.hypot(at[0] - before[0], at[1] - before[1]) > LEAP)
+        lifted = true;
+      if (!Double.isNaN(at[0])) {
+        if (lifted)
+          line.moveTo(at[0], at[1]);
+        else
+          line.lineTo(at[0], at[1]);
+        lifted = false;
+        before = at;
+      }
+    }
+    g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.setColor(with(PATHS, 0.08f));
+    g.draw(line);
+    g.setStroke(new BasicStroke(0.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.setColor(with(PATHS, 0.35f));
+    g.draw(line);
   }
 
   /** The middles the player went through since they last leapt, the newest brightest and widest. */

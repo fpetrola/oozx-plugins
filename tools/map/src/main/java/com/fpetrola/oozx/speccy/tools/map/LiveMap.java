@@ -79,6 +79,8 @@ final class LiveMap {
   private final KeysFollowed keys;
   private volatile boolean settled;
   private volatile String foundBy = "", roomCells = "[]";
+  /** The cells that tell the room, for the sight to remember where the player went in each; none while there are none. */
+  private volatile int[] roomHeldIn = new int[0];
 
   LiveMap(Speccy machine, Twins twins) {
     this.machine = machine;
@@ -110,7 +112,11 @@ final class LiveMap {
     PlayerPosition.Kept where = kept;
     if (where != null) {
       int[] box = where.boxIn(address -> machine.memory.peek(address));
-      Sighting.at(now, box[0] * 8, box[2], box[1] * 8, box[3]);
+      int[] cells = roomHeldIn;
+      long room = cells.length == 0 ? -1 : 0;
+      for (int cell : cells)
+        room = room << 8 | machine.memory.peek(cell) & 0xff;
+      Sighting.at(now, box[0] * 8, box[2], box[1] * 8, box[3], room);
     }
     Twin again = twin;
     if (again != null && again.caughtUp()) {
@@ -157,6 +163,7 @@ final class LiveMap {
     }
     foundBy = found == byTheScreen ? "the screen" : "the keys";
     kept = found.kept();
+    roomHeldIn = found.room().clone();
     roomCells = Arrays.stream(found.room()).mapToObj(cell -> String.format("%04X", cell)).toList().toString();
     leaps = map;
     Sighting.mapped(map);

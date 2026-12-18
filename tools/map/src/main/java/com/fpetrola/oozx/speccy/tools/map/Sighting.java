@@ -26,8 +26,8 @@ public final class Sighting {
   /** How many frames are remembered: ten seconds of play. */
   static final int REMEMBERED = 500;
 
-  /** One sighting: the frame, and the player's box on the screen in pixels -left, top, width, height-, of the 256 by 192. */
-  public record Seen(long frame, int left, int top, int width, int height) {
+  /** One sighting: the frame, the player's box on the screen in pixels -left, top, width, height-, of the 256 by 192, and the room: what its cells held, -1 when nothing tells it. */
+  public record Seen(long frame, int left, int top, int width, int height, long room) {
     public double middleX() {
       return left + width / 2.0;
     }
@@ -46,8 +46,8 @@ public final class Sighting {
   }
 
   /** The player was seen there in this frame. */
-  static synchronized void at(long frame, int left, int top, int width, int height) {
-    seen[next] = new Seen(frame, left, top, width, height);
+  static synchronized void at(long frame, int left, int top, int width, int height, long room) {
+    seen[next] = new Seen(frame, left, top, width, height, room);
     next = (next + 1) % REMEMBERED;
     count = Math.min(REMEMBERED, count + 1);
   }
