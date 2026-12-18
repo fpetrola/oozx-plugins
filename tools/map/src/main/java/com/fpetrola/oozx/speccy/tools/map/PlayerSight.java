@@ -45,7 +45,7 @@ public class PlayerSight implements ScreenEffect {
   private static final int CLOSING = 18;
   private static final Color SIGHT = new Color(0x3F, 0xE0, 0xFF), TRAIL = new Color(0xFF, 0xB0, 0x20);
 
-  private static final Color PATHS = new Color(0xB8, 0xC8, 0xFF);
+  private static final Color PATHS = new Color(0xB8, 0xC8, 0xFF), RULERS = new Color(0x7C, 0xFF, 0xB2), VISITS = new Color(0xFF, 0x6F, 0xD8);
   /** How many places are remembered of each room: enough for minutes in it. */
   private static final int REMEMBERED = 4000;
 
@@ -335,7 +335,7 @@ public class PlayerSight implements ScreenEffect {
   private void rulers(Graphics2D g, Rectangle2D zone, float alpha) {
     double bottom = zone.getMaxY() - 1.5, left = zone.getX() + 1.5;
     g.setStroke(new BasicStroke(0.5f));
-    g.setColor(with(SIGHT, 0.25f * alpha));
+    g.setColor(with(RULERS, 0.25f * alpha));
     g.draw(new Line2D.Double(zone.getX(), bottom, zone.getMaxX(), bottom));
     g.draw(new Line2D.Double(left, zone.getY(), left, zone.getMaxY()));
     for (double along = zone.getX(); along <= zone.getMaxX(); along += 16)
@@ -343,7 +343,7 @@ public class PlayerSight implements ScreenEffect {
     for (double along = zone.getY(); along <= zone.getMaxY(); along += 16)
       g.draw(new Line2D.Double(left, along, left + 2, along));
     g.setStroke(new BasicStroke(0.4f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{1.5f, 2.5f}, 0));
-    g.setColor(with(SIGHT, 0.18f * alpha));
+    g.setColor(with(RULERS, 0.18f * alpha));
     g.draw(new Line2D.Double(x, y + halfHigh + 3, x, bottom - 3));
     g.draw(new Line2D.Double(left + 3, y, x - halfWide - 3, y));
     java.awt.geom.Path2D.Double mark = new java.awt.geom.Path2D.Double();
@@ -355,7 +355,7 @@ public class PlayerSight implements ScreenEffect {
     mark.lineTo(left, y - 2.5);
     mark.lineTo(left, y + 2.5);
     mark.closePath();
-    g.setColor(with(SIGHT, 0.9f * alpha));
+    g.setColor(with(RULERS, 0.9f * alpha));
     g.fill(mark);
   }
 
@@ -387,16 +387,31 @@ public class PlayerSight implements ScreenEffect {
     double share = Math.min(1, over.cardinality() * 3.0 / squares);
     int segments = 24, lit = (int) Math.round(share * segments);
     double outer = radius + 9;
-    g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+    // a dark track all round, so the ring shows on any room
+    g.setStroke(new BasicStroke(3.4f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+    g.setColor(new Color(0, 0, 0, Math.round(140 * alpha)));
+    g.draw(new Ellipse2D.Double(x - outer, y - outer, outer * 2, outer * 2));
     for (int segment = 0; segment < segments; segment++) {
-      g.setColor(with(segment < lit ? SIGHT : Color.WHITE, (segment < lit ? 0.75f : 0.12f) * alpha));
-      g.draw(new Arc2D.Double(x - outer, y - outer, outer * 2, outer * 2, 90 - segment * 15.0 - 1, -11, Arc2D.OPEN));
+      Arc2D piece = new Arc2D.Double(x - outer, y - outer, outer * 2, outer * 2, 90 - segment * 15.0 - 1.5, -12, Arc2D.OPEN);
+      if (segment < lit) {
+        // from green through yellow to orange as the room is gone over
+        Color colour = new Color(Color.HSBtoRGB((float) (0.40 - 0.32 * segment / (segments - 1.0)), 0.85f, 1f));
+        g.setStroke(new BasicStroke(4.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+        g.setColor(with(colour, 0.3f * alpha));
+        g.draw(piece);
+        g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+        g.setColor(with(colour, 0.95f * alpha));
+      } else {
+        g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+        g.setColor(with(Color.WHITE, 0.22f * alpha));
+      }
+      g.draw(piece);
     }
     int times = cameInto.getOrDefault(now.room(), 1), shown = Math.min(times, 9);
     for (int dot = 0; dot < shown; dot++) {
-      double at = x + (dot - (shown - 1) / 2.0) * 3.2;
-      g.setColor(with(dot == shown - 1 ? TRAIL : SIGHT, 0.85f * alpha));
-      g.fill(new Ellipse2D.Double(at - 0.9, y + outer + 2.5, 1.8, 1.8));
+      double at = x + (dot - (shown - 1) / 2.0) * 4;
+      g.setColor(with(dot == shown - 1 ? Color.WHITE : VISITS, 0.95f * alpha));
+      g.fill(new Ellipse2D.Double(at - 1.3, y + outer + 3, 2.6, 2.6));
     }
   }
 
