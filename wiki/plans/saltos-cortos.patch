@@ -1,0 +1,88 @@
+diff -ru libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/CodeMap.java /tmp/claude-1000/s/946842804471/scratchpad/src-antes/main/java/com/fpetrola/z80/analysis/CodeMap.java
+--- libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/CodeMap.java	2026-12-15 03:25:55.915833892 -0300
++++ /tmp/claude-1000/s/946842804471/scratchpad/src-antes/main/java/com/fpetrola/z80/analysis/CodeMap.java	2026-12-15 03:25:55.853828108 -0300
+@@ -65,6 +65,7 @@
+   private final Map<Integer, Site> sites = new HashMap<>();
+   private int pc;
+   private Map<Integer, Integer> joins;
++  private final Map<Integer, Boolean> straightSkips = new java.util.concurrent.ConcurrentHashMap<>();
+ 
+   public CodeMap(State state) {
+     this.state = state;
+@@ -108,6 +109,31 @@
+     return joins.getOrDefault(pc, UNKNOWN);
+   }
+ 
++  /**
++   * Whether the decision at {@code pc} is a jump forward over straight code to where its ways meet:
++   * every instruction it skips ran and went on to the next one, with no jump, call or return.
++   */
++  public boolean skipsStraight(int pc) {
++    return straightSkips.computeIfAbsent(pc, this::straightSkip);
++  }
++
++  private boolean straightSkip(int pc) {
++    Site site = sites.get(pc);
++    if (site == null || !site.decides || site.call || site.ret || site.next.size() != 2)
++      return false;
++    int after = (pc + site.length) & 0xffff, target = site.next.stream().filter(to -> to != after).findFirst().orElseThrow();
++    if (target < after || joinOf(pc) != target)
++      return false;
++    int at = after;
++    while (at < target) {
++      Site skipped = sites.get(at);
++      if (skipped == null || skipped.decides || skipped.call || skipped.ret || !skipped.next.equals(Set.of((at + skipped.length) & 0xffff)))
++        return false;
++      at += skipped.length;
++    }
++    return at == target;
++  }
++
+   /** the ways out of an instruction inside its routine. */
+   private List<Integer> waysOut(int pc, Site site) {
+     List<Integer> out = new ArrayList<>();
+diff -ru libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/KeyFlow.java /tmp/claude-1000/s/946842804471/scratchpad/src-antes/main/java/com/fpetrola/z80/analysis/KeyFlow.java
+--- libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/KeyFlow.java	2026-12-15 03:26:07.434793884 -0300
++++ /tmp/claude-1000/s/946842804471/scratchpad/src-antes/main/java/com/fpetrola/z80/analysis/KeyFlow.java	2026-12-15 03:25:55.854343529 -0300
+@@ -430,7 +430,10 @@
+     }
+     boolean onAFlag = conditional.getCondition() instanceof ConditionFlag;
+     int cell = onAFlag && regMask[F] != 0 ? regOrigin[F] : -1;
+-    keys &= KEYS;
++    // a jump over a few straight instructions computes a value bit by bit -a shift-and-add multiply, a
++    // conditional step-: it takes the places of its condition into what it writes. A longer region is
++    // control, which routine runs, and the place of what decided it would land on every axis there.
++    keys &= map.skipsStraight(pc) ? -1L : KEYS;
+     if (keys != 0) {
+       summed = false;
+       stretches.push(new Stretch(pc, map.joinOf(pc), sp, keys, pressed, hops, serial,
+diff -ru libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java /tmp/claude-1000/s/946842804471/scratchpad/src-antes/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java
+--- libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java	2026-12-15 03:25:55.874165283 -0300
++++ /tmp/claude-1000/s/946842804471/scratchpad/src-antes/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java	2026-12-15 03:25:55.854656838 -0300
+@@ -371,6 +371,26 @@
+   }
+ 
+   @Test
++  void aCellMultipliedBitByBitReachesTheProductThroughTheAdditionsItDecides() {
++    int[] multiply = {0x6F, 0x26, 0x00, 0x11, 0x00, 0x01,     // LD L,A, LD H,0, LD DE,0100
++        0x7D, 0x4C, 0x06, 0x10, 0x21, 0x00, 0x00,              // LD A,L, LD C,H, LD B,10, LD HL,0
++        0xCB, 0x39, 0x1F, 0x30, 0x01, 0x19,                    // SRL C, RRA, JR NC over ADD HL,DE
++        0xEB, 0x29, 0xEB, 0x10, 0xF5,                          // EX DE,HL, ADD HL,HL, EX DE,HL, DJNZ
++        0x7C, 0xE6, 0x1F, 0x6F, 0x26, 0x40, 0x36, 0xFF};       // LD A,H, AND 1F, LD L,A, LD H,40, LD (HL),FF
++    List<ScreenReach> reaches = reaches(program(READ_CELL, multiply));
++    assertTrue(reaches.stream().anyMatch(r -> r.horizontal().equals(List.of(CELL))), reaches.toString());
++  }
++
++  @Test
++  void aDecisionTakesItsPlaceIntoAStraightSkipButNotPastAJumpInIt() {
++    int[] straight = {0xFE, 0x02, 0x3E, 0x00, 0x38, 0x05, 0x3E, 0xFF, 0x00, 0x00, 0x00, 0x32, 0x00, 0x40}; // CP 2, LD A,0, JR C over LD A,FF and NOPs, LD (4000),A
++    int[] jumping = {0xFE, 0x02, 0x3E, 0x00, 0x38, 0x05, 0x3E, 0xFF, 0x18, 0x01, 0x00, 0x32, 0x00, 0x40};  // the same with a JR inside
++    List<ScreenReach> skipped = reaches(program(READ_CELL, straight));
++    assertTrue(skipped.stream().anyMatch(r -> r.value().equals(List.of(CELL))), skipped.toString());
++    assertEquals(List.of(), reaches(program(READ_CELL, jumping)));
++  }
++
++  @Test
+   void anAddressSavedInMemoryAndReloadedKeepsItsCells() {
+     int[] saved = {0x6F, 0x26, 0x40, 0x22, 0x00, 0x91, 0x21, 0x00, 0x00, 0x2A, 0x00, 0x91, 0x36, 0xFF};
+     assertEquals(List.of(CELL), theOne(program(READ_CELL, COLUMN, saved)).horizontal());

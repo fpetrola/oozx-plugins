@@ -62,13 +62,25 @@ public class PlayerSight implements ScreenEffect {
   private double towardsTheUnknown = Double.NaN;
   private long unknownAt = -100;
   /** Where the player went in each room, by what its cells held: the middles, with a gap -NaN- where they leapt. */
-  private final java.util.Map<Long, java.util.ArrayDeque<double[]>> wentIn = new java.util.HashMap<>();
+  private final java.util.Map<Long, RoomPaths> wentIn = new java.util.HashMap<>();
   private double trailSeconds = 3;
 
   /** Where the sight is now, catching up with the player: middle and half sizes, in pixels of the screen. */
   private double x, y, halfWide, halfHigh;
   private long lastFrame = -1, closingFrom, lastChange;
   private int drawn;
+  /** The game what is kept here belongs to. */
+  private long generation = Sighting.generation();
+
+  /** How many rooms the player was seen going into in this game. */
+  int roomsGoneInto() {
+    return wentIn.size();
+  }
+
+  /** How many frames the player was followed in this game. */
+  long framesPlayed() {
+    return played;
+  }
 
   @Override
   public String label() {
@@ -112,16 +124,23 @@ public class PlayerSight implements ScreenEffect {
 
   @Override
   public BufferedImage apply(BufferedImage picture, ScreenContext context) {
+    // the game first: what is seen after it can only be of it or of a later one, never the other way round
+    long game = Sighting.generation();
     List<Sighting.Seen> seen = Sighting.all();
-    if (seen.isEmpty()) {
+    if (seen.isEmpty() || game != generation) {
+      generation = game;
       lastFrame = -1;
+      roomSince = 0;
+      towardsTheUnknown = Double.NaN;
+      java.util.Arrays.fill(speeds, 0);
+      speedAt = 0;
       wentIn.clear();
       wentOver.clear();
       cameInto.clear();
       distance = 0;
       played = 0;
       inRoom = Long.MIN_VALUE;
-      return picture;
+      if (seen.isEmpty()) return picture;
     }
     drawn++;
     Sighting.Seen now = seen.get(seen.size() - 1);
@@ -177,7 +196,7 @@ public class PlayerSight implements ScreenEffect {
       g.scale(placing[0], placing[1]);
       g.translate(placing[2], placing[3]);
       if (paths)
-        paths(g, now);
+        paths(g, now, picture);
       if (trail)
         trail(g, seen, fade);
       if (sight)
@@ -192,51 +211,66 @@ public class PlayerSight implements ScreenEffect {
   private void remember(Sighting.Seen now, boolean leapt) {
     if (now.room() < 0)
       return;
-    java.util.ArrayDeque<double[]> went = wentIn.computeIfAbsent(now.room(), room -> new java.util.ArrayDeque<>());
-    double[] last = went.peekLast();
-    if (leapt && last != null && !Double.isNaN(last[0]))
-      went.add(new double[]{Double.NaN, Double.NaN});
-    else if (last != null && last[0] == now.middleX() && last[1] == now.middleY())
-      return;
-    went.add(new double[]{now.middleX(), now.middleY()});
-    while (went.size() > REMEMBERED)
-      went.removeFirst();
+    wentIn.computeIfAbsent(now.room(), room -> new RoomPaths(REMEMBERED, LEAP)).went(now.middleX(), now.middleY(), leapt);
   }
 
-  /** Everywhere the player went in the room they are in, faint, as one line broken where they leapt. */
-  private void paths(Graphics2D g, Sighting.Seen now) {
-    java.util.ArrayDeque<double[]> went = wentIn.get(now.room());
-    if (now.room() < 0 || went == null || went.size() < 2)
+  private static final BasicStroke PATH_GLOW = new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND),
+      PATH_LINE = new BasicStroke(0.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+
+  /** The paths kept of the room the player is in, drawn once onto a picture of their own the size of the window: only new pieces are drawn onto it. */
+  private BufferedImage pathsDrawn;
+  private RoomPaths pathsOf;
+  private int piecesDrawn, letGoesDrawn;
+  private java.awt.geom.AffineTransform pathsPlaced;
+
+  /** Everywhere the player went in the room they are in, faint, as one line broken where they leapt: what is behind drawn once and kept, only the last piece drawn each time. */
+  private void paths(Graphics2D g, Sighting.Seen now, BufferedImage picture) {
+    RoomPaths went = wentIn.get(now.room());
+    if (now.room() < 0 || went == null || went.places() < 2)
       return;
-    java.awt.geom.Path2D.Double line = new java.awt.geom.Path2D.Double();
-    List<double[]> piece = new java.util.ArrayList<>();
-    double[] before = null;
-    for (double[] at : went) {
-      if (Double.isNaN(at[0]) || before != null && Math.hypot(at[0] - before[0], at[1] - before[1]) > LEAP) {
-        draw(line, piece);
-        piece.clear();
-      }
-      if (!Double.isNaN(at[0]))
-        piece.add(at);
-      before = Double.isNaN(at[0]) ? null : at;
+    java.awt.geom.AffineTransform placed = g.getTransform();
+    boolean again = pathsDrawn == null || pathsDrawn.getWidth() != picture.getWidth() || pathsDrawn.getHeight() != picture.getHeight()
+        || pathsOf != went || letGoesDrawn != went.letGoes() || !placed.equals(pathsPlaced);
+    if (again) {
+      if (pathsDrawn == null || pathsDrawn.getWidth() != picture.getWidth() || pathsDrawn.getHeight() != picture.getHeight())
+        pathsDrawn = new BufferedImage(picture.getWidth(), picture.getHeight(), BufferedImage.TYPE_INT_ARGB);
+      Graphics2D clear = pathsDrawn.createGraphics();
+      clear.setComposite(AlphaComposite.Clear);
+      clear.fillRect(0, 0, pathsDrawn.getWidth(), pathsDrawn.getHeight());
+      clear.dispose();
+      pathsOf = went;
+      letGoesDrawn = went.letGoes();
+      pathsPlaced = placed;
+      piecesDrawn = went.made() - went.since(0).size();
     }
-    draw(line, piece);
-    g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    List<java.awt.geom.Path2D.Double> newer = went.since(piecesDrawn);
+    if (!newer.isEmpty()) {
+      Graphics2D onto = pathsDrawn.createGraphics();
+      onto.setRenderingHints(g.getRenderingHints());
+      onto.setTransform(placed);
+      java.awt.geom.Path2D.Double line = new java.awt.geom.Path2D.Double();
+      for (java.awt.geom.Path2D.Double piece : newer)
+        line.append(piece, false);
+      pathLines(onto, line);
+      onto.dispose();
+      piecesDrawn = went.made();
+    }
+    java.awt.geom.AffineTransform around = g.getTransform();
+    g.setTransform(new java.awt.geom.AffineTransform());
+    g.drawImage(pathsDrawn, 0, 0, null);
+    g.setTransform(around);
+    java.awt.geom.Path2D.Double walking = went.walking();
+    if (walking != null)
+      pathLines(g, walking);
+  }
+
+  private static void pathLines(Graphics2D g, java.awt.Shape line) {
+    g.setStroke(PATH_GLOW);
     g.setColor(with(PATHS, 0.08f));
     g.draw(line);
-    g.setStroke(new BasicStroke(0.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.setStroke(PATH_LINE);
     g.setColor(with(PATHS, 0.35f));
     g.draw(line);
-  }
-
-  /** A piece of the paths, smooth, onto the line. */
-  private static void draw(java.awt.geom.Path2D.Double line, List<double[]> piece) {
-    List<double[]> curve = smooth(piece);
-    for (int at = 0; at < curve.size(); at++)
-      if (at == 0)
-        line.moveTo(curve.get(at)[0], curve.get(at)[1]);
-      else
-        line.lineTo(curve.get(at)[0], curve.get(at)[1]);
   }
 
   /** The middles the player went through since they last leapt, the newest brightest and widest. */
@@ -250,20 +284,48 @@ public class PlayerSight implements ScreenEffect {
     for (int at = from; at < seen.size(); at++)
       went.add(new double[]{seen.get(at).middleX(), seen.get(at).middleY(), (newest - seen.get(at).frame()) / (double) Math.max(1, newest - oldest)});
     List<double[]> curve = smooth(went);
+    // the steps go in runs of the same width and brightness, each run one line: a stroke for each of a few widths, made once
+    java.awt.geom.Path2D.Double run = null;
+    int runLevel = -1;
     for (int at = 1; at < curve.size(); at++) {
       double[] before = curve.get(at - 1), after = curve.get(at);
       double age = after[2];
-      float alpha = (float) Math.max(0, 1 - age) * fade;
-      if (alpha <= 0)
-        continue;
-      Line2D step = new Line2D.Double(before[0], before[1], after[0], after[1]);
-      g.setStroke(new BasicStroke((float) (3.5 * (1 - age) + 0.5), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      g.setColor(with(TRAIL, 0.25f * alpha));
-      g.draw(step);
-      g.setStroke(new BasicStroke((float) (1.2 * (1 - age) + 0.3), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      g.setColor(with(TRAIL, 0.9f * alpha));
-      g.draw(step);
+      int level = (int) Math.round(Math.max(0, 1 - age) * fade * (LEVELS - 1));
+      if (level != runLevel && run != null)
+        trailRun(g, run, runLevel);
+      if (level != runLevel || run == null) {
+        run = new java.awt.geom.Path2D.Double();
+        run.moveTo(before[0], before[1]);
+        runLevel = level;
+      }
+      run.lineTo(after[0], after[1]);
     }
+    if (run != null)
+      trailRun(g, run, runLevel);
+  }
+
+  /** How many widths and brightnesses the trail is drawn in, from gone to the newest. */
+  private static final int LEVELS = 16;
+  private static final BasicStroke[] TRAIL_GLOW = new BasicStroke[LEVELS], TRAIL_LINE = new BasicStroke[LEVELS];
+
+  static {
+    for (int level = 0; level < LEVELS; level++) {
+      double young = level / (double) (LEVELS - 1);
+      TRAIL_GLOW[level] = new BasicStroke((float) (3.5 * young + 0.5), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+      TRAIL_LINE[level] = new BasicStroke((float) (1.2 * young + 0.3), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    }
+  }
+
+  private static void trailRun(Graphics2D g, java.awt.Shape run, int level) {
+    if (level <= 0)
+      return;
+    float alpha = level / (float) (LEVELS - 1);
+    g.setStroke(TRAIL_GLOW[level]);
+    g.setColor(with(TRAIL, 0.25f * alpha));
+    g.draw(run);
+    g.setStroke(TRAIL_LINE[level]);
+    g.setColor(with(TRAIL, 0.9f * alpha));
+    g.draw(run);
   }
 
   /** Steps closer than this, in pixels of the screen, are one: the column and the row of a game change on frames of their own, and each step would be a tooth. */

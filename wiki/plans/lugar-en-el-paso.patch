@@ -1,0 +1,44 @@
+--- a/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/KeyFlow.java
++++ b/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/KeyFlow.java
+@@ -1268,13 +1268,21 @@
+     return out;
+   }
+ 
++  /** the keys of a step, and the places of the whole value: a value stepped where it is stored is still where its cells say. */
++  private static long[] withPlacesOf(long[] value, long[] step) {
++    long[] keys = step.clone();
++    for (int b = 0; b < keys.length; b++)
++      keys[b] |= value[b] & ~KEYS;
++    return keys;
++  }
++
+   private void setMem(int[] store, long[] keys, long[] pressed, long[][] step, int hops, int origin) {
+     if (other != null && !descends(origin, store[0]) && descends(other.origin, store[0])) {
+       origin = other.origin;
+       step = other.step;
+     }
+     boolean self = keeps(store[0], origin);
+-    long all = self && step != null ? label(store[0], step[0], step[1], hops, origin) : label(store[0], keys, pressed, hops, origin);
++    long all = self && step != null ? label(store[0], withPlacesOf(keys, step[0]), step[1], hops, origin) : label(store[0], keys, pressed, hops, origin);
+     if (keeping && all != 0 && store[1] != store[2])
+       writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,
+           whole(memPressed, store[0]), storesAway(store[0]), decided()));
+diff --git a/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java b/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java
+index a7bace6..8846966 100644
+--- a/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java
++++ b/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java
+@@ -499,6 +499,14 @@ class ScreenReachTest {
+     assertEquals(3, reach.writes());
+   }
+ 
++  @Test
++  void aValueTakenFromTheCellAndSteppedWhereItIsStoredIsStillOfTheCell() {
++    int[] store = {0x32, 0x10, 0x90}, step = {0x3A, 0x10, 0x90, 0x3C, 0x32, 0x10, 0x90}, read = {0x3A, 0x10, 0x90}; // LD (9010),A - LD A,(9010); INC A; LD (9010),A - LD A,(9010)
++    ScreenReach reach = theOne(program(READ_CELL, COLUMN, store, step, read, A_TO_L, H_BITMAP, STORE_FF)); // the pointer of the rows of Finders Keepers, A165
++    assertEquals(List.of(CELL), reach.horizontal());
++    assertEquals(List.of(), reach.vertical());
++  }
++
+   /** the cell the key moves, 9000, is the speed; 9010 is what it moves, told in the two frames the key is down. */
+   static List<Boolean> selfWritesOf(int cell, int... body) {
+     return MovedByKeysTest.flow(program(body), new int[0][], new int[0], FRAMES).writes().stream().filter(w -> w.address() == cell).map(w -> w.self()).toList();

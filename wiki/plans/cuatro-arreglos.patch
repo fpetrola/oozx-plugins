@@ -1,0 +1,333 @@
+diff --git a/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/KeyFlow.java b/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/KeyFlow.java
+index 762af06..c56a712 100644
+--- a/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/KeyFlow.java
++++ b/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/KeyFlow.java
+@@ -119,6 +119,8 @@ public final class KeyFlow implements ExecutionListener {
+   private final int[] memHops = new int[0x10000];
+   /** where a byte pushed came from, so that what is popped is still the cell it was loaded from. */
+   private final int[] memOrigin = new int[0x10000];
++  /** the other cell of a byte pushed: a sum saved while something else runs is still the sum. */
++  private final Other[] memOther = new Other[0x10000];
+   private final long[] memWritten = new long[0x10000];
+   private final long[] keyRead = new long[64];
+   /** how each key was found the last time it was read: 0 never read, 1 up, 2 down. */
+@@ -145,6 +147,9 @@ public final class KeyFlow implements ExecutionListener {
+   private final ArrayDeque<ArrayDeque<Stretch>> suspended = new ArrayDeque<>();
+   private final ArrayDeque<int[]> interrupts = new ArrayDeque<>();
+   private int expected = -1, spAfter = -1;
++  /** the sum a place chose to do, not done yet: where it is, the bits of HL it changes and the places. */
++  private int chosenAt = -1, chosenBits;
++  private long chosenPlaces;
+ 
+   private int pc, sp, length;
+   /** how far XOR r, AND n, XOR r has got with the instructions just run, and how far it had got before this one. */
+@@ -355,6 +360,8 @@ public final class KeyFlow implements ExecutionListener {
+         if (slot < SLOTS && slot != F && !info.bulk && !(stacked && slot == Channels.R_SP))
+           regArea[slot] = carried;
+     carried = null;
++    if (pc == chosenAt)
++      chosen();
+     if (instruction instanceof ConditionalInstruction<?> conditional && map.decides(pc))
+       decide(conditional, info);
+   }
+@@ -452,6 +459,8 @@ public final class KeyFlow implements ExecutionListener {
+         }
+     }
+     boolean onAFlag = conditional.getCondition() instanceof ConditionFlag;
++    if (onAFlag && (keys & ~KEYS) != 0)
++      sumOrNot(keys & ~KEYS);
+     int cell = onAFlag && regMask[F] != 0 ? regOrigin[F] : -1;
+     keys &= KEYS;
+     if (keys != 0) {
+@@ -462,6 +471,36 @@ public final class KeyFlow implements ExecutionListener {
+     }
+   }
+ 
++  /**
++   * A jump over one ADD HL,rr and nothing else is a sum done or not: what a multiplication written by hand does for each
++   * bit of a number. That bit chooses nothing but the bits of HL in which HL and HL + rr differ, and those take its places.
++   * The places of a cell go through no other decision: what it chooses to run is not where it draws.
++   */
++  private void sumOrNot(long places) {
++    int sum = pc + length & 0xffff, jump = mirror[pc] & 0xff, opcode = mirror[sum] & 0xff;
++    boolean over = length == 2 && (jump & 0xE7) == 0x20 && mirror[pc + 1 & 0xffff] == 1
++        || length == 3 && (jump & 0xC7) == 0xC2 && (mirror[pc + 1 & 0xffff] & 0xff | (mirror[pc + 2 & 0xffff] & 0xff) << 8) == (sum + 1 & 0xffff);
++    if (!over || opcode != 0x09 && opcode != 0x19 && opcode != 0x29)
++      return;
++    int hl = now(Channels.R_H) << 8 | now(Channels.R_L);
++    int other = opcode == 0x09 ? now(Channels.R_B) << 8 | now(Channels.R_C) : opcode == 0x19 ? now(Channels.R_D) << 8 | now(Channels.R_E) : hl;
++    chosenPlaces = places;
++    chosenBits = hl ^ hl + other & 0xffff;
++    if (expected == sum)
++      chosenAt = sum;
++    else
++      chosen();
++  }
++
++  /** the bits of HL a sum done or not changes take the places of what chose it. */
++  private void chosen() {
++    for (int bits = chosenBits & 0xffff; bits != 0; bits &= bits - 1) {
++      int bit = Integer.numberOfTrailingZeros(bits);
++      regKeys[(bit < 8 ? Channels.R_L : Channels.R_H) * 8 + bit % 8] |= chosenPlaces;
++    }
++    chosenAt = -1;
++  }
++
+   private void sum() {
+     if (summed)
+       return;
+@@ -523,7 +562,7 @@ public final class KeyFlow implements ExecutionListener {
+             if (down)
+               pressed[bit] |= 1L << key;
+           }
+-    if ((port & 0xff) == 0x1f)
++    if ((port & 1) == 1 && Keys.ofThePlayer(port) && value != 0xff) // the joystick; 0xFF is the bus with no interface on it
+       for (int bit = 0; bit < 5; bit++) {
+         int key = 40 + bit;
+         boolean down = (value >> bit & 1) == 1;
+@@ -1067,19 +1106,23 @@ public final class KeyFlow implements ExecutionListener {
+     }
+     memHops[address] = slot < 0 ? NONE : regHops[slot];
+     memOrigin[address] = slot < 0 || descends(regOrigin[slot], address) ? -1 : regOrigin[slot];
++    memOther[address] = slot < 0 ? null : regOther[slot];
+     memWritten[address] = serial;
+   }
+ 
+   private void swapWithMemory(int slot, int address) {
+     long[] keys = memKeysOf(address), pressed = memPressedOf(address);
+     int hops = memHops[address], origin = memOrigin[address];
++    Other pushed = memOther[address];
+     copyToMemory(slot, address);
++    other = pushed;
+     setReg(slot, keys, pressed, null, hops, origin);
+   }
+ 
+   private void copyFromMemory(int address, int slot) {
+     if (slot < 0)
+       return;
++    other = memOther[address];
+     setReg(slot, memKeysOf(address), memPressedOf(address), null, memHops[address], memOrigin[address]);
+   }
+ 
+@@ -1274,6 +1317,7 @@ public final class KeyFlow implements ExecutionListener {
+       step = other.step;
+     }
+     boolean self = keeps(store[0], origin);
++    memOther[store[0]] = null;
+     long all = self && step != null ? label(store[0], step[0], step[1], hops, origin) : label(store[0], keys, pressed, hops, origin);
+     if (keeping && all != 0 && store[1] != store[2])
+       writes.add(new KeyWrite(frame.getAsInt(), pc, store[0], 1, store[2], store[1], self, all,
+diff --git a/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/Z80Replay.java b/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/Z80Replay.java
+index 82025f7..9321023 100644
+--- a/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/Z80Replay.java
++++ b/libs/zx-trace/src/main/java/com/fpetrola/z80/analysis/Z80Replay.java
+@@ -47,6 +47,21 @@ public final class Z80Replay {
+   /** -Dmax.frames=N: only the first N frames, so a long recording of a heavy game can be tried in a fraction of the time. */
+   private final int cap;
+ 
++  /** the memory of the machine: once the ROM is in, what is written below 4000 goes nowhere. */
++  private static final class MemoryWithRom extends MockedMemory {
++    private boolean romIn;
++
++    private MemoryWithRom() {
++      super(true);
++    }
++
++    @Override
++    public void write(int address, int value) {
++      if (!romIn || (address & 0xffff) >= 0x4000)
++        super.write(address, value);
++    }
++  }
++
+   public Z80Replay(String rzxPath) throws Exception {
+     this(new RzxParser().parseFile(rzxPath), rzxPath);
+   }
+@@ -64,7 +79,8 @@ public final class Z80Replay {
+         return new com.fpetrola.z80.minizx.emulation.ObservableRRegister();
+       }
+     }.createBank();
+-    state = new State(io, bank, new MockedMemory(true));
++    MemoryWithRom memory = new MemoryWithRom();
++    state = new State(io, bank, memory);
+     io.setPc(state.getPc());
+     io.setAcceptsInterrupt(state::isIff1);
+     // Z80Factory no existe en alu: la CPU se arma a mano. Clone y prefetch van en false por el
+@@ -77,6 +93,7 @@ public final class Z80Replay {
+     // the recording's start read by the emulator's own snapshot path (oozx-plugins), z80, szx or sna by its extension
+     RecordingStart start = RecordingStart.of(recording);
+     start.startOn(state);
++    memory.romIn = true;
+     io.setup(recording);
+     PagedBanks banks = start.banks();
+     if (banks != null)
+diff --git a/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/MovedByKeysTest.java b/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/MovedByKeysTest.java
+index 7670778..3f11167 100644
+--- a/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/MovedByKeysTest.java
++++ b/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/MovedByKeysTest.java
+@@ -544,6 +544,28 @@ class MovedByKeysTest {
+     assertEquals(List.of("Q@37120 [1]"), moved(writes, "moved_by_key"));
+   }
+ 
++  /** Exolon 82D2-823A: the key leaves 1 in a byte, X = byte + X, and the player is drawn between the sum and the store. */
++  @Test
++  void aCellAddedToItsStepIsStillItselfAfterAPushAndAPop() {
++    int[] program = {
++        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
++        0xED, 0x78,             // 8003 IN A,(C)
++        0xE6, 0x01,             // 8005 AND 1         Q
++        0x20, 0x17,             // 8007 JR NZ,8020
++        0x3E, 0x01,             // 8009 LD A,1        the step the key chose
++        0x32, 0x00, 0x91,       // 800B LD (9100),A
++        0xED, 0x5B, 0x00, 0x90, // 800E LD DE,(9000)  the X and the Y
++        0x3A, 0x00, 0x91,       // 8012 LD A,(9100)
++        0x83,                   // 8015 ADD A,E
++        0x5F,                   // 8016 LD E,A
++        0xD5,                   // 8017 PUSH DE
++        0x11, 0x00, 0x00,       // 8018 LD DE,0
++        0xD1,                   // 801B POP DE
++        0xED, 0x53, 0x00, 0x90, // 801C LD (9000),DE
++        0x18, 0xDE};            // 8020 JR 8000
++    assertSelfSteps(follow(program, only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1)), 1);
++  }
++
+   @Test
+   void aKeyThatPicksAnEntryOfATableOfStatesMovesThroughTheState() {
+     int[] program = new int[0x40];
+@@ -1457,6 +1479,37 @@ class MovedByKeysTest {
+     assertEquals(List.of(-1), stepsOf(writes, 0x9000, Keys.KEMPSTON + 1));
+   }
+ 
++  @Test
++  void theJoystickIsReadAtAnyOddPortWithA5Low() {
++    int[] program = {
++        0xDB, 0xDF,             // 8000 IN A,(DF)     Kempston, as Phantomas
++        0x06, 0x00,             // 8002 LD B,0
++        0xCB, 0x47,             // 8004 BIT 0,A       right
++        0x20, 0x02,             // 8006 JR NZ,800A    pressed: over the mark
++        0xCB, 0xC8,             // 8008 SET 1,B       not pressed: marked
++        0xCB, 0x4F,             // 800A BIT 1,A       left
++        0x20, 0x02,             // 800C JR NZ,8010
++        0xCB, 0xD0,             // 800E SET 2,B
++        0xCB, 0x48,             // 8010 BIT 1,B       right not marked is right pressed
++        0x20, 0x07,             // 8012 JR NZ,801B
++        0x3A, 0x00, 0x90,       // 8014 LD A,(9000)
++        0x3C,                   // 8017 INC A
++        0x32, 0x00, 0x90,       // 8018 LD (9000),A
++        0xCB, 0x50,             // 801B BIT 2,B
++        0x20, 0x07,             // 801D JR NZ,8026
++        0x3A, 0x00, 0x90,       // 801F LD A,(9000)
++        0x3D,                   // 8022 DEC A
++        0x32, 0x00, 0x90,       // 8023 LD (9000),A
++        0x18, 0xD8};            // 8026 JR 8000
++    List<KeyWrite> writes = follow(program, atDF(0), atDF(1), atDF(1), atDF(0), atDF(2), atDF(2));
++    assertEquals(List.of(1), stepsOf(writes, 0x9000, Keys.KEMPSTON));
++    assertEquals(List.of(-1), stepsOf(writes, 0x9000, Keys.KEMPSTON + 1));
++  }
++
++  private static IntUnaryOperator atDF(int value) {
++    return p -> (p & 0xff) == 0xdf ? value : 0xff;
++  }
++
+   @Test
+   void aByteThePressedKeyWroteAndTheOtherFramesLeftAloneDoesNotLabelWhatReadsIt() {
+     int[] program = {
+diff --git a/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java b/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java
+index a7bace6..f0a8ac4 100644
+--- a/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java
++++ b/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/ScreenReachTest.java
+@@ -520,4 +520,33 @@ class ScreenReachTest {
+   void aSumStoredInAThirdCellIsMovedByNeither() {
+     assertEquals(List.of(false, false), selfWritesOf(0x9020, 0x3A, 0x00, 0x90, 0x21, 0x10, 0x90, 0x86, 0x32, 0x20, 0x90));
+   }
++
++  /** A times {@code by} in HL, added bit by bit as Camelot's C202, Abu Simbel's A25C and Uwol's CD33 do, and the bitmap added to it. */
++  private static int[] multiplied(int by) {
++    return new int[]{0x0E, 0x00,          // LD C,0
++        0x11, by & 0xff, by >> 8,         // LD DE,by
++        0x21, 0x00, 0x00,                 // LD HL,0
++        0x06, 0x10,                       // LD B,16
++        0xCB, 0x39, 0x1F,                 // SRL C; RRA
++        0x30, 0x01, 0x19,                 // JR NC over it; ADD HL,DE
++        0xEB, 0x29, 0xEB,                 // EX DE,HL; ADD HL,HL; EX DE,HL
++        0x10, 0xF5,                       // DJNZ
++        0x11, 0x00, 0x40, 0x19};          // LD DE,4000; ADD HL,DE
++  }
++
++  @Test
++  void aCellMultipliedBitByBitReachesWhatItsBitsAdd() {
++    ScreenReach column = theOne(program(READ_CELL, multiplied(1), STORE_FF));
++    assertEquals(List.of(CELL), column.horizontal());
++    assertEquals(List.of(), column.vertical());
++    ScreenReach line = theOne(program(READ_CELL, multiplied(256), STORE_FF));
++    assertEquals(List.of(CELL), line.vertical());
++    assertEquals(List.of(), line.horizontal());
++  }
++
++  @Test
++  void aCellThatChoosesWhetherToRunSomethingElseStillReachesNothing() {
++    // LD HL,4000; RRA; JR NC over it; INC L: not a sum the carry adds or not
++    assertEquals(List.of(), reaches(program(READ_CELL, new int[]{0x21, 0x00, 0x40, 0x1F, 0x30, 0x01, 0x2C}, STORE_FF)));
++  }
+ }
+diff --git a/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/TheRomIsNotWrittenTest.java b/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/TheRomIsNotWrittenTest.java
+new file mode 100644
+index 0000000..35cb54a
+--- /dev/null
++++ b/libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/TheRomIsNotWrittenTest.java
+@@ -0,0 +1,55 @@
++/*
++ *
++ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
++ *  *
++ *  * Licensed under the Apache License, Version 2.0 (the "License");
++ *  * you may not use this file except in compliance with the License.
++ *  * You may obtain a copy of the License at
++ *  *
++ *  *      http://www.apache.org/licenses/LICENSE-2.0
++ *  *
++ *  * Unless required by applicable law or agreed to in writing, software
++ *  * distributed under the License is distributed on an "AS IS" BASIS,
++ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ *  * See the License for the specific language governing permissions and
++ *  * limitations under the License.
++ *
++ */
++package com.fpetrola.z80.analysis;
++
++import com.fpetrola.z80.instructions.types.Instruction;
++import com.fpetrola.z80.spy.ExecutionListener;
++import org.junit.jupiter.api.Test;
++
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.Arrays;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assumptions.assumeTrue;
++
++/** A game that writes over the ROM changes nothing, as on the machine: Booty copies 100 bytes to FFFB, and 95 of them go round to 0000. */
++class TheRomIsNotWrittenTest {
++  static final Path BOOTY = Path.of("/home/fernando/detodo/spectrum/rzx-top/633/booty2goldkeys.rzx");
++
++  @Test
++  void aBlockCopiedPastTheTopOfMemoryLeavesTheRomAsItWas() throws Exception {
++    assumeTrue(Files.isRegularFile(BOOTY), "the recording is not here");
++    String before = System.setProperty("max.frames", "260");
++    try {
++      Z80Replay replay = new Z80Replay(BOOTY.toString());
++      byte[] rom = Arrays.copyOf(replay.memoryImage(), 0x4000);
++      replay.play(new ExecutionListener() {
++        @Override
++        public void beforeExecution(Instruction instruction) {
++        }
++      });
++      assertEquals(-1, Arrays.mismatch(rom, Arrays.copyOf(replay.memoryImage(), 0x4000)));
++    } finally {
++      if (before == null)
++        System.clearProperty("max.frames");
++      else
++        System.setProperty("max.frames", before);
++    }
++  }
++}

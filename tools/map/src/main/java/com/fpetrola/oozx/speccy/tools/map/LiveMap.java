@@ -83,6 +83,8 @@ final class LiveMap {
   private volatile int[] roomHeldIn = new int[0];
 
   LiveMap(Speccy machine, Twins twins) {
+    // whatever was seen of a game before is not this one's
+    Sighting.lost();
     this.machine = machine;
     this.twins = twins;
     inputs = new InputsSeen(machine);
@@ -117,7 +119,10 @@ final class LiveMap {
       long room = cells.length == 0 ? -1 : 0;
       for (int cell = 0; cell < cells.length; cell++)
         room |= (long) (machine.memory.peek(cells[cell]) & 0xff) << 8 * cell;
-      Sighting.at(now, box[0] * 8, box[2], box[1] * 8, box[3], room);
+      synchronized (told) {
+        if (!stopped)
+          Sighting.at(now, box[0] * 8, box[2], box[1] * 8, box[3], room);
+      }
     }
     Twin again = twin;
     if (again != null && again.caughtUp()) {
@@ -167,8 +172,16 @@ final class LiveMap {
     roomHeldIn = found.room().clone();
     roomCells = Arrays.stream(found.room()).mapToObj(cell -> String.format("%04X", cell)).toList().toString();
     leaps = map;
-    Sighting.mapped(map);
+    // a map made while this was stopped is not told: what is seen was forgotten, and stays so
+    synchronized (told) {
+      if (!stopped)
+        Sighting.mapped(map);
+    }
   }
+
+  /** Held while the map is told to what is seen, or what is seen is forgotten: the two never cross. */
+  private final Object told = new Object();
+  private volatile boolean stopped;
 
   /** Who the player is by the keys, followed through all that was played, here and now. */
   void followTheKeys() {
@@ -272,7 +285,10 @@ final class LiveMap {
   void stop() {
     watching.off();
     leaping.interrupt();
-    Sighting.lost();
+    synchronized (told) {
+      stopped = true;
+      Sighting.lost();
+    }
     keys.stop();
     inputs.off();
     recorder.stop();

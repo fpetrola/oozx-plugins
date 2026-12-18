@@ -21,6 +21,9 @@ package com.fpetrola.oozx.speccy.tools.map;
  * Where the player was seen on the screen, frame by frame, for whatever draws over the game: the map
  * that follows the game tells it, the sight on the screen reads it. The two never meet -an effect on the
  * screen is found, not given anything- so this is the one place they share.
+ * <p>
+ * It is global: one game at a time. Two machines mapped at once would tread on each other, and a map
+ * started on one forgets what was seen of the other.
  */
 public final class Sighting {
   /** How many frames are remembered: ten seconds of play. */
@@ -41,6 +44,13 @@ public final class Sighting {
   /** The map the game is followed with, the last one made; null while there is none. */
   private static volatile LeapMap map;
   private static int next, count;
+  /** Which game -which following of one- what is seen belongs to: a new one each time it is lost, so what drew the last one lets it go. */
+  private static volatile long generation;
+
+  /** Which game what is seen now belongs to; another than before means everything kept of the last one goes. */
+  public static long generation() {
+    return generation;
+  }
 
   private Sighting() {
   }
@@ -69,7 +79,9 @@ public final class Sighting {
 
   /** Nothing says where the player is any more: what was seen is forgotten, and the map. */
   static synchronized void lost() {
+    generation++;
     count = 0;
+    next = 0;
     heat.clear();
     map = null;
   }
@@ -83,14 +95,18 @@ public final class Sighting {
     pictureHigh = high;
   }
 
+  /** The picture oozx shows with the border: 320 by 236, the screen four columns in and three rows down -the border below is thinner than above-. */
+  static final int BORDERED_WIDE = 320, BORDERED_HIGH = 236, BORDERED_LEFT = 32, BORDERED_TOP = 24;
+
   /**
    * Where a pixel of the game's screen lands in a window this big: how many window pixels a screen pixel
-   * is across and down, and where the screen's corner is in pixels of the picture -the border, when it is
-   * shown, is around the screen evenly-.
+   * is across and down, and where the screen's corner is in pixels of the picture: where oozx draws it in
+   * its bordered picture, or in the middle of a picture of any other size.
    */
   public static double[] placing(int windowWide, int windowHigh) {
     int wide = pictureWide, high = pictureHigh;
-    return new double[]{windowWide / (double) wide, windowHigh / (double) high, (wide - 256) / 2.0, (high - 192) / 2.0};
+    boolean oozx = wide == BORDERED_WIDE && high == BORDERED_HIGH;
+    return new double[]{windowWide / (double) wide, windowHigh / (double) high, oozx ? BORDERED_LEFT : (wide - 256) / 2.0, oozx ? BORDERED_TOP : (high - 192) / 2.0};
   }
 
   /** The map is now this one. */

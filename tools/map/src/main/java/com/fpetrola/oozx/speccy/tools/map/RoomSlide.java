@@ -35,20 +35,24 @@ import java.util.List;
 @dev.crystal.plugins.api.Offers(value = "The screen/Room slide", description = "The screen slides the way the player went when they leave a room", icon = "arrows-horizontal")
 public class RoomSlide implements ScreenEffect {
   /** How far from a side of the screen the player has to be, in its pixels, for having walked out by it. */
-  private static final int SIDE = 40;
+  private static final int SIDE = 32;
   /** How many frames back the room left is taken from: a game may draw the next one in the frame it moves the player, or one before. */
   private static final int BACK = 3;
 
   private boolean shown = true;
   private double frames = 24;
 
+  /** The game's zone as it was in the last few pictures -only the zone, not the window-, the newest at {@code next - 1}. */
   private final BufferedImage[] before = new BufferedImage[BACK + 1];
   private int next;
+  /** The zone of the room left, while it slides out; null while nothing slides. */
   private BufferedImage leaving;
   private int going = -1;
-  /** How far the slide has gone, from 0 to 1, and how fast it goes. */
-  private double done, speed;
+  /** How many pictures the slide has been going for. */
+  private int gone;
   private Sighting.Seen last;
+  /** The game what is kept here belongs to. */
+  private long generation = Sighting.generation();
 
   @Override
   public String label() {
@@ -77,37 +81,45 @@ public class RoomSlide implements ScreenEffect {
 
   @Override
   public BufferedImage apply(BufferedImage screen, ScreenContext context) {
+    // the game first: what is seen after it can only be of it or of a later one, never the other way round
+    long game = Sighting.generation();
     List<Sighting.Seen> seen = Sighting.all();
-    Sighting.Seen now = seen.isEmpty() ? null : seen.get(seen.size() - 1);
-    if (now != null && last != null && now.frame() != last.frame() && left(last, now) && leaving == null) {
-      leaving = copy(before[Math.floorMod(next - BACK, before.length)], "leaving", context);
-      going = side(last);
-      done = 0;
-      speed = 0;
+    if (seen.isEmpty() || game != generation) {
+      // no map follows the game, or another game: nothing to slide, and nothing kept
+      generation = game;
+      java.util.Arrays.fill(before, null);
+      leaving = null;
+      going = -1;
+      last = null;
+      if (seen.isEmpty()) return screen;
     }
-    if (now != null)
-      last = now;
-    keep(screen, context);
-    if (leaving == null || leaving.getWidth() != screen.getWidth() || leaving.getHeight() != screen.getHeight()) {
+    Sighting.Seen now = seen.get(seen.size() - 1);
+    Rectangle zone = zone(screen);
+    if (last != null && now.frame() != last.frame() && left(last, now) && leaving == null) {
+      int back = Math.floorMod(next - BACK, before.length);
+      leaving = before[back];
+      // taken out of the ring: the slide keeps it while the ring goes on
+      before[back] = null;
+      going = side(last, play());
+      gone = 0;
+    }
+    last = now;
+    keep(screen, zone);
+    if (leaving == null || leaving.getWidth() != zone.width || leaving.getHeight() != zone.height) {
       leaving = null;
       return screen;
     }
-    // a spring damped just enough not to bounce: it comes to rest in about the frames asked for
-    double stiffness = 8 / frames;
-    speed += stiffness * stiffness * (1 - done) - 2 * stiffness * speed;
-    done += speed;
-    boolean resting = 1 - done < 0.002 && Math.abs(speed) < 0.002;
-    double eased = resting ? 1 : Math.min(1, done);
+    gone++;
+    double eased = eased(gone, frames);
     BufferedImage out = context.buffer("room slide", screen.getWidth(), screen.getHeight());
     Graphics2D pen = out.createGraphics();
     try {
       // only where the game is played slides: the panel stays
       pen.drawImage(screen, 0, 0, null);
-      Rectangle zone = zone(screen);
       pen.clip(zone);
       int wide = zone.width, high = zone.height;
       if (going < 0) {
-        pen.drawImage(leaving, 0, 0, null);
+        pen.drawImage(leaving, zone.x, zone.y, null);
         pen.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) eased));
         pen.drawImage(screen, 0, 0, null);
       } else {
@@ -115,15 +127,44 @@ public class RoomSlide implements ScreenEffect {
         int outX = (int) Math.round(-way[0] * eased * wide), outY = (int) Math.round(-way[1] * eased * high);
         pen.setColor(Color.BLACK);
         pen.fill(zone);
-        pen.drawImage(leaving, outX, outY, null);
+        pen.drawImage(leaving, zone.x + outX, zone.y + outY, null);
         pen.drawImage(screen, outX + way[0] * wide, outY + way[1] * high, null);
       }
     } finally {
       pen.dispose();
     }
-    if (resting)
+    if (eased >= 1)
       leaving = null;
     return out;
+  }
+
+  /** How fast the slide closes: a critically damped spring this stiff, times the frames asked for, is within a fifth of a percent of rest when they are up. */
+  private static final double STIFFNESS = 9;
+
+  /**
+   * How far a slide that takes about these frames has gone after so many: a spring damped just enough not
+   * to bounce, worked out in closed form -it never overshoots nor diverges, however short-, at rest when the
+   * frames are up.
+   */
+  static double eased(int gone, double frames) {
+    if (gone >= frames)
+      return 1;
+    double t = STIFFNESS * gone / frames;
+    return 1 - (1 + t) * Math.exp(-t);
+  }
+
+  /** Whether a slide is going on. */
+  boolean sliding() {
+    return leaving != null;
+  }
+
+  /** Where the game is played on the game's screen, in its pixels: left, top, width, height; the whole screen while there is no map. */
+  private static int[] play() {
+    LeapMap map = Sighting.map();
+    if (map == null)
+      return new int[]{0, 0, 256, 192};
+    int[] cut = map.cutFrom(), room = map.nowAt();
+    return new int[]{cut[0], cut[1], room[2], room[3]};
   }
 
   /** Where the game is played in the picture, as the map has it; the whole picture while it has nothing. */
@@ -134,7 +175,8 @@ public class RoomSlide implements ScreenEffect {
     int[] cut = map.cutFrom(), room = map.nowAt();
     double[] placing = Sighting.placing(picture.getWidth(), picture.getHeight());
     int left = (int) Math.round((placing[2] + cut[0]) * placing[0]), top = (int) Math.round((placing[3] + cut[1]) * placing[1]);
-    return new Rectangle(left, top, (int) Math.round((placing[2] + cut[0] + room[2]) * placing[0]) - left, (int) Math.round((placing[3] + cut[1] + room[3]) * placing[1]) - top);
+    return new Rectangle(left, top, (int) Math.round((placing[2] + cut[0] + room[2]) * placing[0]) - left, (int) Math.round((placing[3] + cut[1] + room[3]) * placing[1]) - top)
+        .intersection(new Rectangle(0, 0, picture.getWidth(), picture.getHeight()));
   }
 
   /** Whether the player left the room between the two: what tells the room says another, or they leapt. */
@@ -144,28 +186,28 @@ public class RoomSlide implements ScreenEffect {
     return Math.hypot(was.middleX() - is.middleX(), was.middleY() - is.middleY()) > 48;
   }
 
-  /** The side the player was by when last seen in the room left: 0 left, 1 right, 2 top, 3 bottom; -1 by none, carried. */
-  private static int side(Sighting.Seen was) {
-    double toLeft = was.middleX(), toRight = 256 - was.middleX(), toTop = was.middleY(), toBottom = 192 - was.middleY();
+  /**
+   * The side the player was by when last seen in the room left, measured from the edges of their box to the
+   * edges of where the game is played -left, top, width, height on the game's screen-: 0 left, 1 right, 2 top,
+   * 3 bottom; -1 by none, carried. Down and up first when as near: a player falls out by a wall.
+   */
+  static int side(Sighting.Seen was, int[] play) {
+    double toLeft = was.left() - play[0], toRight = play[0] + play[2] - (was.left() + was.width());
+    double toTop = was.top() - play[1], toBottom = play[1] + play[3] - (was.top() + was.height());
     double least = Math.min(Math.min(toLeft, toRight), Math.min(toTop, toBottom));
     if (least > SIDE)
       return -1;
-    return least == toLeft ? 0 : least == toRight ? 1 : least == toTop ? 2 : 3;
+    return least == toBottom ? 3 : least == toTop ? 2 : least == toLeft ? 0 : 1;
   }
 
-  /** The screen as it is, kept among the last few. */
-  private void keep(BufferedImage screen, ScreenContext context) {
-    before[next] = copy(screen, "room slide before " + next, context);
-    next = (next + 1) % before.length;
-  }
-
-  private static BufferedImage copy(BufferedImage from, String name, ScreenContext context) {
-    if (from == null)
-      return null;
-    BufferedImage into = context.buffer(name, from.getWidth(), from.getHeight());
+  /** The game's zone of the screen as it is, kept among the last few. */
+  private void keep(BufferedImage screen, Rectangle zone) {
+    BufferedImage into = before[next];
+    if (into == null || into.getWidth() != zone.width || into.getHeight() != zone.height)
+      into = before[next] = new BufferedImage(Math.max(1, zone.width), Math.max(1, zone.height), BufferedImage.TYPE_INT_RGB);
     Graphics2D pen = into.createGraphics();
-    pen.drawImage(from, 0, 0, null);
+    pen.drawImage(screen, -zone.x, -zone.y, null);
     pen.dispose();
-    return into;
+    next = (next + 1) % before.length;
   }
 }

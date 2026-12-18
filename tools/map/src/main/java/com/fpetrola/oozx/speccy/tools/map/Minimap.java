@@ -57,6 +57,8 @@ public class Minimap implements ScreenEffect {
   private double lookX = Double.NaN, lookY, zoom;
   private long drawn, cameIn = -OPENING, taken;
   private int takenAt;
+  /** The game what is kept here belongs to. */
+  private long generation = Sighting.generation();
 
   @Override
   public String label() {
@@ -90,11 +92,18 @@ public class Minimap implements ScreenEffect {
 
   @Override
   public BufferedImage apply(BufferedImage screen, ScreenContext context) {
+    long game = Sighting.generation();
     LeapMap map = Sighting.map();
-    if (map == null) {
+    if (map == null || game != generation) {
+      generation = game;
+      picture = null;
+      heat = null;
+      room = null;
+      cut = null;
+      cameIn = -OPENING;
       madeFrom = null;
       lookX = Double.NaN;
-      return screen;
+      if (map == null) return screen;
     }
     drawn++;
     // a map made again comes twice a second; one that goes on being made, as a recording is played, is looked at as often

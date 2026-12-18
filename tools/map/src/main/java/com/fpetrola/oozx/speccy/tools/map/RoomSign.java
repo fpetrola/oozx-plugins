@@ -48,6 +48,18 @@ public class RoomSign implements ScreenEffect {
   private long room = Long.MIN_VALUE;
   private int shownFor = Integer.MAX_VALUE, number, visit;
   private boolean found;
+  /** The game what is kept here belongs to. */
+  private long generation = Sighting.generation();
+
+  /** The number of the room the sign was last made for. */
+  int number() {
+    return number;
+  }
+
+  /** How many times the room the sign was last made for was come into. */
+  int visit() {
+    return visit;
+  }
 
   @Override
   public String label() {
@@ -75,12 +87,16 @@ public class RoomSign implements ScreenEffect {
 
   @Override
   public BufferedImage apply(BufferedImage screen, ScreenContext context) {
+    // the game first: what is seen after it can only be of it or of a later one, never the other way round
+    long game = Sighting.generation();
     List<Sighting.Seen> seen = Sighting.all();
-    if (seen.isEmpty()) {
+    if (seen.isEmpty() || game != generation) {
+      generation = game;
+      shownFor = Integer.MAX_VALUE;
       numbered.clear();
       visits.clear();
       room = Long.MIN_VALUE;
-      return screen;
+      if (seen.isEmpty()) return screen;
     }
     long now = seen.get(seen.size() - 1).room();
     if (now >= 0 && now != room) {
