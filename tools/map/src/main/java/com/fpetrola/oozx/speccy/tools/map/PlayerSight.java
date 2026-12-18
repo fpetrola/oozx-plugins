@@ -25,6 +25,7 @@ import java.awt.*;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
@@ -49,6 +50,17 @@ public class PlayerSight implements ScreenEffect {
   private static final int REMEMBERED = 4000;
 
   private boolean sight = true, trail = true, paths = true;
+  /** What is shown around the ring, each on its own: the game's numbers, rulers along the room, the way the player goes, how much of the room they went over, and where the unknown lies. */
+  private boolean numbers, rulers = true, heading = true, explored = true, unknown = true;
+  /** How fast the player goes, in pixels of the screen a frame, caught up with a little delay. */
+  private double goingX, goingY;
+  /** The squares of eight by eight the player went over in each room, and how many times they came into it. */
+  private final java.util.Map<Long, java.util.BitSet> wentOver = new java.util.HashMap<>();
+  private final java.util.Map<Long, Integer> cameInto = new java.util.HashMap<>();
+  private long inRoom = Long.MIN_VALUE;
+  /** Where the nearest square of the fog is from the player, as an angle; NaN when there is none. */
+  private double towardsTheUnknown = Double.NaN;
+  private long unknownAt = -100;
   /** Where the player went in each room, by what its cells held: the middles, with a gap -NaN- where they leapt. */
   private final java.util.Map<Long, java.util.ArrayDeque<double[]>> wentIn = new java.util.HashMap<>();
   private double trailSeconds = 3;
@@ -82,6 +94,16 @@ public class PlayerSight implements ScreenEffect {
             () -> trail, value -> trail = (Boolean) value),
         Knob.switching("player.paths", "Paths in the room", "Everywhere the player went in the room they are in, each time they were in it, faint.", "Player", true,
             () -> paths, value -> paths = (Boolean) value),
+        Knob.switching("player.numbers", "Numbers by the sight", "The column and the row as the game keeps them, on a tag off the ring.", "Player", false,
+            () -> numbers, value -> numbers = (Boolean) value),
+        Knob.switching("player.rulers", "Rulers", "Rulers along the bottom and the left of the room, with where the player is on each.", "Player", true,
+            () -> rulers, value -> rulers = (Boolean) value),
+        Knob.switching("player.heading", "Heading", "An arc on the ring the way the player goes, longer the faster.", "Player", true,
+            () -> heading, value -> heading = (Boolean) value),
+        Knob.switching("player.explored", "Room gone over", "An outer ring that fills with how much of the room the player went over, and a dot for each time they came into it.", "Player", true,
+            () -> explored, value -> explored = (Boolean) value),
+        Knob.switching("player.unknown", "Towards the unknown", "A mark on the ring pointing to the nearest place on the map not walked yet.", "Player", true,
+            () -> unknown, value -> unknown = (Boolean) value),
         Knob.number("player.trail.seconds", "Trail seconds", "How long the trail lasts.", "Player", 0.5, 10, 0.5, 3,
             () -> trailSeconds, value -> trailSeconds = ((Number) value).doubleValue()));
   }
@@ -92,6 +114,9 @@ public class PlayerSight implements ScreenEffect {
     if (seen.isEmpty()) {
       lastFrame = -1;
       wentIn.clear();
+      wentOver.clear();
+      cameInto.clear();
+      inRoom = Long.MIN_VALUE;
       return picture;
     }
     drawn++;
@@ -108,6 +133,20 @@ public class PlayerSight implements ScreenEffect {
       lastFrame = now.frame();
       lastChange = System.nanoTime();
       remember(now, leapt);
+      Sighting.Seen before = seen.size() > 1 ? seen.get(seen.size() - 2) : now;
+      double stepX = leapt ? 0 : now.middleX() - before.middleX(), stepY = leapt ? 0 : now.middleY() - before.middleY();
+      goingX += (stepX - goingX) * 0.15;
+      goingY += (stepY - goingY) * 0.15;
+      if (now.room() >= 0) {
+        if (now.room() != inRoom)
+          cameInto.merge(now.room(), 1, Integer::sum);
+        inRoom = now.room();
+        java.util.BitSet over = wentOver.computeIfAbsent(now.room(), room -> new java.util.BitSet());
+        for (int line = now.top(); line < now.top() + Math.max(1, now.height()); line += 8)
+          for (int column = now.left(); column < now.left() + Math.max(1, now.width()); column += 8)
+            if (line >= 0 && line < 192 && column >= 0 && column < 256)
+              over.set(line / 8 * 32 + column / 8);
+      }
     }
     // still for a second and more: the game is paused, or the player is gone; the sight fades
     double stale = (System.nanoTime() - lastChange) / 1e9;
@@ -271,12 +310,136 @@ public class PlayerSight implements ScreenEffect {
       glow(g, new Line2D.Double(corner[0], corner[1], corner[0] + arm * corner[2], corner[1]), 1f, alpha);
       glow(g, new Line2D.Double(corner[0], corner[1], corner[0], corner[1] + arm * corner[3]), 1f, alpha);
     }
+    Rectangle2D zone = zone();
+    if (rulers)
+      rulers(g, zone, alpha);
+    if (heading)
+      heading(g, radius, alpha);
+    if (explored)
+      explored(g, now, zone, radius, alpha);
+    if (unknown)
+      unknown(g, now, radius, alpha);
     label(g, now, radius, closing, alpha);
+  }
+
+  /** Where the game is played, in pixels of the screen, as the map has it; the whole screen while it has nothing. */
+  private static Rectangle2D zone() {
+    LeapMap map = Sighting.map();
+    if (map == null)
+      return new Rectangle2D.Double(0, 0, 256, 192);
+    int[] cut = map.cutFrom(), room = map.nowAt();
+    return new Rectangle2D.Double(cut[0], cut[1], room[2], room[3]);
+  }
+
+  /** Rulers along the bottom and the left of the room, a tick every two squares, a mark where the player is on each and a faint line to it. */
+  private void rulers(Graphics2D g, Rectangle2D zone, float alpha) {
+    double bottom = zone.getMaxY() - 1.5, left = zone.getX() + 1.5;
+    g.setStroke(new BasicStroke(0.5f));
+    g.setColor(with(SIGHT, 0.25f * alpha));
+    g.draw(new Line2D.Double(zone.getX(), bottom, zone.getMaxX(), bottom));
+    g.draw(new Line2D.Double(left, zone.getY(), left, zone.getMaxY()));
+    for (double along = zone.getX(); along <= zone.getMaxX(); along += 16)
+      g.draw(new Line2D.Double(along, bottom, along, bottom - 2));
+    for (double along = zone.getY(); along <= zone.getMaxY(); along += 16)
+      g.draw(new Line2D.Double(left, along, left + 2, along));
+    g.setStroke(new BasicStroke(0.4f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{1.5f, 2.5f}, 0));
+    g.setColor(with(SIGHT, 0.18f * alpha));
+    g.draw(new Line2D.Double(x, y + halfHigh + 3, x, bottom - 3));
+    g.draw(new Line2D.Double(left + 3, y, x - halfWide - 3, y));
+    java.awt.geom.Path2D.Double mark = new java.awt.geom.Path2D.Double();
+    mark.moveTo(x, bottom - 3.5);
+    mark.lineTo(x - 2.5, bottom);
+    mark.lineTo(x + 2.5, bottom);
+    mark.closePath();
+    mark.moveTo(left + 3.5, y);
+    mark.lineTo(left, y - 2.5);
+    mark.lineTo(left, y + 2.5);
+    mark.closePath();
+    g.setColor(with(SIGHT, 0.9f * alpha));
+    g.fill(mark);
+  }
+
+  /** An arc on the ring the way the player goes, the longer and brighter the faster, with a chevron at its middle. */
+  private void heading(Graphics2D g, double radius, float alpha) {
+    double speed = Math.hypot(goingX, goingY);
+    if (speed < 0.15)
+      return;
+    double angle = Math.toDegrees(Math.atan2(-goingY, goingX)), span = Math.min(120, 25 + speed * 30);
+    float strength = (float) Math.min(1, speed / 2) * alpha;
+    g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.setColor(with(TRAIL, 0.85f * strength));
+    g.draw(new Arc2D.Double(x - radius - 2, y - radius - 2, radius * 2 + 4, radius * 2 + 4, angle - span / 2, span, Arc2D.OPEN));
+    double towards = Math.atan2(goingY, goingX), tip = radius + 6, cos = Math.cos(towards), sin = Math.sin(towards);
+    java.awt.geom.Path2D.Double chevron = new java.awt.geom.Path2D.Double();
+    chevron.moveTo(x + cos * (tip - 2.5) - sin * 2.5, y + sin * (tip - 2.5) + cos * 2.5);
+    chevron.lineTo(x + cos * tip, y + sin * tip);
+    chevron.lineTo(x + cos * (tip - 2.5) + sin * 2.5, y + sin * (tip - 2.5) - cos * 2.5);
+    g.draw(chevron);
+  }
+
+  /** An outer ring of segments lit as much of the room as the player went over, and under the ring a dot for each time they came into it. */
+  private void explored(Graphics2D g, Sighting.Seen now, Rectangle2D zone, double radius, float alpha) {
+    java.util.BitSet over = wentOver.get(now.room());
+    if (now.room() < 0 || over == null)
+      return;
+    int squares = (int) Math.max(1, Math.round(zone.getWidth() / 8) * Math.round(zone.getHeight() / 8));
+    // a player goes over a share of a room, never all of it: a third of it is the whole ring
+    double share = Math.min(1, over.cardinality() * 3.0 / squares);
+    int segments = 24, lit = (int) Math.round(share * segments);
+    double outer = radius + 9;
+    g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+    for (int segment = 0; segment < segments; segment++) {
+      g.setColor(with(segment < lit ? SIGHT : Color.WHITE, (segment < lit ? 0.75f : 0.12f) * alpha));
+      g.draw(new Arc2D.Double(x - outer, y - outer, outer * 2, outer * 2, 90 - segment * 15.0 - 1, -11, Arc2D.OPEN));
+    }
+    int times = cameInto.getOrDefault(now.room(), 1), shown = Math.min(times, 9);
+    for (int dot = 0; dot < shown; dot++) {
+      double at = x + (dot - (shown - 1) / 2.0) * 3.2;
+      g.setColor(with(dot == shown - 1 ? TRAIL : SIGHT, 0.85f * alpha));
+      g.fill(new Ellipse2D.Double(at - 0.9, y + outer + 2.5, 1.8, 1.8));
+    }
+  }
+
+  /** A mark outside the ring pointing to the nearest place on the map not walked yet, that breathes. */
+  private void unknown(Graphics2D g, Sighting.Seen now, double radius, float alpha) {
+    LeapMap map = Sighting.map();
+    if (map == null)
+      return;
+    if (drawn - unknownAt >= 25) {
+      unknownAt = drawn;
+      int[] room = map.nowAt(), cut = map.cutFrom();
+      double fromX = room[0] + now.middleX() - cut[0], fromY = room[1] + now.middleY() - cut[1], nearest = Double.MAX_VALUE;
+      towardsTheUnknown = Double.NaN;
+      for (int[] square : map.unexplored()) {
+        double toX = square[0] + square[2] / 2.0 - fromX, toY = square[1] + square[3] / 2.0 - fromY, far = Math.hypot(toX, toY);
+        if (far < nearest) {
+          nearest = far;
+          towardsTheUnknown = Math.atan2(toY, toX);
+        }
+      }
+    }
+    if (Double.isNaN(towardsTheUnknown))
+      return;
+    float breath = (float) (0.55 + 0.45 * Math.sin(drawn * 0.12));
+    double cos = Math.cos(towardsTheUnknown), sin = Math.sin(towardsTheUnknown), base = radius + 13, tip = base + 5;
+    java.awt.geom.Path2D.Double mark = new java.awt.geom.Path2D.Double();
+    mark.moveTo(x + cos * tip, y + sin * tip);
+    mark.lineTo(x + cos * base - sin * 2.8, y + sin * base + cos * 2.8);
+    mark.lineTo(x + cos * (base + 1.5), y + sin * (base + 1.5));
+    mark.lineTo(x + cos * base + sin * 2.8, y + sin * base - cos * 2.8);
+    mark.closePath();
+    g.setColor(with(Color.WHITE, 0.25f * alpha * breath));
+    g.setStroke(new BasicStroke(2f));
+    g.draw(mark);
+    g.setColor(with(new Color(0xC0, 0x9C, 0xFF), 0.9f * alpha * breath));
+    g.fill(mark);
   }
 
   /** What the game keeps of the player, on a tag off the ring, that blinks LOCK while the sight closes in. */
   private void label(Graphics2D g, Sighting.Seen now, double radius, double closing, float alpha) {
-    String said = closing < 1 ? (drawn / 4 % 2 == 0 ? "LOCK" : "") : String.format("X %03d  Y %03d", now.left(), now.top());
+    String said = closing < 1 ? (drawn / 4 % 2 == 0 ? "LOCK" : "") : numbers ? String.format("X %03d  Y %03d", now.left(), now.top()) : "";
+    if (said.isEmpty() && closing >= 1)
+      return;
     double fromX = x + radius * 0.7, fromY = y - radius * 0.7, toX = fromX + 8, toY = fromY - 8;
     boolean onTheLeft = toX + 50 > 256;
     if (onTheLeft) {

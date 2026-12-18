@@ -623,18 +623,37 @@ public final class LeapMap {
     return squares;
   }
 
-  /** whether a side of the room is open: along its edge, empty bytes in a row at least as long as the player is high -or wide, for the top and the bottom-. */
+  /**
+   * whether a side of the room is open: along its edge, squares of eight by eight that are the room's
+   * background -the square it has most of, its eight bytes and its colours: nothing at all in Jet Set Willy,
+   * a pattern of dots in Saboteur- in a row at least as long as the player is high, or wide for the top and
+   * the bottom.
+   */
   private boolean open(byte[] screen, int side, int[] player) {
+    int firstRow = area[2] / 8, lastRow = area[3] / 8;
+    Map<String, Integer> squares = new HashMap<>();
+    for (int row = firstRow; row <= lastRow; row++)
+      for (int column = area[0]; column <= area[1]; column++)
+        squares.merge(square(screen, column, row), 1, Integer::sum);
+    String background = squares.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("");
     boolean across = side >= 2;
-    int edge = side == 0 ? area[1] : side == 1 ? area[0] : side == 2 ? area[3] : area[2];
-    int from = across ? area[0] : area[2], to = across ? area[1] : area[3], needed = Math.max(1, across ? player[1] : player[3]), run = 0;
+    int edge = side == 0 ? area[1] : side == 1 ? area[0] : side == 2 ? lastRow : firstRow;
+    int from = across ? area[0] : firstRow, to = across ? area[1] : lastRow;
+    int needed = Math.max(1, across ? player[1] : (player[3] + 7) / 8), run = 0;
     for (int along = from; along <= to; along++) {
-      int column = across ? along : edge, line = across ? edge : along;
-      run = screen[(line & 0xC0) << 5 | (line & 7) << 8 | (line & 0x38) << 2 | column] == 0 ? run + 1 : 0;
+      run = square(screen, across ? along : edge, across ? edge : along).equals(background) ? run + 1 : 0;
       if (run >= needed)
         return true;
     }
     return false;
+  }
+
+  /** a square of eight by eight of the screen as it is drawn: its eight bytes and its colours. */
+  private static String square(byte[] screen, int column, int row) {
+    StringBuilder said = new StringBuilder(18);
+    for (int line = row * 8; line < row * 8 + 8; line++)
+      said.append((char) (screen[(line & 0xC0) << 5 | (line & 7) << 8 | (line & 0x38) << 2 | column] & 0xff));
+    return said.append((char) (screen[6144 + row * 32 + column] & 0xff)).toString();
   }
 
   /** where each room's square starts on the game's screen: the column's pixel and the line its picture is cut from. */
