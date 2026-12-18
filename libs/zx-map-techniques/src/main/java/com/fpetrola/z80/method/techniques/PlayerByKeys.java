@@ -39,14 +39,14 @@ import java.util.Set;
 /**
  * WHICH OF THE POSITIONS IS THE PLAYER'S: {@link MovedByKeys} leaves several -the player, their copies, a shot
  * that comes out of where they are-, and of those that reach the column, the X is the one whose going one way or
- * the other, frame by frame, tells the most of which keys were held: the information the two share, up to
- * three frames after the key, among those drawn with some row -what only moves the picture, as a frame of animation,
+ * the other, from one read of the keys to the next, tells the most of which keys were held: the information the two share, up to
+ * three reads after the key -a frame in which the game did not read them says nothing of them-, among those drawn with some row -what only moves the picture, as a frame of animation,
  * is drawn with none-; alike to a hundredth, the one that decides more of the column drawn. The Y is, of those that reach the row and say anything of the keys, the one that
  * decides the row in the writes that X decides the column in, for the two draw the player together; alike to a
  * hundredth, the one kept nearest to it.
  */
 public final class PlayerByKeys implements Technique {
-  /** how many frames after a key was held the cell may answer it. */
+  /** how many reads of the keys after a key was held the cell may answer it. */
   private static final int LATEST = 3;
   /** a cell that changed fewer times says nothing of the keys. */
   private static final int CHANGES = 5;
@@ -99,7 +99,7 @@ public final class PlayerByKeys implements Technique {
     if (summed.containsKey(x) && positions.containsKey(summed.get(x))) {
       List<Fact> facts = new ArrayList<>();
       StringBuilder report = new StringBuilder("===== PLAYER BY KEYS =====\n");
-      say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a frame", told.get(x)));
+      say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a read", told.get(x)));
       say(facts, report, "player_y", summed.get(x), "the Y of the same sum");
       return Result.of(facts, Map.of("x", x, "y", summed.get(x)), report.toString());
     }
@@ -112,7 +112,7 @@ public final class PlayerByKeys implements Technique {
         .thenComparingInt(c -> Math.abs(c - x)).thenComparingInt(c -> c)).orElse(null);
     List<Fact> facts = new ArrayList<>();
     StringBuilder report = new StringBuilder("===== PLAYER BY KEYS =====\n");
-    say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a frame", told.get(x)));
+    say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a read", told.get(x)));
     if (y != null)
       say(facts, report, "player_y", y, String.format("draws the row in %.2f of what %04X draws the column of", together.get(y), x));
     return Result.of(facts, Map.of("x", x, "y", y == null ? -1 : y), report.toString());
@@ -131,8 +131,14 @@ public final class PlayerByKeys implements Technique {
     report.append(String.format("  %s %04X, %s%n", type, cell, why));
   }
 
-  /** the information, in bits a frame, the way the byte went shares with the keys held, at the delay it shares the most; -1 when it hardly changed. */
-  static double toldOfTheKeys(List<Played> played, int byteAt) {
+  /**
+   * the information, in bits a read, the way the byte went from one read of the keys to the next shares with the keys
+   * held, at the delay -in reads- it shares the most; -1 when it hardly changed. A frame in which the game did not read
+   * the keys says nothing of them and is left out; a trace that tells no read at all is taken frame by frame.
+   */
+  static double toldOfTheKeys(List<Played> all, int byteAt) {
+    List<Played> read = all.stream().filter(Played::read).toList();
+    List<Played> played = read.isEmpty() ? all : read;
     int[] way = new int[played.size()];
     int changes = 0;
     for (int at = 1; at < way.length; at++) {

@@ -190,18 +190,16 @@ public final class KeyTrace {
   /** one more replay: every frame as it began, with the keys the game was told were held during the one before. */
   public List<Played> played(int... cells) {
     Z80Replay replay = replay();
-    List<Played> played = new ArrayList<>();
+    Frames frames = new Frames();
     int[] memory = replay.state().getMemory().getData();
     play(replay, new ExecutionListener() {
       private int frame = -1, port = -1, into;
-      private long held;
 
       @Override
       public void beforeExecution(Instruction instruction) {
         if (replay.frame() != frame) {
           frame = replay.frame();
-          played.add(new Played(held, Arrays.stream(cells).map(cell -> memory[cell & 0xffff] & 0xff).toArray()));
-          held = 0;
+          frames.begin(Arrays.stream(cells).map(cell -> memory[cell & 0xffff] & 0xff).toArray());
         }
         int pc = replay.state().getPc().read() & 0xffff, opcode = memory[pc] & 0xff, next = memory[pc + 1 & 0xffff] & 0xff;
         port = -1;
@@ -217,14 +215,37 @@ public final class KeyTrace {
       @Override
       public void afterExecution(Instruction instruction) {
         if (port >= 0)
-          held |= Keys.seen(port, register(IN_R[into]));
+          frames.in(port, register(IN_R[into]));
       }
 
       private int register(RegisterName name) {
         return replay.state().getRegister(name).read() & 0xff;
       }
     });
-    return played;
+    return frames.played();
+  }
+
+  /** The frames as they begin, and the reads of the ports in each: what a frame was told comes with the next one. */
+  static final class Frames {
+    private final List<Played> played = new ArrayList<>();
+    private long held;
+    /** the first frame has none before it to say the keys went unread: it counts as read. */
+    private boolean read = true;
+
+    void begin(int[] cells) {
+      played.add(new Played(held, cells, read));
+      held = 0;
+      read = false;
+    }
+
+    void in(int port, int value) {
+      held |= Keys.seen(port, value);
+      read |= Keys.read(port, value);
+    }
+
+    List<Played> played() {
+      return played;
+    }
   }
 
   private static final RegisterName[] IN_R = {RegisterName.B, RegisterName.C, RegisterName.D, RegisterName.E,

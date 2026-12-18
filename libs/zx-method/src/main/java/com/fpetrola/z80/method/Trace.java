@@ -465,8 +465,16 @@ public interface Trace {
     return java.util.List.of();
   }
 
-  /** A frame as it began: the keys the game was told were held during the one before ({@link Keys}), and what the bytes asked about held. */
-  record Played(long keys, int[] held) {
+  /**
+   * A frame as it began: the keys the game was told were held during the one before ({@link Keys}), what the bytes
+   * asked about held, and whether the game read the keys at all in that frame before ({@link Keys#read}): a frame
+   * with no read says nothing of the keys, not that they were released.
+   */
+  record Played(long keys, int[] held, boolean read) {
+    /** a frame whose keys were read: what was built before the reads were told. */
+    public Played(long keys, int[] held) {
+      this(keys, held, true);
+    }
   }
 
   /** Every frame played, with those bytes of memory. Empty when the trace cannot replay. */

@@ -45,6 +45,11 @@ public final class Keys {
     return (port & 0x21) == 0x01;
   }
 
+  /** Whether this read asked for the keys, by what {@link #seen} looks at: the keyboard always, the Kempston unless the bus answered. */
+  public static boolean read(int port, int value) {
+    return ofTheKeyboard(port) || ofTheKempston(port) && value != 0xFF;
+  }
+
   /** The keys this read saw held: every half row the port selects answers in the same five bits. */
   public static long seen(int port, int value) {
     long held = 0;
