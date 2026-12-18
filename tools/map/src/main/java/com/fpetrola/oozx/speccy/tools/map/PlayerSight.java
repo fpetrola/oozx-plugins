@@ -124,6 +124,12 @@ public class PlayerSight implements ScreenEffect {
 
   @Override
   public BufferedImage apply(BufferedImage picture, ScreenContext context) {
+    return guard.over(picture, this::over);
+  }
+
+  private final MapGuard guard = new MapGuard();
+
+  private BufferedImage over(BufferedImage picture) {
     // the game first: what is seen after it can only be of it or of a later one, never the other way round
     long game = Sighting.generation();
     List<Sighting.Seen> seen = Sighting.all();

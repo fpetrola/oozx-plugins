@@ -92,6 +92,12 @@ public class Minimap implements ScreenEffect {
 
   @Override
   public BufferedImage apply(BufferedImage screen, ScreenContext context) {
+    return guard.over(screen, this::over);
+  }
+
+  private final MapGuard guard = new MapGuard();
+
+  private BufferedImage over(BufferedImage screen) {
     long game = Sighting.generation();
     LeapMap map = Sighting.map();
     if (map == null || game != generation) {
@@ -286,17 +292,24 @@ public class Minimap implements ScreenEffect {
 
   /** What the newest map shows: its picture, the player's room, and whether that room is another than before. */
   private void take(LeapMap map) {
+    // all of it is worked out first: a map that fails half way leaves what was shown as it was, not half of each
     int[] now = map.nowAt();
-    if (room == null || now[0] != room[0] || now[1] != room[1] || map.rooms() > rooms)
+    BufferedImage newPicture = map.drawn();
+    var newFog = map.unexplored();
+    var newHeat = heat(map, newPicture.getWidth(), newPicture.getHeight());
+    int[] newCut = map.cutFrom();
+    int newRooms = map.rooms();
+    var tick = map.tick();
+    if (room == null || now[0] != room[0] || now[1] != room[1] || newRooms > rooms)
       cameIn = drawn;
-    picture = map.drawn();
-    fog = map.unexplored();
-    heat = heat(map, picture.getWidth(), picture.getHeight());
+    picture = newPicture;
+    fog = newFog;
+    heat = newHeat;
     room = now;
-    cut = map.cutFrom();
-    rooms = map.rooms();
+    cut = newCut;
+    rooms = newRooms;
     madeFrom = map;
-    takenAt = map.tick();
+    takenAt = tick;
     taken = drawn;
   }
 

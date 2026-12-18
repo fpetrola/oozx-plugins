@@ -176,21 +176,34 @@ public class MapFrame extends MachineFrame {
       pen.fillRect(0, 0, getWidth(), getHeight());
       LiveMap live = MapFrame.this.live;
       if (live == null) return;
-      LeapMap following = follow.isSelected() ? live.leaps() : null;
-      if (following != null) {
-        int[] room = following.nowAt();
-        panX = getWidth() / 2.0 - (room[0] + room[2] / 2.0) * zoom;
-        panY = getHeight() / 2.0 - (room[1] + room[3] / 2.0) * zoom;
+      LeapMap leaps = live.leaps();
+      if (leaps != null) {
+        // a map that cannot be painted leaves the window empty, it does not stop the painting thread
+        LeapMap following = follow.isSelected() ? leaps : null;
+        try {
+          if (following != null) {
+            int[] room = following.nowAt();
+            panX = getWidth() / 2.0 - (room[0] + room[2] / 2.0) * zoom;
+            panY = getHeight() / 2.0 - (room[1] + room[3] / 2.0) * zoom;
+          }
+          pen.translate(panX, panY);
+          pen.scale(zoom, zoom);
+          leaps.paint(pen);
+        } catch (RuntimeException failed) {
+          if (failedWith != leaps) {
+            failedWith = leaps;
+            failed.printStackTrace();
+          }
+        }
+        return;
       }
       pen.translate(panX, panY);
       pen.scale(zoom, zoom);
-      LeapMap leaps = live.leaps();
-      if (leaps != null) {
-        leaps.paint(pen);
-        return;
-      }
       Screens.draw(pen, live.shown(), getWidth(), getHeight(), screen -> pictures.computeIfAbsent(screen, this::pictureOf));
     }
+
+    /** the map whose failure was last told: its trace once, not on every paint. */
+    private LeapMap failedWith;
 
     private BufferedImage pictureOf(byte[] screen) {
       return Screens.picture(screen, machine() == null ? null : machine().display.picture().palette);

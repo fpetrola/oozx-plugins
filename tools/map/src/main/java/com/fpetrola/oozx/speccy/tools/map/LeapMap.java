@@ -143,7 +143,7 @@ public final class LeapMap {
     stays = new Stays(timeline, out, this::left);
     // where the game is played by what a room walked out of draws again: what the player gets to falls short when they are big
     // and a row written in the ROM's letters is none of it: a room's name, a score
-    area = com.fpetrola.z80.method.techniques.RedrawnArea.of(timeline, out, ROM_LETTERS);
+    area = onTheScreen(com.fpetrola.z80.method.techniques.RedrawnArea.of(timeline, out, ROM_LETTERS));
     for (int address = Timeline.FROM; address < Timeline.FROM + Screens.SCREEN; address++)
       display[address - Timeline.FROM] = (byte) timeline.initial(address);
     // the first tick holds all that was drawn before the game's clock began to run: a menu gone, the first room drawn
@@ -576,6 +576,17 @@ public final class LeapMap {
     places();
     return (roomCells.length == 0 ? "salas por parecido; " : "salas por la celda " + java.util.Arrays.stream(roomCells).mapToObj(cell -> String.format("%04X", cell)).collect(java.util.stream.Collectors.joining(" con ")) + "; ") + String.format("%d salas en %d bloques (%d encajados por su número); %d salidas por un lado, %d vueltas a una sala conocida, %d puertas que no cierran, %d salas reconocidas por sus vecinas, %d salas iguales que eran otra, %d vueltas dentro de la misma pantalla",
         rooms.size(), blocks, fitted, bySides, backToKnown, unfitting, confirmed, onlyAlike, wentRound);
+  }
+
+  /**
+   * where the game is played, kept on the screen: a game the player is never seen stepping in -Zynaps' ship, scrolling-
+   * reaches nothing, and WaysOut tells columns and lines from Integer.MAX_VALUE to Integer.MIN_VALUE. What is off the
+   * screen is cut away; an axis with nothing left is the whole screen along it.
+   */
+  static int[] onTheScreen(int[] area) {
+    int left = Math.max(0, area[0]), right = Math.min(31, area[1]), top = Math.max(0, area[2]), bottom = Math.min(191, area[3]);
+    return left > right && top > bottom ? new int[]{0, 31, 0, 191}
+        : left > right ? new int[]{0, 31, top, bottom} : top > bottom ? new int[]{left, right, 0, 191} : new int[]{left, right, top, bottom};
   }
 
   private int wide() {

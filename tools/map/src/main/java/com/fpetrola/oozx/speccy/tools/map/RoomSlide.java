@@ -81,6 +81,12 @@ public class RoomSlide implements ScreenEffect {
 
   @Override
   public BufferedImage apply(BufferedImage screen, ScreenContext context) {
+    return guard.over(screen, picture -> over(picture, context));
+  }
+
+  private final MapGuard guard = new MapGuard();
+
+  private BufferedImage over(BufferedImage screen, ScreenContext context) {
     // the game first: what is seen after it can only be of it or of a later one, never the other way round
     long game = Sighting.generation();
     List<Sighting.Seen> seen = Sighting.all();
