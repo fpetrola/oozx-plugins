@@ -28,8 +28,9 @@ import java.util.List;
 /**
  * The camera going with the player into the next room: when they walk out by a side, the room they left
  * slides out that way and the one they came into slides in behind it, the way the player went; when they
- * are carried -a death, a door, a lift- the one fades into the other. Done to the picture, before the scaler,
- * from what the map that follows the game saw -so only while one does-.
+ * are carried -a death, a door, a lift- the one fades into the other. The slide is a spring with no bounce: it
+ * starts slowly, gathers speed and comes to rest softly, as the minimap moves. Drawn over the window, after
+ * the scaler, from what the map that follows the game saw -so only while one does-.
  */
 @dev.crystal.plugins.api.Offers(value = "The screen/Room slide", description = "The screen slides the way the player went when they leave a room", icon = "arrows-horizontal")
 public class RoomSlide implements ScreenEffect {
@@ -39,12 +40,14 @@ public class RoomSlide implements ScreenEffect {
   private static final int BACK = 3;
 
   private boolean shown = true;
-  private double frames = 16;
+  private double frames = 24;
 
   private final BufferedImage[] before = new BufferedImage[BACK + 1];
   private int next;
   private BufferedImage leaving;
-  private int going = -1, step;
+  private int going = -1;
+  /** How far the slide has gone, from 0 to 1, and how fast it goes. */
+  private double done, speed;
   private Sighting.Seen last;
 
   @Override
@@ -52,10 +55,10 @@ public class RoomSlide implements ScreenEffect {
     return "Room slide";
   }
 
-  /** Before the scaler, on the picture the machine drew: so what is drawn over the window after -the sight, the minimap- stays where it is. */
+  /** After the scaler, on the window's own pixels: a slide a pixel of the window at a time, not one of the game's -three or four of the window's- at a time. */
   @Override
   public When when() {
-    return When.ON_THE_PICTURE;
+    return When.ON_THE_SCREEN;
   }
 
   @Override
@@ -68,7 +71,7 @@ public class RoomSlide implements ScreenEffect {
     return List.of(
         Knob.switching("room.slide", "Slide between rooms", "The screen slides the way the player went when they leave a room.", "Rooms", true,
             () -> shown, value -> shown = (Boolean) value),
-        Knob.number("room.slide.frames", "Slide frames", "How long the slide takes, in frames: fifty are a second.", "Rooms", 6, 40, 1, 16,
+        Knob.number("room.slide.frames", "Slide frames", "About how long the slide takes, in frames: fifty are a second.", "Rooms", 6, 60, 1, 24,
             () -> frames, value -> frames = ((Number) value).doubleValue()));
   }
 
@@ -79,7 +82,8 @@ public class RoomSlide implements ScreenEffect {
     if (now != null && last != null && now.frame() != last.frame() && left(last, now) && leaving == null) {
       leaving = copy(before[Math.floorMod(next - BACK, before.length)], "leaving", context);
       going = side(last);
-      step = 0;
+      done = 0;
+      speed = 0;
     }
     if (now != null)
       last = now;
@@ -88,7 +92,12 @@ public class RoomSlide implements ScreenEffect {
       leaving = null;
       return screen;
     }
-    double done = Math.min(1, ++step / frames), eased = 1 - Math.pow(1 - done, 3);
+    // a spring damped just enough not to bounce: it comes to rest in about the frames asked for
+    double stiffness = 8 / frames;
+    speed += stiffness * stiffness * (1 - done) - 2 * stiffness * speed;
+    done += speed;
+    boolean resting = 1 - done < 0.002 && Math.abs(speed) < 0.002;
+    double eased = resting ? 1 : Math.min(1, done);
     BufferedImage out = context.buffer("room slide", screen.getWidth(), screen.getHeight());
     Graphics2D pen = out.createGraphics();
     try {
@@ -112,7 +121,7 @@ public class RoomSlide implements ScreenEffect {
     } finally {
       pen.dispose();
     }
-    if (done >= 1)
+    if (resting)
       leaving = null;
     return out;
   }
@@ -123,8 +132,9 @@ public class RoomSlide implements ScreenEffect {
     if (map == null)
       return new Rectangle(0, 0, picture.getWidth(), picture.getHeight());
     int[] cut = map.cutFrom(), room = map.nowAt();
-    int left = (picture.getWidth() - 256) / 2, top = (picture.getHeight() - 192) / 2;
-    return new Rectangle(left + cut[0], top + cut[1], room[2], room[3]);
+    double[] placing = Sighting.placing(picture.getWidth(), picture.getHeight());
+    int left = (int) Math.round((placing[2] + cut[0]) * placing[0]), top = (int) Math.round((placing[3] + cut[1]) * placing[1]);
+    return new Rectangle(left, top, (int) Math.round((placing[2] + cut[0] + room[2]) * placing[0]) - left, (int) Math.round((placing[3] + cut[1] + room[3]) * placing[1]) - top);
   }
 
   /** Whether the player left the room between the two: what tells the room says another, or they leapt. */

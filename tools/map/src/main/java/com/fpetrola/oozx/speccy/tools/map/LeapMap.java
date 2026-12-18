@@ -598,6 +598,45 @@ public final class LeapMap {
     return new int[]{at[1] * wide(), at[2] * high(), wide(), high()};
   }
 
+  /**
+   * THE FOG: the squares beside rooms found where nothing has been found yet, but where a side of the room
+   * is open -a gap the player fits through, along its edge, with nothing drawn in it-: what is likely to lie
+   * beyond, not walked yet. Left, top, width and height of each, in the map's own pixels; they may lie out
+   * of the map's bounds.
+   */
+  public synchronized List<int[]> unexplored() {
+    Map<Room, int[]> placed = places();
+    java.util.Set<Long> taken = new java.util.HashSet<>();
+    for (int[] at : placed.values())
+      taken.add((long) at[1] << 32 | at[2] & 0xffffffffL);
+    int[] player = player();
+    java.util.Set<Long> fog = new java.util.LinkedHashSet<>();
+    for (Map.Entry<Room, int[]> one : placed.entrySet())
+      for (int side = 0; side < 4; side++) {
+        long beside = (long) (one.getValue()[1] + ACROSS[side]) << 32 | one.getValue()[2] + DOWN[side] & 0xffffffffL;
+        if (!taken.contains(beside) && one.getKey().screen != null && open(one.getKey().screen, side, player))
+          fog.add(beside);
+      }
+    List<int[]> squares = new ArrayList<>();
+    for (long at : fog)
+      squares.add(new int[]{(int) (at >> 32) * wide(), (int) at * high(), wide(), high()});
+    return squares;
+  }
+
+  /** whether a side of the room is open: along its edge, empty bytes in a row at least as long as the player is high -or wide, for the top and the bottom-. */
+  private boolean open(byte[] screen, int side, int[] player) {
+    boolean across = side >= 2;
+    int edge = side == 0 ? area[1] : side == 1 ? area[0] : side == 2 ? area[3] : area[2];
+    int from = across ? area[0] : area[2], to = across ? area[1] : area[3], needed = Math.max(1, across ? player[1] : player[3]), run = 0;
+    for (int along = from; along <= to; along++) {
+      int column = across ? along : edge, line = across ? edge : along;
+      run = screen[(line & 0xC0) << 5 | (line & 7) << 8 | (line & 0x38) << 2 | column] == 0 ? run + 1 : 0;
+      if (run >= needed)
+        return true;
+    }
+    return false;
+  }
+
   /** where each room's square starts on the game's screen: the column's pixel and the line its picture is cut from. */
   public synchronized int[] cutFrom() {
     return new int[]{area[0] * 8, area[2]};

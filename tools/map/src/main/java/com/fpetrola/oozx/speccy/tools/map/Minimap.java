@@ -49,6 +49,7 @@ public class Minimap implements ScreenEffect {
   private LeapMap madeFrom;
   private BufferedImage picture;
   private int[] room, cut;
+  private List<int[]> fog = List.of();
   private int rooms;
   private double lookX = Double.NaN, lookY, zoom;
   private long drawn, cameIn = -OPENING, taken;
@@ -130,6 +131,7 @@ public class Minimap implements ScreenEffect {
       pen.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
       pen.drawImage(picture, (int) Math.round(originX), (int) Math.round(originY), (int) Math.round(picture.getWidth() * zoom), (int) Math.round(picture.getHeight() * zoom), null);
       pen.setComposite(AlphaComposite.SrcOver);
+      fog(pen, originX, originY, alpha);
       Rectangle2D here = new Rectangle2D.Double(originX + room[0] * zoom, originY + room[1] * zoom, room[2] * zoom, room[3] * zoom);
       double opening = (drawn - cameIn) / (double) OPENING;
       if (opening < 1) {
@@ -172,6 +174,29 @@ public class Minimap implements ScreenEffect {
     return screen;
   }
 
+  /** The squares likely to lie beyond an open side, not walked yet: dashed, misty, with a question mark that breathes. */
+  private void fog(Graphics2D pen, double originX, double originY, float alpha) {
+    float breath = (float) (0.75 + 0.25 * Math.sin(drawn * 0.08));
+    for (int[] square : fog) {
+      double inset = Math.min(square[2], square[3]) * zoom * 0.06;
+      RoundRectangle2D at = new RoundRectangle2D.Double(originX + square[0] * zoom + inset, originY + square[1] * zoom + inset,
+          square[2] * zoom - inset * 2, square[3] * zoom - inset * 2, inset * 2, inset * 2);
+      pen.setPaint(new GradientPaint((float) at.getX(), (float) at.getY(), with(FRAME, 0.10f * alpha * breath),
+          (float) at.getMaxX(), (float) at.getMaxY(), with(Color.WHITE, 0.03f * alpha)));
+      pen.fill(at);
+      pen.setStroke(new BasicStroke(1f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, new float[]{3f, 3f}, (float) (drawn * 0.3)));
+      pen.setColor(with(FRAME, 0.35f * alpha * breath));
+      pen.draw(at);
+      double size = Math.min(at.getWidth(), at.getHeight()) * 0.45;
+      if (size >= 6) {
+        pen.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(size)));
+        FontMetrics metrics = pen.getFontMetrics();
+        pen.setColor(with(FRAME, 0.45f * alpha * breath));
+        pen.drawString("?", (float) (at.getCenterX() - metrics.stringWidth("?") / 2.0), (float) (at.getCenterY() + metrics.getAscent() * 0.35));
+      }
+    }
+  }
+
   /**
    * The corner that covers least of where the game is played -the panel, the border-; of two that cover
    * as little, the first of top right, bottom right, top left, bottom left.
@@ -199,6 +224,7 @@ public class Minimap implements ScreenEffect {
     if (room == null || now[0] != room[0] || now[1] != room[1] || map.rooms() > rooms)
       cameIn = drawn;
     picture = map.drawn();
+    fog = map.unexplored();
     room = now;
     cut = map.cutFrom();
     rooms = map.rooms();
