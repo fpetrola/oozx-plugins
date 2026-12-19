@@ -1357,18 +1357,22 @@ public final class KeyFlow implements ExecutionListener {
    * copy keeps the layout when its instruction lands this byte as far from its source as it landed
    * the one before -a shadow of the screen, a block copy-; a buffer with another layout carries the
    * axes of its own addresses, which are not the screen's. A byte changed where it is keeps its own.
-   * The distance is kept by instruction: a copy unrolled into one instruction for each byte never
-   * repeats it and brings nothing, and a buffer whose rows are narrower than the screen's repeats it
-   * along a row and still brings its own axes.
+   * The distance is kept by instruction: a copy unrolled into one instruction for each byte does not
+   * repeat it and brings what it had with no axis, as the squares of the byte of the screen; the first
+   * byte an instruction copies brings nothing, and a buffer whose rows are narrower than the screen's
+   * repeats it along a row and still brings its own axes.
    */
   private void reach(int address, long value, int origin) {
     if (cells.length == 0)
       return;
     Z80OpcodeInfo info = catalog.get(pc).info;
     boolean keepsTheLayout = origin == address;
+    long noAxis = 0;
     if (origin >= 0 && origin != address) {
       int gap = address - origin & 0xffff;
       keepsTheLayout = copyGap[pc] == gap;
+      if (!keepsTheLayout && copyGap[pc] >= 0 && onTheScreen(address) && !onTheScreen(origin) && memReach[origin] != null)
+        noAxis = (memReach[origin][0] | memReach[origin][1]) & ~KEYS;
       copyGap[pc] = gap;
     }
     long[] area = !keepsTheLayout || memReach[origin] == null ? new long[2] : memReach[origin].clone();
@@ -1381,22 +1385,26 @@ public final class KeyFlow implements ExecutionListener {
     memReach[address] = ((area[0] | area[1]) & ~KEYS) != 0 ? area.clone() : null;
     memArea[address] = carried;
     memSplit[address] = memReach[address] == null || address < 0x5B00 ? null : split(info);
-    long squares = 0;
+    long squares = noAxis;
     if (carried != null) {
       long column = carried[2], rows = carried[3];
-      squares = carried[5];
-      int size = address >= 0x4000 && address < 0x5B00 && carried[FOUND_BY_AT] != 0 ? sizeOfTheSquares(address, (int) carried[FOUND_BY_AT]) : -1;
+      squares |= carried[5];
+      int size = onTheScreen(address) && carried[FOUND_BY_AT] != 0 ? sizeOfTheSquares(address, (int) carried[FOUND_BY_AT]) : -1;
       if (size >= 0) {
         long across = carried[FOUND_BY + 2 * size], down = carried[FOUND_BY + 2 * size + 1], told = across ^ down;
         column = column & ~told | across & told;
         rows = rows & ~told | down & told;
-        squares &= ~told;
+        squares &= ~told | noAxis;
       }
       area[0] |= column;
       area[1] |= rows;
     }
-    if (address >= 0x4000 && address < 0x5B00 && ((area[0] | area[1] | value | squares) & ~KEYS) != 0)
+    if (onTheScreen(address) && ((area[0] | area[1] | value | squares) & ~KEYS) != 0)
       reaches.merge(new ScreenReach(pc, address >= 0x5800, cellsOf(area[0]), cellsOf(area[1]), cellsOf(value), cellsOf(squares), 0), 1L, Long::sum);
+  }
+
+  private static boolean onTheScreen(int address) {
+    return address >= 0x4000 && address < 0x5B00;
   }
 
   /**

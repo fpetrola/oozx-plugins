@@ -1,8 +1,8 @@
 # Estado: teclas por el búfer (Draconus)
-- **Current Phase**: T1 en revisión
-- **Plan Phases**: 1 de 6 (T0 hecha; T1 en revisión)
-- **Last Action**: T1 implementada y medida (`tb1`), sin commit.
-- **Next Action**: revisión de T1 (y decidir el empate ED7E/ED80 de Draconus); después T2.
+- **Current Phase**: T2 en revisión
+- **Plan Phases**: 2 de 6 (T0 y T1 hechas; T2 en revisión)
+- **Last Action**: T2 implementada y medida (`tb2`), sin commit.
+- **Next Action**: revisión de T2; después T3 (el empate ED7E/ED80 sigue abierto).
 
 ## Cómo retomar
 `claude --agent dodo` y pedir: "ejecutá el plan wiki/plans/teclas-por-el-bufer-plan.md desde wiki/plans/teclas-por-el-bufer-status.md".
@@ -13,8 +13,8 @@
 |---|---|---|
 | T0 | Base `tb0` en los 14 y sonda de lecturas del puerto en los 34 | ✅ Hecha (2026-12-18) |
 | T1 | Pieza 3 (C): las teclas valen solo en los cuadros en que el juego las leyó | ✅ Aprobada y commiteada |
-| T2 | Pieza 1 (A): la copia que no conserva la forma lleva los lugares como squares sin eje | ⬜ Pendiente |
-| T3 | Pieza 2, primera mitad: anotar dónde cae (`Landed`) y elegir la cuenta del eje | ⬜ Pendiente |
+| T2 | Pieza 1 (A): la copia que no conserva la forma lleva los lugares como squares sin eje | ✅ Aprobada y commiteada |
+| T3 | Pieza 2, primera mitad: anotar dónde cae (`Landed`) y elegir la cuenta del eje | 🔄 En curso |
 | T4 | Pieza 2, segunda mitad: eje medido donde cae en `MovedByKeys` y `PlayerByKeys` | ⬜ Pendiente |
 | T5 | Cierre: los 14 completos, `KeysOfTheGamesTest`, en vivo y notas | ⬜ Pendiente |
 
@@ -48,3 +48,20 @@
 - Revisión (reina): aprobada con dos arreglos, hechos. (1) El primer cuadro de la traza salía `read=false` y se descartaba: un juego que lee en todos los cuadros **no** quedaba idéntico al bit (1,54840 contra 1,54857). Ahora `Frames` marca el primer cuadro como leído, y hay pruebas: todos los cuadros leídos dan todos `read=true` y el mismo número de antes, y varias lecturas en un cuadro (teclado + Kempston `FF`) cuentan como lectura. Los números de `tb1` se midieron antes de este arreglo (diferencias del orden de 1e-4, no se remidió). (2) Javadoc e informe de `PlayerByKeys` pasan de "a frame" a "a read".
 - Pendientes conocidos (minors de la revisión): las celdas se muestrean al comienzo del cuadro siguiente a la lectura, no en el momento de leer; `Keys.read` toma cualquier puerto par como teclado; el retroceso a todos los cuadros es solo con cero lecturas (una traza con muy pocas no retrocede); el filtro de leídos se rehace por cada celda.
 - Draconus elige **ED7E** (0,419), no ED80: con T0 ED80 0,419 y ED7E 0,4187 empatan al centésimo y desempata la columna dibujada, donde ED7E (puntero al guion de movimiento) decide más. Sin Y (esperado hasta T2–T4). Sin tocar: queda para decidir.
+
+## T2 (2026-12-19)
+- `KeyFlow.reach`: si la copia no conserva la forma, la instrucción ya había copiado (`copyGap[pc] >= 0`), el destino está en la pantalla y el origen no, los lugares de `memReach[origin]` (sin teclas) entran a `squares` del `ScreenReach`; no van a `area` ni a `memReach[address]`. Javadoc reescrito. Ayudante `onTheScreen`.
+- Pruebas en `ScreenReachTest`: test 396 afinado (sin ejes, `squares` trae la celda), `aCopyUnrolledIntoOneInstructionForEachByteBringsItsCellsWithNoAxis`, `theFirstByteAnInstructionCopiesBringsNothing`, `aCopyThatKeepsTheLayoutStillBringsTheAxes`. Suite `zx-trace` verde (257, 1 salteada).
+- Sonda `sondas-flujo/draconus-teclas/alcances.sh` + `src-alc/Alcances.java` (Draconus, 3000 cuadros): tb1 947 alcances con squares en D06E–D0AD, 13 celdas, sin ED80/ED81/63BC; tb2 4136, 38 celdas, con ED80, ED81, 63BC, 63B2, 63AF y B5x0/B5x1. Todos los squares nuevos vienen de D06E–D0AD.
+- `tb2` (clases `clases-tb2`, `preparar-tb2.sh`): Draconus, King's Valley, Saboteur, Switchblade, Terramex, Uwol, JN2: ninguna elección cambia, números iguales, candidatas iguales. Draconus sigue con X = ED7E (0,419), sin Y (esperado: el eje es T3/T4).
+- Tiempos 1,1–1,3 × tb1 en los cortos (máquina cargada por otras sesiones, hubo esperas de memoria); Draconus 439 s contra 1038. No concluyente; no se remidió.
+
+### T2, segunda vuelta (revisión NEEDS_REVISION, 2026-12-19)
+- Pruebas: `theFirstByteAnInstructionCopiesBringsNothing` ahora copia de 9801 (antes era vacía: `memReach[9800]` es null); falla si se quita `copyGap[pc] >= 0`. Nueva `aCopyFromTheScreenToTheScreenWithAnotherLayoutBringsNoSquares` (4000/4002… → 4800/4801…); falla si se quita `!onTheScreen(origin)`. `onTheScreen` también en el tamaño de los squares y en el `reaches.merge`. Suite `zx-trace` verde (258, 1 salteada).
+- **Sin cubrir**: el recorte `squares &= ~told | noAxis` (que lo que llega sin eje no lo saque el `told` de un mapa). Armar el caso pide un byte con `carried` y `FOUND_BY` que además llegue por una copia desenrollada; queda para T3/T4 si hace falta.
+- Sonda de alcances (`alcances.sh`, 3000 cuadros), squares tb1 → tb2 (alcances / celdas): JSW 0→0; Booty 0→0; Abu Simbel 11/1 = 11/1; Dynamite Dan 1/1 = 1/1; Camelot 0→0; Exolon 89/1 = 89/1; Terramex 3/8 = 3/8; Saboteur 13/3 = 13/3; Switchblade 0→0; **Three Weeks 0 → 11/7** (6CB6 6CB7 6CB9 8024 8025 8028 8029); **JN2 0 → 30/1** (BDF1); **Draconus 947/13 → 4136/38**. Sin sonda: Uwol y King's Valley (largos; `teclas.sh` igual en `tb2`).
+- `teclas.sh` en los que ganan: Three Weeks tb2 igual a tb1 (6CB6/6CB7 bien, 0,919, 13 candidatas); JN2 y Draconus ya medidos, iguales.
+- Saboteur (sonda `packed.sh`, 8000 cuadros): `drawn` 5 en tb1 y en tb2 (71C3 71CB 9C42 A2AD A3AE); hechos `position_*` idénticos, con 9C42 = 30·9C40 + 9C41 y A3AE = 30·A3B2 + A3B3.
+- Draconus (3000 cuadros): `drawn` 12 → 36 (entran 63AF/B0/B2/B3/BC/C4, B5x0/B5x1, ED80, ED81, ED91, EDAB); `MovedByKeys` 1066 → 1416 ms.
+- Tiempos remedidos con la máquina más libre (tb1r / tb2r, s): JSW 34 / 33; Saboteur 133 / 102; Terramex 77 / 107. Terramex no gana squares (mismo `drawn`), así que la diferencia es ruido de la máquina; no se ve costo propio de T2.
+- **Para T3/T4**: una copia desenrollada de una sola fila con distancia fija repite la distancia en cada cuadro y hereda los ejes del búfer (como una copia que conserva la forma); y una misma instrucción puede alternar entre ejes (cuadros con la misma distancia) y squares (cuadros con otra), porque `copyGap` compara solo con la copia anterior.

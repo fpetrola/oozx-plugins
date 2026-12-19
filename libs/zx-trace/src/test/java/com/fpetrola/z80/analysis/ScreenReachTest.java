@@ -397,7 +397,43 @@ class ScreenReachTest {
     int[] intoTheHighByte = {0xE6, 0x03, 0xF6, 0x98, 0x67, 0x2E, 0x00, 0x36, 0xFF};   // AND 3, OR 98, LD H,A, LD L,0, LD (HL),FF
     int[] copy = {0x21, 0x00, 0x99, 0x11, 0x00, 0x40, 0x01, 0x00, 0x01,              // LD HL,9900, LD DE,4000, LD BC,0100
         0x7E, 0x12, 0x13, 0x09, 0x7B, 0xFE, 0x02, 0x20, 0xF7};                       // LD A,(HL), LD (DE),A, INC DE, ADD HL,BC, until E is 2
-    assertEquals(List.of(), reaches(program(READ_CELL, intoTheHighByte, copy)));
+    List<ScreenReach> reaches = reaches(program(READ_CELL, intoTheHighByte, copy));
+    assertTrue(reaches.stream().allMatch(r -> r.horizontal().isEmpty() && r.vertical().isEmpty()), reaches.toString());
+    assertTrue(reaches.stream().anyMatch(r -> r.squares().contains(CELL)), reaches.toString());
+  }
+
+  static final int[] TWO_ROWS_OF_LDI = {0x21, 0x00, 0x98, 0x11, 0x00, 0x40, 0x06, 0x02, // LD HL,9800, LD DE,4000, LD B,2
+      0xC5, 0xED, 0xA0, 0xED, 0xA0, 0xED, 0xA0, 0xED, 0xA0,                           // PUSH BC, LDI x4
+      0xEB, 0x01, 0xFC, 0x00, 0x09, 0xEB, 0x01, 0x1A, 0x00, 0x09, 0xC1, 0x10, 0xEA};  // DE += FC, HL += 1A (30 a row), POP BC, DJNZ
+
+  @Test
+  void aCopyUnrolledIntoOneInstructionForEachByteBringsItsCellsWithNoAxis() {
+    List<ScreenReach> reaches = reaches(program(READ_CELL, SPRITE_INTO_BUFFER, TWO_ROWS_OF_LDI));
+    assertTrue(reaches.stream().allMatch(r -> r.horizontal().isEmpty() && r.vertical().isEmpty()), reaches.toString());
+    assertTrue(reaches.stream().anyMatch(r -> r.squares().contains(CELL)), reaches.toString());
+  }
+
+  @Test
+  void theFirstByteAnInstructionCopiesBringsNothing() {
+    int[] once = {0x3A, 0x00, 0x91, 0xB7, 0x20, 0x0C, 0x3C, 0x32, 0x00, 0x91,   // LD A,(9100), OR A, JR NZ past, INC A, LD (9100),A
+        0x21, 0x01, 0x98, 0x11, 0x00, 0x40, 0xED, 0xA0};                       // LD HL,9801, LD DE,4000, LDI
+    List<ScreenReach> reaches = reaches(program(READ_CELL, SPRITE_INTO_BUFFER, once));
+    assertTrue(reaches.stream().allMatch(r -> r.squares().isEmpty() && r.horizontal().isEmpty()), reaches.toString());
+  }
+
+  @Test
+  void aCopyFromTheScreenToTheScreenWithAnotherLayoutBringsNoSquares() {
+    int[] draw = {0xE6, 0x03, 0x6F, 0x26, 0x40, 0x36, 0xFF};                                  // AND 3, LD L,A, LD H,40, LD (HL),FF
+    int[] copy = {0x21, 0x00, 0x40, 0x11, 0x00, 0x48, 0x7E, 0x12, 0x13, 0x23, 0x23, 0x7B, 0xFE, 0x02, 0x20, 0xF6}; // 4000,4002.. to 4800,4801..
+    List<ScreenReach> reaches = reaches(program(READ_CELL, draw, copy));
+    assertTrue(reaches.stream().allMatch(r -> r.squares().isEmpty()), reaches.toString());
+  }
+
+  @Test
+  void aCopyThatKeepsTheLayoutStillBringsTheAxes() {
+    ScreenReach reach = theOne(program(READ_CELL, SPRITE_INTO_BUFFER, HL_BUFFER, DE_BITMAP, LDIR_FOUR));
+    assertEquals(List.of(CELL), reach.horizontal());
+    assertEquals(List.of(), reach.squares());
   }
 
   @Test
