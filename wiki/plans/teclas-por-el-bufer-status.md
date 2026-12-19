@@ -1,8 +1,8 @@
 # Estado: teclas por el búfer (Draconus)
-- **Current Phase**: T2 en revisión
-- **Plan Phases**: 2 de 6 (T0 y T1 hechas; T2 en revisión)
-- **Last Action**: T2 implementada y medida (`tb2`), sin commit.
-- **Next Action**: revisión de T2; después T3 (el empate ED7E/ED80 sigue abierto).
+- **Current Phase**: T3 en revisión
+- **Plan Phases**: 3 de 6 (T0-T2 hechas; T3 en revisión)
+- **Last Action**: T3 implementada (`Landed` con caja, regla fresh, `LandedLine`) y medida (Draconus, King's Valley, Saboteur), sin commit.
+- **Next Action**: revisión de T3; después T4 con la cuenta que eligió la puerta de T3.
 
 ## Cómo retomar
 `claude --agent dodo` y pedir: "ejecutá el plan wiki/plans/teclas-por-el-bufer-plan.md desde wiki/plans/teclas-por-el-bufer-status.md".
@@ -14,7 +14,7 @@
 | T0 | Base `tb0` en los 14 y sonda de lecturas del puerto en los 34 | ✅ Hecha (2026-12-18) |
 | T1 | Pieza 3 (C): las teclas valen solo en los cuadros en que el juego las leyó | ✅ Aprobada y commiteada |
 | T2 | Pieza 1 (A): la copia que no conserva la forma lleva los lugares como squares sin eje | ✅ Aprobada y commiteada |
-| T3 | Pieza 2, primera mitad: anotar dónde cae (`Landed`) y elegir la cuenta del eje | 🔄 En curso |
+| T3 | Pieza 2, primera mitad: anotar dónde cae (`Landed`) y elegir la cuenta del eje | ✅ Aprobada y commiteada (Y de Draconus pendiente) |
 | T4 | Pieza 2, segunda mitad: eje medido donde cae en `MovedByKeys` y `PlayerByKeys` | ⬜ Pendiente |
 | T5 | Cierre: los 14 completos, `KeysOfTheGamesTest`, en vivo y notas | ⬜ Pendiente |
 
@@ -65,3 +65,80 @@
 - Draconus (3000 cuadros): `drawn` 12 → 36 (entran 63AF/B0/B2/B3/BC/C4, B5x0/B5x1, ED80, ED81, ED91, EDAB); `MovedByKeys` 1066 → 1416 ms.
 - Tiempos remedidos con la máquina más libre (tb1r / tb2r, s): JSW 34 / 33; Saboteur 133 / 102; Terramex 77 / 107. Terramex no gana squares (mismo `drawn`), así que la diferencia es ruido de la máquina; no se ve costo propio de T2.
 - **Para T3/T4**: una copia desenrollada de una sola fila con distancia fija repite la distancia en cada cuadro y hereda los ejes del búfer (como una copia que conserva la forma); y una misma instrucción puede alternar entre ejes (cuadros con la misma distancia) y squares (cuadros con otra), porque `copyGap` compara solo con la copia anterior.
+
+## T3 (2026-12-19), en revisión: la puerta NO pasa
+- `Trace.Landed(frame, cell, value, column, line, right, bottom)` (constructor de 5 = caja de un byte) y `Trace.landed()` vacío. `KeyFlow`: en el punto de T2 (`noAxis != 0`, destino 4000–57FF) junta por lugar la caja del cuadro (columna/línea mínima y máxima); la cierra al cambiar de cuadro (`beforeExecution`) o al pedir `landed()`, y anota si (valor en `mirror`, caja) difiere de lo último anotado. `KeyTrace.Reached` gana `landed` (constructor viejo de 2 queda); `KeyTrace.followed(cells, batch -> Reached)` junta reaches y caídas; `reached(...)` de siempre la usa. `KeyedTrace` con constructor nuevo (`landed`), `of` lo pasa, `landed()` override. La caja (máximo) se agregó como el respaldo que el plan nombra en los riesgos.
+- Pruebas: `WhereItLandsTest` (7). Ojo: una tecla apretada en todos los cuadros no mueve nada (comportamiento ya existente), las pruebas alternan apretar/soltar. Suites `zx-trace` y `zx-map-techniques` verdes.
+- Sonda `sondas-flujo/draconus-teclas/caidas.sh` + `src-caida/Caidas.java` (clases `clases-tb3`, `preparar-tb3.sh` compila este worktree). Draconus 3000 cuadros: 29 884 `Landed`, 37 celdas, 166 s (tb2 alcances ~150 s; sin `teclas.sh`). Serie en `caidas/tb3-draconus-3000.tsv`.
+- Resultado: (M) y (D), con mínimo y con máximo, **no separan**: ED80 (M) mín col 12 / lín 78, máx 14 / 45; ED81 mín 2 / 29, máx 7 / 35; ED7E mín 22 / 205, máx 25 / 146; B586 mín 57 / 132. (D) da de más en los dos ejes en todas las celdas. (M) da "y" a casi todo.
+- Por qué: (1) las celdas del jugador viajan juntas: ED80 y ED7E caen en la misma caja en 1050 de 1158 cuadros comunes, ED80 y 63BC 1049/1193, ED80 y ED81 860/1165: la copia trae todas a la vez y la caja no dice cuál la movió; (2) el área se copia por franjas que rotan cada cuadro (cajas de líneas 70–111, 110–183, 22–63, 54–127…), así que la línea cambia casi siempre y todo cambio de valor coincide con un cambio de línea; (3) la columna mínima se clava en 0/1 en muchos cuadros (otra cosa con los mismos lugares a la izquierda). Señal sí hay: con el mínimo, ED80 = v cae en la columna v (0F→14 63 veces, 1A→26 26, 0C→12 11), pero mezclada.
+- Según la puerta: no se inventa una tercera cuenta en T3. Próximo paso a decidir con Fernando: (b) ancho de fila aprendido de los pares origen→destino de la copia, o (c) sin eje. King's Valley y Saboteur no se midieron (la puerta ya falla en Draconus; ~1 hora usada).
+
+### Decisión de Fernando (2026-12-19) tras la puerta de T3
+Opción (d): ajustar una línea entre el valor de la celda y dónde cae (columna/línea de `Landed`), con el mismo criterio de `ScreenAxis` (pendiente, offset, ≥90 % de aciertos), en vez de contar cambios (M)/(D). Primero medir en Draconus que separa ED80 (columna), ED81 (línea) y ED7E (ninguna); recién después tocar la elección (T4).
+
+### T3, opción (d): una línea entre el valor y dónde cae (paso 1, sonda; 2026-12-19)
+- Sonda sin JVM sobre la serie ya volcada: `sondas-flujo/draconus-teclas/src-caida/linea.py caidas/tb3-draconus-3000.tsv [todas]`. Usa la misma cuenta que `ScreenAxis`: las 14 pendientes más `v & 31` para columnas, offset, vuelta de byte (`going`), `best`. Sin fila empaquetada (pide la celda anterior). Se prueba con el mínimo y con el máximo de la caja, contando solo las caídas donde cambió el valor o todas.
+- Solo las caídas donde cambió el valor: nada llega a 0,9. ED80: máx-col `v+2` 0,51, mín-col 0,23. ED81: ≤ 0,22. ED7E: ≤ 0,19. Solo 63C4/63C5 dan 0,98 (`v/8`, 91 caídas y 6 valores; son de la sala, no del jugador).
+- Todas las caídas: **ED80 máx-col `v+2` 0,52** y **ED81 máx-fila `v+63` 0,51**: el eje correcto y lo mejor de cada una. ED7E ≤ 0,16, 63BC ≤ 0,27, B586 ≤ 0,28. El orden separa, pero el soporte queda lejos del 0,9 de `ScreenAxis`. Lo de la izquierda de la caja (el mínimo clavado en 0/1) y las franjas que van cambiando tapan la mitad de los cuadros.
+- **No separa con el criterio de ScreenAxis** (≥ 90 %). Paso 2 no hecho: se trae el dato.
+
+### Decisión de Fernando (2026-12-19) tras la opción (d)
+Limpiar lo que se anota en `KeyFlow` (la caja de `Landed` cuenta solo los bytes que trae de verdad la celda, no toda la franja copiada) antes que bajar el umbral de 0,9. Remedir Draconus con la línea valor→caída.
+
+### T3, limpiar lo que se anota (sondas; 2026-12-19)
+- Interruptor TEMPORARIO en `KeyFlow.landsHere` (`-Dkeyflow.lands=all|changed|fresh|both`; por omisión `all` = T3). Agrega `reachedIn[]`, el cuadro en que cada byte tomó su `memReach`. Hay que sacarlo antes del commit.
+- Draconus 3000 cuadros, `linea.py ... todas` (series en `caidas/tb3-{changed,fresh,both}.tsv`), soporte de la mejor línea:
+  - `all`: ED80 col 0,52 · ED81 fila 0,51 · ED7E ≤ 0,16.
+  - (1) `changed`, el byte de pantalla cambió: ED80 máx-col `v+2` 0,68 · ED81 máx-fila `v+63` 0,47 · ED7E ≤ 0,09.
+  - (2) `fresh`, el origen tomó su alcance en este cuadro: **ED80 mín-col `v` 0,90 / máx-col `v+2` 0,91** (232 caídas) · ED81 máx-fila `v+63` 0,39 · ED7E ≤ 0,12 · 63BC ≤ 0,58 · B586 8 caídas.
+  - (1)+(2) `both`: ED80 0,80 · ED81 0,36.
+- La X llega con (2); la Y no. Lectura probable: la franja copiada en cada cuadro corta la caja arriba y abajo (la copia por franjas que van cambiando), así que la fila de la caja depende de qué franja tocó y no solo de ED81. La columna no sufre ese corte. (3), por instrucción de copia, no se probó: no ataca ese corte.
+- Ningún candidato da las dos con ≥ 0,9: no se hizo el TDD en KeyFlow ni la función de ajuste. Se trae el dato.
+
+### T3, caja recortada por la franja (2026-12-19): la lectura no se confirma
+- Sonda `-Dkeyflow.lands=freshmark` (ya quitada): con `fresh`, marca las caídas cuya caja toca el borde de la caja de todo lo copiado desde fuera de la pantalla al mapa de bits en ese cuadro. Serie en `caidas/tb3-freshmark.tsv`; `src-caida/recorte.py` las separa.
+- ED81 con `v+63`: recortadas 43, aciertan 5; enteras 171, aciertan 76 (0,44). ED80 con `v+2`: recortadas 44/41, enteras 188/171. Sin las recortadas: ED80 máx-col 0,91, **ED81 máx-fila 0,45**, ED7E ≤ 0,12. **Las que fallan no son las recortadas.**
+- Lo que se ve en la serie: con ED81 = 48 fijo, la caja va de 71–78 a 98–110 de un cuadro a otro (arriba y abajo se mueven). Trae lugares de ED81 algo que sube y baja sin que ED81 cambie (animación del sprite, otra cosa dibujada con la misma dirección de búfer). No se investigó más.
+- Paso 4: se sacó el interruptor. Queda como regla **fresh**: un byte copiado cuenta para la caída solo si su origen tomó su alcance en ese mismo cuadro (`reachedIn`); lo que el búfer guarda de un cuadro anterior no estira la caja. Prueba `whatABufferKeepsFromAnEarlierFrameDoesNotStretchTheBox` (fallaba sin la regla). Mejora la X de Draconus de 0,52 a 0,90/0,91. La función de ajuste de la línea no se hizo (la Y no llega).
+
+### T3, por qué la Y no llega (diagnóstico; 2026-12-19; sin tocar el repo)
+- `clases-tb3` regeneradas (regla fresh, sin interruptor). Sonda nueva `held.sh` + `src-held/Held.java` (`KeyTrace.held`: valores por cuadro) y cruce `src-held/cruce.py` contra `caidas/tb3-freshmark.tsv` (mismas caídas que fresh).
+- (a) salto, **descartado** para lo que falla: en los cuadros 162–378, ED81 = 48, 63BC = 55–57 y 63B4 = 0 (sin salto) fijos, y aun así la caja va de 71–77 a 103–111. (b)/(c) no se separaron. El punto 1 (qué instrucción y qué origen estiran la caja) pide meterse en `KeyFlow` y no se hizo.
+- Lo que sí se ve: **la caja de un cuadro es un pedazo del dibujo**. Los altos van de 4 a 42; arriba fijo con abajo creciendo, o abajo fijo con arriba creciendo. Cuántas cajas contienen la fila `v+43` de ED81, según el alto: ≥ 8 0,64; ≥ 16 0,83; ≥ 24 0,97; ≥ 32 0,98.
+- Contando como `ScreenAxis.tally` (la caída suma en todas las filas o columnas de su caja, no en un borde): ED80 col `v+1` 1,00; ED81 fila 0,51. Contando, por eje, solo las cajas de al menos la mitad del alto (o ancho) mayor de la celda (`src-caida/enteras.py`, k = 0,5): **ED80 col `v` 1,00 (36 caídas, 17 valores); ED81 fila `v+43` 0,97 (95 caídas, 8 valores); ED7E col 0,36 y fila 0,66: ninguna**. Además 63BC fila 0,98 (copia sin pasos propios), ED7D fila 0,79, B586 ≤ 0,57. Con k = 0,6 o 0,75 quedan muy pocos valores (ED81 4 y 3).
+- Propuesta mínima dentro del algoritmo (a decidir; no implementada): (1) la cuenta de `ScreenAxis` sobre la banda de la caja, como hace con las filas que cambian; (2) una caja más chica que la mitad del dibujo de esa celda no habla del eje, porque es un pedazo de la copia. Es filtrar datos con el tamaño del dibujo, que `ScreenAxis` ya mide (`size`). Falta comprobar que ED81 se mueve más que su alto (la regla "no sale de su tamaño" de `ScreenAxis.fit`) y medir King's Valley y Saboteur.
+
+### T3, comprobaciones y `LandedLine` (2026-12-19) — T3 en revisión
+- (a) `src-caida/control.py` (filtro de mitad del tamaño + soporte ≥ 0,9 + ≥ 20 caídas + ≥ 4 valores + que la línea se mueva más que el tamaño mayor de la caja), Draconus 3000: **ED80 col SÍ (1,00, se mueve 24 / ancho 8); ED81 fila SÍ (0,97, se mueve 248 / alto 42); ED7E no (0,36 / 0,66); B586 no; las constantes no** (caen solas por "valores < 4" y "no sale de su tamaño"). También pasan 63AF col 0,90 y 63BC fila 0,98 (copias del dibujo, a ver en T4 si tienen pasos propios).
+- (b) Saboteur: **0 caídas** (no gana nada). King's Valley 3000 (175 s, 13 894 caídas, 20 celdas): **F275 col SÍ 0,98 (la X esperada)**; F273 fila 0,99 pero se mueve 64 con cajas de 167 de alto: no (la Y no sale); F274 no. Pasan además F2C1 col 1,00, F36C fila 1,00 y F36E col 0,98 (sin identificar; candidatas extra en T4).
+- `libs/zx-map-techniques/.../techniques/LandedLine.java`: `LandedLine.of(cell, landed, rows)` → `Fact` `screen_column`/`screen_row`, o null. Hace la cuenta de `ScreenAxis` (pendientes, `v & 31` en columnas, vuelta de byte `going`, `best`, banda con `drawn.share`, perillas `changes.minimum`, `values.minimum`, `support.worth.pairing`) sobre toda la banda de cada caja. Descarta por eje las cajas menores que `A_PIECE = 0.5` del mayor tamaño de la celda y las celdas que no mueven la línea más que el tamaño del dibujo. `ScreenAxis`: `MIDDLE`, `going` y `best` pasan a ser de paquete, más `knob(name)` y `name()`. Sin cablear (T4).
+- Prueba `LandedLineTest` (4): X por pedazos da columna; Y por pedazos da fila (offset 40); un puntero sin fórmula no da ninguna; una celda que no sale de su tamaño no da ninguna.
+
+### T3, revisión de LandedLine (NEEDS_REVISION; 2026-12-19): con las correcciones ED81 no llega, se frenó
+- El commit fe964dc tiene lo aprobado (Trace, KeyFlow, KeyTrace, KeyedTrace, WhereItLandsTest: 8 pruebas; zx-trace 266). `LandedLine` y su prueba no se tocaron en esta vuelta (siguen sin commit, con lo que la revisión marcó).
+- Sondas `src-caida/control2.py` y variantes, sobre `caidas/tb3-freshmark.tsv` y `caidas/tb3-king-s-valley.tsv`. Cambios: tamaño típico = mediana; cajas entre la mitad y el doble de la mediana (o sin tope arriba); el movimiento se mide solo en las que aciertan; se cuenta por cambio de valor, por todas las caídas o por valor distinto.
+- Draconus: **ED80 col 1,00 en todas las variantes** (72/72 por cambio, 27/27 por valor). **ED81 fila: 0,53 (8/15) por cambio, 0,58–0,66 con todas, 0,75–0,77 por valor**. ED7E fila 0,43–0,79 y col 0,15–0,42. El 0,97 anterior venía de que el máximo se quedaba con pocas cajas atípicas y de cuadros parados (58 con valor 0, anotados porque cambiaba solo la caja). El 248 del movimiento eran dos caídas que no acertaban (240 y 248); entre las que aciertan, ED81 se mueve 48 con alto 42.
+- King's Valley: F275 col 0,93–1,00 y **F273 fila 0,94–1,00** en todas las variantes (con la mediana ya no lo tumba la caja de 167).
+- Para después (minor de la revisión): con fresh se pierde lo que pasa por una copia intermedia; habría que heredar `reachedIn[origin]` en `KeyFlow`.
+
+### T3, LandedLine corregida + 8000 cuadros + sonda por instrucción (2026-12-19)
+- **A (sin commit)**: `LandedLine` reescrita según la revisión:
+  - filtra por celda;
+  - cuenta una caída por cambio de valor, como `ScreenAxis`;
+  - tamaño típico = mediana; se cuentan las cajas entre `piece.share` (0,5) y su inverso de la mediana;
+  - cuenta sobre toda la banda de la caja, con `going`;
+  - el movimiento se mide solo donde la línea cae dentro de la caja, y tiene que superar max(banda, mediana);
+  - `Decl` propio "where it lands" con la perilla `piece.share`; el `Fact` dice hits, samples, changes y usual.
+  - `LandedLineTest`: 9 pruebas (banda frente a borde, caja de pantalla entera, `going`, `values.minimum` y `changes.minimum`, otras celdas no cuentan, y las 4 de antes). Atributos: `Landed` solo anota el mapa de bits (lo hace `KeyFlow`, ya commiteado), así que no hay prueba propia en `LandedLine`.
+- **B (clase real, runner de la reina sin `Mut`)**:
+  - Draconus 8000 cuadros (531 s, 6336 caídas; `caidas/tb3-draconus-8000.tsv`): ED80 `screen_column` v, 276/276 (278 cambios); 63AF col v 288/313; B580 col v 25/25. **ED81 nada**: 110 cambios en caja típica y fila 0,46 (sonda). Con más cuadros junta cambios, pero el soporte no sube.
+  - Draconus 3000 fresh: ED80 col 72/72; 63AF col 72/78.
+  - King's Valley 3000: **F275 col v/8 542/580, F273 fila v+1 165/165**; además F2C1 col v/8 1039/1041 y F36E col v/8 33/36.
+- **C (sonda por instrucción, en el worktree temporal `scratchpad/wt-tb3i`; el repo no se tocó)**:
+  - `KeyFlow.land` registra cuadro, pc, origen, destino y valor para ED81 (`-Dland.log -Dland.cell=ED81`; `preparar-tb3i.sh`, `caidas/log/`, `src-caida/porpc.py`). 228 cuadros, la fila `v+43` dentro en 123.
+  - Todo llega por las mismas copias (D08D/D08F/D091, D089/D08B, D0A3–D0A7, D075–D07B: `LDI` desenrollados de D06E–D0AD).
+  - **Con ED81 = 48 fijo, los orígenes en el búfer cambian de fila**: 6C81–6E07 en el cuadro 183 y 6EF7–7113 en el 288, una diferencia de 0x276 = 21 filas de 30. La pantalla se corre lo mismo (arriba 71 → 92). La copia es fiel. **Es el dibujo en el búfer el que pone los bytes de ED81 21 filas más abajo sin que ED81 cambie.**
+  - En esos cuadros la Y en pantalla no es una línea sobre ED81 sola: la decide otra celda (salto, animación, o la posición dibujada 63BC/63BD con otra fuente).
+  - Unir las cajas de un tramo de valor igual no lo arregla (ED81 0,53; 63BC 0,78).
+- Para después: heredar `reachedIn[origin]` en las copias intermedias (minor 5 de la revisión).

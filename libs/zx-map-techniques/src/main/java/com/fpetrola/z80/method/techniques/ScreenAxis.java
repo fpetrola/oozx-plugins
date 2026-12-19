@@ -50,7 +50,7 @@ import java.util.Map;
  * what tells.
  */
 public final class ScreenAxis implements Technique {
-  private static final int MIDDLE = 4096;
+  static final int MIDDLE = 4096;
   private static final Decl DECL = Decl.phase(4)
       .name("screen axis")
       .says("a cell whose every change comes with a change of the screen at the column, or the row, a line"
@@ -67,6 +67,15 @@ public final class ScreenAxis implements Technique {
           + " of sixteen pixels by a sprite twelve high leaves no place far enough to move the box to and compare with")
       .caution("measured by video frames instead of the game's ticks the same cells reach 0.64 to 0.81: the drawing lands a frame or two after the value")
       .frozenIn("CoordinatesTest");
+
+  /** a knob of this technique, for whoever reckons its lines over other evidence: {@link LandedLine}. */
+  static double knob(String name) {
+    return DECL.knob(name).value();
+  }
+
+  static String name() {
+    return DECL.name();
+  }
 
   private final Screen.Remembered remembered = new Screen.Remembered();
 
@@ -215,7 +224,7 @@ public final class ScreenAxis implements Technique {
    * round. So the change is counted at both offsets, as read and going round, and the one the screen follows wins. A packed
    * reading -the low five bits, a row of a screen address- does not go round.
    */
-  private static int going(boolean rows, int slope, int read) {
+  static int going(boolean rows, int slope, int read) {
     int at = Line.bare(rows, slope, read), far = rows ? 191 : 31;
     if (slope == Line.PACKED || at <= far)
       return at;
@@ -224,7 +233,7 @@ public final class ScreenAxis implements Technique {
   }
 
   /** the slope and offset with the most hits, the plainest slope and the lowest offset on a tie, and its support in thousandths. */
-  private static int[] best(int[][] hits, int samples) {
+  static int[] best(int[][] hits, int samples) {
     int slope = 0, offset = 0;
     for (int s = 0; s < hits.length; s++)
       for (int o = 0; o < hits[s].length; o++)
