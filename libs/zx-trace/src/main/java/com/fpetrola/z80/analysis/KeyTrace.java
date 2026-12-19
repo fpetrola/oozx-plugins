@@ -24,6 +24,7 @@ import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.method.Keys;
 import com.fpetrola.z80.method.Trace.KeyWrite;
 import com.fpetrola.z80.method.Trace.Played;
+import com.fpetrola.z80.method.Trace.Landed;
 import com.fpetrola.z80.method.Trace.ScreenReach;
 import com.fpetrola.z80.registers.RegisterName;
 import com.fpetrola.z80.spy.ExecutionListener;
@@ -134,7 +135,11 @@ public final class KeyTrace {
     return writes;
   }
 
-  public record Reached(List<ScreenReach> reaches, int unexamined) {
+  /** what the batches reached, how many cells were left out, and where what they brought with no axis landed: {@link Landed}. */
+  public record Reached(List<ScreenReach> reaches, int unexamined, List<Landed> landed) {
+    public Reached(List<ScreenReach> reaches, int unexamined) {
+      this(reaches, unexamined, List.of());
+    }
   }
 
   static List<int[]> batches(int[] cells) {
@@ -145,11 +150,20 @@ public final class KeyTrace {
   }
 
   static Reached reached(int[] cells, Function<int[], List<ScreenReach>> replay) {
+    return followed(cells, batch -> new Reached(replay.apply(batch), 0));
+  }
+
+  /** each batch replayed at the same time as the others; their reaches and landings joined in the order of the batches. */
+  static Reached followed(int[] cells, Function<int[], Reached> replay) {
     List<int[]> batches = batches(cells);
     List<ScreenReach> reaches = new ArrayList<>();
+    List<Landed> landed = new ArrayList<>();
     ForkJoinPool pool = new ForkJoinPool(Math.max(1, Math.min(AT_ONCE, batches.size())));
     try {
-      pool.submit(() -> batches.parallelStream().map(replay).toList()).get().forEach(reaches::addAll);
+      for (Reached each : pool.submit(() -> batches.parallelStream().map(replay).toList()).get()) {
+        reaches.addAll(each.reaches());
+        landed.addAll(each.landed());
+      }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(e);
@@ -160,7 +174,7 @@ public final class KeyTrace {
     } finally {
       pool.shutdown();
     }
-    return new Reached(reaches, cells.length - batches.stream().mapToInt(batch -> batch.length).sum());
+    return new Reached(reaches, cells.length - batches.stream().mapToInt(batch -> batch.length).sum(), landed);
   }
 
   /** one more replay, looking at those bytes as each frame starts: {frame, value of each} where any had changed. */
@@ -254,6 +268,9 @@ public final class KeyTrace {
   public Reached screenReaches() {
     int[] cells = candidates(writes());
     map.joinOf(0); // the joins are worked out once, before the batches share the map
-    return reached(cells, batch -> follow(false, batch).screenReaches());
+    return followed(cells, batch -> {
+      KeyFlow flow = follow(false, batch);
+      return new Reached(flow.screenReaches(), 0, flow.landed());
+    });
   }
 }

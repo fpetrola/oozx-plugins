@@ -26,6 +26,7 @@ import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.method.Trace.Decided;
 import com.fpetrola.z80.method.Keys;
 import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.Landed;
 import com.fpetrola.z80.method.Trace.ScreenReach;
 import com.fpetrola.z80.opcodeinfo.Channels;
 import com.fpetrola.z80.opcodeinfo.Z80OpcodeInfo;
@@ -191,6 +192,14 @@ public final class KeyFlow implements ExecutionListener {
   /** how far the last byte each instruction copied landed from where it came. */
   private final int[] copyGap = new int[0x10000];
   private final Map<ScreenReach, Long> reaches = new LinkedHashMap<>();
+  /** of the frame being played, for each place brought as squares to the bitmap: the box it fell on; and what was noted last per place. */
+  private final int[] landColumn = new int[PLACES], landLine = new int[PLACES], landRight = new int[PLACES], landBottom = new int[PLACES];
+  private final long[] lastLanded = new long[PLACES];
+  private long landing;
+  private int landingFrame;
+  private final List<Landed> landed = new ArrayList<>();
+  /** the frame each byte took what reached it: a byte of a buffer reached in an earlier frame is what is left of it, not where the cell is now. */
+  private final int[] reachedIn = new int[0x10000];
 
   /** the flow of the keys alone: no cell is followed to the screen. */
   public KeyFlow(State state, CodeMap map, IntSupplier frame) {
@@ -221,6 +230,7 @@ public final class KeyFlow implements ExecutionListener {
     Arrays.fill(regOrigin, -1);
     Arrays.fill(memOrigin, -1);
     Arrays.fill(copyGap, -1);
+    Arrays.fill(lastLanded, -1L);
     this.effects = new InstructionEffects(state);
     this.reads = effects.reads;
     this.stores = effects.stores;
@@ -242,8 +252,52 @@ public final class KeyFlow implements ExecutionListener {
         e.getKey().vertical(), e.getKey().value(), e.getKey().squares(), e.getValue())).toList();
   }
 
+  /** where each cell brought with no axis fell, frame by frame: {@link Landed}. */
+  public List<Landed> landed() {
+    closeTheLanding();
+    return List.copyOf(landed);
+  }
+
+  /** the frame ends for what landed in it: a cell is noted when its value, column or line differ from the last noted. */
+  private void closeTheLanding() {
+    for (long open = landing; open != 0; open &= open - 1) {
+      int i = Long.numberOfTrailingZeros(open) - Keys.COUNT;
+      int value = mirror[cells[i]] & 0xff;
+      long now = (long) value << 32 | landColumn[i] << 24 | landLine[i] << 16 | landRight[i] << 8 | landBottom[i];
+      if (now != lastLanded[i]) {
+        lastLanded[i] = now;
+        landed.add(new Landed(landingFrame, cells[i], value, landColumn[i], landLine[i], landRight[i], landBottom[i]));
+      }
+    }
+    landing = 0;
+  }
+
+  private void land(long places, int address) {
+    int f = frame.getAsInt();
+    if (landing != 0 && f != landingFrame)
+      closeTheLanding();
+    landingFrame = f;
+    int column = address & 31, line = address >> 8 & 7 | address >> 2 & 0x38 | address >> 5 & 0xc0;
+    for (long open = places & ~KEYS; open != 0; open &= open - 1) {
+      long bit = open & -open;
+      int i = Long.numberOfTrailingZeros(bit) - Keys.COUNT;
+      if ((landing & bit) == 0) {
+        landColumn[i] = landRight[i] = column;
+        landLine[i] = landBottom[i] = line;
+      } else {
+        landColumn[i] = Math.min(landColumn[i], column);
+        landLine[i] = Math.min(landLine[i], line);
+        landRight[i] = Math.max(landRight[i], column);
+        landBottom[i] = Math.max(landBottom[i], line);
+      }
+      landing |= bit;
+    }
+  }
+
   @Override
   public void beforeExecution(Instruction instruction) {
+    if (landing != 0 && frame.getAsInt() != landingFrame)
+      closeTheLanding();
     pc = state.getPc().read();
     sp = stackPointer.read();
     if (expected >= 0 && pc != expected && pc != (expected & 0xffff)) {
@@ -1373,6 +1427,8 @@ public final class KeyFlow implements ExecutionListener {
       keepsTheLayout = copyGap[pc] == gap;
       if (!keepsTheLayout && copyGap[pc] >= 0 && onTheScreen(address) && !onTheScreen(origin) && memReach[origin] != null)
         noAxis = (memReach[origin][0] | memReach[origin][1]) & ~KEYS;
+      if (noAxis != 0 && address < 0x5800 && reachedIn[origin] == frame.getAsInt())
+        land(noAxis, address);
       copyGap[pc] = gap;
     }
     long[] area = !keepsTheLayout || memReach[origin] == null ? new long[2] : memReach[origin].clone();
@@ -1383,6 +1439,7 @@ public final class KeyFlow implements ExecutionListener {
             if (half * 8 + b < 13)
               area[half * 8 + b < 5 ? 0 : 1] |= regKeys[pair[1 - half] * 8 + b];
     memReach[address] = ((area[0] | area[1]) & ~KEYS) != 0 ? area.clone() : null;
+    reachedIn[address] = frame.getAsInt();
     memArea[address] = carried;
     memSplit[address] = memReach[address] == null || address < 0x5B00 ? null : split(info);
     long squares = noAxis;

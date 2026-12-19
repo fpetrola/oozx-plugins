@@ -458,6 +458,23 @@ public interface Trace {
   }
 
   /**
+   * Where on the screen the bytes a cell brought by a copy with no axis fell in a frame: the box of the bitmap they reached,
+   * from the leftmost column (0-31) and the topmost line of pixels (0-191) to the rightmost and the lowest, with the value
+   * the cell held as the frame ended. One for each frame that landed otherwise than the last one of that cell.
+   */
+  record Landed(int frame, int cell, int value, int column, int line, int right, int bottom) {
+    /** a box of one byte. */
+    public Landed(int frame, int cell, int value, int column, int line) {
+      this(frame, cell, value, column, line, column, line);
+    }
+  }
+
+  /** where the cells that arrive only as squares landed, when the trace followed the keys; none otherwise. */
+  default java.util.List<Landed> landed() {
+    return java.util.List.of();
+  }
+
+  /**
    * What those bytes of memory held, whoever wrote them: {@code {frame, value of each}}, one for each frame that found
    * any of them changed, in order. Empty when the trace cannot replay.
    */

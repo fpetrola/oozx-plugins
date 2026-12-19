@@ -19,6 +19,7 @@
 package com.fpetrola.z80.analysis;
 
 import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.Landed;
 import com.fpetrola.z80.method.Trace.ScreenReach;
 
 import java.util.List;
@@ -30,6 +31,7 @@ public final class KeyedTrace extends AnalysisTrace {
   private final List<ScreenReach> screenReaches;
   private final Function<int[], List<int[]>> held;
   private final Function<int[], List<Played>> played;
+  private final List<Landed> landed;
 
   public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<ScreenReach> screenReaches) {
     this(db, keyWrites, screenReaches, cells -> List.of());
@@ -42,7 +44,14 @@ public final class KeyedTrace extends AnalysisTrace {
 
   /** {@code played} tells every frame with the keys the game was told were held: {@link KeyTrace#played}. */
   public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<ScreenReach> screenReaches, Function<int[], List<int[]>> held, Function<int[], List<Played>> played) {
+    this(db, keyWrites, screenReaches, held, played, List.of());
+  }
+
+  /** {@code landed} tells where what came with no axis fell on the screen: {@link KeyTrace.Reached#landed}. */
+  public KeyedTrace(AnalysisDB db, List<KeyWrite> keyWrites, List<ScreenReach> screenReaches, Function<int[], List<int[]>> held, Function<int[], List<Played>> played,
+                    List<Landed> landed) {
     super(db);
+    this.landed = landed;
     this.held = held;
     this.played = played;
     this.keyWrites = keyWrites;
@@ -66,7 +75,13 @@ public final class KeyedTrace extends AnalysisTrace {
 
   /** The keys of a recording, followed through all it plays. */
   public static KeyedTrace of(KeyTrace keys) {
-    return new KeyedTrace(new AnalysisDB(), keys.writes(), keys.screenReaches().reaches(), keys::held, keys::played);
+    KeyTrace.Reached reached = keys.screenReaches();
+    return new KeyedTrace(new AnalysisDB(), keys.writes(), reached.reaches(), keys::held, keys::played, reached.landed());
+  }
+
+  @Override
+  public List<Landed> landed() {
+    return landed;
   }
 
   @Override
