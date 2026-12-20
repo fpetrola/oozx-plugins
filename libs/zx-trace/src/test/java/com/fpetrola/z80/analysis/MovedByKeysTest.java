@@ -230,6 +230,81 @@ class MovedByKeysTest {
     assertEquals(List.of(), writes.stream().filter(w -> w.address() == 0x9000 && !w.self()).toList());
   }
 
+  /**
+   * Draconus: 63BC is copied from ED81 every frame and then shifted (the second piece of the sprite, 0x11 above): the shift
+   * is no step of its own, for the value it starts from was just given to it, and it keeps the keys of the cell it came from.
+   */
+  @Test
+  void aCellCopiedFromAnotherEveryFrameAndShiftedIsNoCandidateAndKeepsTheKeysOfItsSource() {
+    int[] program = {
+        0x01, 0xFE, 0xFB,       // 8000 LD BC,FBFE
+        0xED, 0x78,             // 8003 IN A,(C)
+        0xE6, 0x01,             // 8005 AND 1         Q
+        0x20, 0x07,             // 8007 JR NZ,8010
+        0x3A, 0x00, 0x90,       // 8009 LD A,(9000)   the cell
+        0x3C,                   // 800C INC A
+        0x32, 0x00, 0x90,       // 800D LD (9000),A
+        0x3A, 0x00, 0x90,       // 8010 LD A,(9000)
+        0x32, 0x00, 0x91,       // 8013 LD (9100),A   copied to work on
+        0x3A, 0x00, 0x91,       // 8016 LD A,(9100)
+        0xD6, 0x11,             // 8019 SUB 11
+        0x32, 0x00, 0x91,       // 801B LD (9100),A   and shifted
+        0x18, 0xE0};            // 801E JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    List<KeyWrite> shifted = writes.stream().filter(w -> w.address() == 0x9100 && w.pc() == 0x801B).toList();
+    assertTrue(!shifted.isEmpty(), writes.toString());
+    assertTrue(shifted.stream().noneMatch(KeyWrite::self), shifted.toString());
+    assertTrue(shifted.stream().allMatch(w -> (w.keys() & Q) != 0), shifted.toString());
+    assertTrue(moved(writes, "moved_by_key").stream().noneMatch(m -> m.contains("@37120")), moved(writes, "moved_by_key").toString());
+  }
+
+  /** a shot: given the place of another cell once, and from then on moved by the key in its place, is itself from its second step. */
+  @Test
+  void aCellGivenAnotherValueOnceAndThenMovedByTheKeyIsItselfFromItsSecondStep() {
+    int[] program = {
+        0x3A, 0x00, 0x92,       // 8000 LD A,(9200)   done once?
+        0xB7,                   // 8003 OR A
+        0x20, 0x0A,             // 8004 JR NZ,8010
+        0x3C,                   // 8006 INC A
+        0x32, 0x00, 0x92,       // 8007 LD (9200),A
+        0x3A, 0x00, 0x90,       // 800A LD A,(9000)   the other cell
+        0x32, 0x00, 0x91,       // 800D LD (9100),A   given to the shot once
+        0x01, 0xFE, 0xFB,       // 8010 LD BC,FBFE
+        0xED, 0x78,             // 8013 IN A,(C)
+        0xE6, 0x01,             // 8015 AND 1         Q
+        0x20, 0x04,             // 8017 JR NZ,801D
+        0x21, 0x00, 0x91,       // 8019 LD HL,9100
+        0x34,                   // 801C INC (HL)      the shot moves in its place
+        0x18, 0xE1};            // 801D JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    List<Boolean> selves = writes.stream().filter(w -> w.address() == 0x9100 && w.pc() == 0x801C).map(KeyWrite::self).toList();
+    assertEquals(false, selves.get(0), writes.toString());
+    assertTrue(selves.size() > 2 && selves.subList(1, selves.size()).stream().allMatch(b -> b), selves.toString());
+  }
+
+  /** a constant is given by no cell: a cell set to one and moved by the key is itself from its first step. */
+  @Test
+  void aCellSetToAConstantAndMovedByTheKeyIsItselfFromItsFirstStep() {
+    int[] program = {
+        0x3A, 0x00, 0x92,       // 8000 LD A,(9200)   done once?
+        0xB7,                   // 8003 OR A
+        0x20, 0x09,             // 8004 JR NZ,800F
+        0x3C,                   // 8006 INC A
+        0x32, 0x00, 0x92,       // 8007 LD (9200),A
+        0x3E, 0x05,             // 800A LD A,5
+        0x32, 0x00, 0x91,       // 800C LD (9100),A   a constant
+        0x01, 0xFE, 0xFB,       // 800F LD BC,FBFE
+        0xED, 0x78,             // 8012 IN A,(C)
+        0xE6, 0x01,             // 8014 AND 1         Q
+        0x20, 0x04,             // 8016 JR NZ,801C
+        0x21, 0x00, 0x91,       // 8018 LD HL,9100
+        0x34,                   // 801B INC (HL)
+        0x18, 0xE2};            // 801C JR 8000
+    List<KeyWrite> writes = follow(program, only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0), only(0xFBFE, -1), only(0xFBFE, 0));
+    List<Boolean> selves = writes.stream().filter(w -> w.address() == 0x9100 && w.pc() == 0x801B).map(KeyWrite::self).toList();
+    assertTrue(!selves.isEmpty() && selves.stream().allMatch(b -> b), writes.toString());
+  }
+
   @Test
   void aBlockMoveCarriesTheKeysOfEachByteNotOfTheRegistersItAdvances() {
     int[] program = {

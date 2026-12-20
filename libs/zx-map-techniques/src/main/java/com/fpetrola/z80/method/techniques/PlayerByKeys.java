@@ -85,8 +85,7 @@ public final class PlayerByKeys implements Technique {
         positions.putIfAbsent(f.lo(), axis);
         for (int b = f.lo(); b <= f.hi(); b++)
           owner.putIfAbsent(b, f.lo());
-        if (String.valueOf(f.proof().evidence().get("landed")).contains("screen_column")
-            || String.valueOf(f.proof().evidence().get("confirmed")).contains("screen_column"))
+        if (names(f, "landed", "screen_column") || names(f, "confirmed", "screen_column"))
           onTheLine.add(f.lo());
         java.util.regex.Matcher sum = SUM.matcher(f.proof().reason());
         if (axis.equals("x") && sum.find())
@@ -161,6 +160,11 @@ public final class PlayerByKeys implements Technique {
         across.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum(),
         down.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum())));
     return report;
+  }
+
+  /** whether the evidence of the fact under {@code key} names {@code axis}: "screen_column", "screen_row" or both. */
+  private static boolean names(Fact f, String key, String axis) {
+    return f.proof().evidence().get(key) instanceof String said && java.util.Arrays.asList(said.split(" ")).contains(axis);
   }
 
   /** None is proven: each is the best of those there were. */

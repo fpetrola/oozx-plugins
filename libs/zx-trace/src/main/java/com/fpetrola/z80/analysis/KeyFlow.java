@@ -120,6 +120,8 @@ public final class KeyFlow implements ExecutionListener {
   private final int[] memHops = new int[0x10000];
   /** where a byte pushed came from, so that what is popped is still the cell it was loaded from. */
   private final int[] memOrigin = new int[0x10000];
+  /** whether the byte holds a value a copy from another cell just gave it, not yet one of its own. */
+  private final boolean[] given = new boolean[0x10000];
   /** the other cell of a byte pushed: a sum saved while something else runs is still the sum. */
   private final Other[] memOther = new Other[0x10000];
   private final long[] memWritten = new long[0x10000];
@@ -1547,10 +1549,18 @@ public final class KeyFlow implements ExecutionListener {
     return IntStream.range(0, cells.length).filter(i -> (places >> Keys.COUNT + i & 1) == 1).mapToObj(i -> cells[i]).toList();
   }
 
+  /**
+   * whether the byte stored at {@code address} comes from its own value: a step of its own. A value a copy from another cell
+   * just gave it is not its own yet: taken and changed in its place -a working copy of a coordinate shifted to draw another
+   * piece of a sprite, as Draconus does with 63BC from ED81- it is still the other's, and keeps that one's keys. It stops being
+   * given at the first change made to it in its place: from then on the cell moves by itself (a shot set at the player once,
+   * then flying with the key). A constant is no other cell's value: a byte set to one is its own from its first step.
+   */
   private boolean keeps(int address, int origin) {
-    boolean self = descends(origin, address);
+    boolean back = descends(origin, address), self = back && !given[address];
     if (origin != address)
-      memOrigin[address] = self ? -1 : origin;
+      memOrigin[address] = back ? -1 : origin;
+    given[address] = !back && origin >= 0;
     return self;
   }
 

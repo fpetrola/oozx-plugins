@@ -137,6 +137,22 @@ class PlayerByKeysTest {
         new ScreenReach(0x8300, false, List.of(LATE), List.of(Y), List.of(), 10)).get("x"));
   }
 
+  /**
+   * King's Valley: F275, the column the screen confirms, tells clearly less of the keys than F274 (0.636 bits against 0.834),
+   * and is still the X: the confirmation chooses among the columns before what they tell does. (A guard against a confirmed
+   * one far below would change this.)
+   */
+  @Test
+  void aConfirmedXThatTellsClearlyLessIsStillTheX() {
+    Fact confirmed = Fact.of(7, "moved by keys", "position_x", "position@" + HALF, HALF, HALF, Proof.ambiguous("by its address").with("confirmed", "screen_column"));
+    assertEquals(HALF, chosen(Blackboard.of(List.of(position("x", X), confirmed, position("y", Y))),
+        new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), 900),
+        new ScreenReach(0x8300, false, List.of(HALF), List.of(Y), List.of(), 900)).get("x"));
+    assertEquals(X, chosen(Blackboard.of(List.of(position("x", X), position("x", HALF), position("y", Y))),
+        new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), 900),
+        new ScreenReach(0x8300, false, List.of(HALF), List.of(Y), List.of(), 900)).get("x"), "unconfirmed, the one that tells more");
+  }
+
   @Test
   void withNoPositionNothingIsSaid() {
     assertTrue(new PlayerByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), List.of(), List.of())), Blackboard.EMPTY).facts().isEmpty());

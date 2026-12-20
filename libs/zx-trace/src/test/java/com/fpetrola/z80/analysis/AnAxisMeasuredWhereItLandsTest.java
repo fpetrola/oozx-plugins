@@ -219,4 +219,14 @@ class AnAxisMeasuredWhereItLandsTest {
     assertEquals("position_x", y.type());
     assertFalse(y.proof().evidence().containsKey("confirmed"));
   }
+
+  /** a row by the address that lands along a column line is not confirmed either: the line names another axis. */
+  @Test
+  void aRowByTheAddressLandingOnAColumnLineIsNotConfirmed() {
+    Game game = walking(true);
+    game.reaches.add(new ScreenReach(0x9000, false, List.of(), List.of(X), List.of(), 50));
+    Fact x = moved(game).stream().filter(f -> f.type().startsWith("position_") && f.lo() == X).findFirst().orElseThrow();
+    assertEquals("position_y", x.type());
+    assertFalse(x.proof().evidence().containsKey("confirmed"));
+  }
 }
