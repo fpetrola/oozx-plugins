@@ -15,8 +15,8 @@
 | T1 | Pieza 3 (C): las teclas valen solo en los cuadros en que el juego las leyó | ✅ Aprobada y commiteada |
 | T2 | Pieza 1 (A): la copia que no conserva la forma lleva los lugares como squares sin eje | ✅ Aprobada y commiteada |
 | T3 | Pieza 2, primera mitad: anotar dónde cae (`Landed`) y elegir la cuenta del eje | ✅ Aprobada y commiteada (Y de Draconus pendiente) |
-| T4 | Pieza 2, segunda mitad: eje medido donde cae en `MovedByKeys` y `PlayerByKeys` | 🔍 En revisión (sin commit) |
-| T5 | Cierre: los 14 completos, `KeysOfTheGamesTest`, en vivo y notas | ⬜ Pendiente |
+| T4 | Pieza 2, segunda mitad: eje medido donde cae en `MovedByKeys` y `PlayerByKeys` | ✅ Aprobada y commiteada (52892c1) |
+| T5 | Cierre: los 14 completos, `KeysOfTheGamesTest`, en vivo y notas | ✅ Hecha (961bdec); quedan decisión del resguardo y candidatas de pila en Abu Simbel |
 
 ## Notas
 - En este archivo, una sola tabla: el monitor toma como fila toda línea que empiece con una barra vertical.
@@ -243,3 +243,38 @@ Limpiar lo que se anota en `KeyFlow` (la caja de `Landed` cuenta solo los bytes 
 | JSW | 85D3 bien | 85CF bien | 0,105 | 4 | 35 |
 
 - King's Valley: confirmadas F275 (columna), F2D7 (columna), F36E (columna) y F273 (fila). Draconus: la regla deja fuera a ED7E (sin línea), así que ED80 ya no gana por el desempate sino por la confirmación. La Y de Draconus (63BC contra ED81) sigue en investigación; esta regla no la cambia.
+
+## Tras T4 (52892c1): lo que se copió no es paso propio (2026-12-19), sin commit
+- `KeyFlow.keeps` con `boolean[] given` (arreglo de la oruga, `keeps/kf4`): una escritura que parte del valor que una copia de otra celda acaba de darle no es paso propio y conserva las teclas de la fuente. Prueba `MovedByKeysTest.aCellCopiedFromAnotherEveryFrameAndShiftedIsNoCandidateAndKeepsTheKeysOfItsSource` (falla sin el arreglo; las de 192-230 siguen).
+- De la revisión de T4: `aRowByTheAddressLandingOnAColumnLineIsNotConfirmed`, `aConfirmedXThatTellsClearlyLessIsStillTheX` (fija el caso King's Valley; cambiará si Fernando pide un resguardo) y `PlayerByKeys.names(...)` en lugar de `String.valueOf(...).contains`.
+- Sondas de la oruga copiadas a `sondas-flujo/draconus-teclas/keeps/` (`src/Sonda*.java`, `kf4/`, `sonda-*.txt`).
+- Suites: zx-map-techniques 98, zx-trace 284 (1 salteada), verdes.
+- `tb4d` (clases de este árbol, `preparar-tb4b.sh tb4d`, 8000 cuadros, ~1 h 50): **ninguna elección empeora**.
+
+| Juego | X | Y | Bits de la X | Candidatas (base) | Segundos |
+|---|---|---|---|---|---|
+| Draconus | ED80 | **ED81** (antes 63BC) | 0,419 | 15 (tb4c 18) | 400 |
+| King's Valley | F275 bien | F273 bien | 0,636 | 35 (35) | 478 |
+| Three Weeks | 6CB6 bien | 6CB7 bien | 0,919 | 13 (13) | ~510 |
+| Jack the Nipper II | 88E2 bien | 88E3 bien | 0,831 | 14 (15) | 287 |
+| JSW | 85D3 bien | 85CF bien | 0,105 | 4 (4) | 34 |
+| Saboteur | 9C41 bien | 9C40 bien | 0,617 | 33 (tb2 33) | 93 |
+| Exolon | 82F5 bien | 82F6 bien | 0,613 | 196 (tb1 200) | 490 |
+| Abu Simbel | 976E bien | 9786 bien | 0,343 | 17 (tb0 13) | 94 |
+| Dynamite Dan | C873 bien | C872 bien | 0,057 | 75 (tb1 76) | 154 |
+| Terramex | 5B04 bien | 5B05 bien | 0,846 | 7 (tb2 7) | 76 |
+| Uwol | CBF0 bien | **CBF2 bien** (tb2 CB47 otra) | 0,284 | 17 (tb2 31) | 176 |
+
+- Draconus: salen 63AF, 63BC y ED7E de candidatas; ED81 fila 1 547 036 (antes 1 433 319). Ni ED91 ni B5x3 aparecen como candidatas.
+- Pendiente: Abu Simbel gana 4 candidatas (13 → 17, contra tb0; sin líneas POS en la base, no se separó si es por keeps o por T4). Sin cambio de elección. Switchblade no se midió.
+
+### Arreglo de keeps, revisión (2026-12-20), sin commit
+- Pruebas nuevas en `MovedByKeysTest`: `aCellGivenAnotherValueOnceAndThenMovedByTheKeyIsItselfFromItsSecondStep` (disparo: dado una vez, propio desde el segundo paso; mata `given[address] |= …`) y `aCellSetToAConstantAndMovedByTheKeyIsItselfFromItsFirstStep` (mata `given[address] = !back`). Las dos mutaciones verificadas: cada una tumba su prueba y nada más. Ojo para pruebas así: hay que alternar apretar/soltar (una tecla apretada siempre no mueve nada).
+- Javadoc de `keeps` completo: el valor dado deja de serlo al primer cambio en su lugar; una constante no cuenta como dada; ejemplo general (copia de trabajo de una coordenada) con Draconus como caso.
+- Suites: zx-map-techniques 98, zx-trace 286 (1 salteada), verdes. `KeysOfTheGamesTest` (JSW y Dynamite Dan; no trae Draconus): 2/2 verdes, 288 s.
+- **Límites conocidos de keeps**:
+  - (a) Un segundo corrimiento en el mismo cuadro cuenta como paso propio vacío y corta las teclas de la fuente. Regla general posible: que deje de ser dado cuando conserva su valor de una lectura de teclas a la siguiente, no al primer cambio.
+  - (b) Una celda que cada cuadro recibe un valor ajeno y después se mueve en su lugar pierde todos sus pasos propios.
+- T5, mediciones:
+  - Switchblade (`tb4e`, 8000): 5D01/5D00 bien, 35 candidatas (tb2 35), 127 s. Sin cambios.
+  - Abu Simbel: con HEAD 52892c1 (`clases-t52`, sin keeps) 13 candidatas; con keeps (tb4d) 17. **Las 4 netas vienen del arreglo de keeps**: entran FEEF (x), FF02 (y), FF03 (x), FF16 (y), FF17 (x), todas en la zona de la pila y con `told` ≤ 0,038; sale 97DE (x, 0,022). La elección (976E/9786, 0,343) no cambia. Los bytes de la pila pasan por el camino de PUSH/POP (`memOrigin` en KeyFlow.java ~1220, que no toca `given`): a mirar si sobran.
