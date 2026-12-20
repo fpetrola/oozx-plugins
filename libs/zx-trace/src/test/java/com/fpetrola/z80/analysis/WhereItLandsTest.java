@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Where on the screen what a copy brings with no axis falls, frame by frame: the column and the line of pixels. */
+/** Where on the screen what a copy brings with no axis falls, pass by pass of the copy: the column and the line of pixels. */
 class WhereItLandsTest {
   /** both rows of the buffer cleared: 9800-9803 and 981E-9821. */
   static final int[] CLEAR = {0x21, 0x00, 0x98, 0x36, 0x00, 0x2C, 0x36, 0x00, 0x2C, 0x36, 0x00, 0x2C, 0x36, 0x00,
@@ -120,5 +120,76 @@ class WhereItLandsTest {
     assertEquals(List.of(a, b), reached.landed());
     assertEquals(2, reached.reaches().size());
     assertEquals(List.of(), new KeyTrace.Reached(List.of(), 0).landed());
+  }
+
+  /** a toggle at 9100: the first part runs in one frame and the second in the next, as a loop not tied to the frame. */
+  static final int[] TOGGLE = {0x3A, 0x00, 0x91, 0xEE, 0x01, 0x32, 0x00, 0x91}; // LD A,(9100), XOR 1, LD (9100),A
+  static final IntUnaryOperator[] TWICE = {PRESS, NONE, NONE, NONE, PRESS, NONE, NONE, NONE, PRESS, NONE, NONE, NONE};
+
+  static int[] join(int[]... parts) {
+    return java.util.stream.Stream.of(parts).flatMapToInt(java.util.Arrays::stream).toArray();
+  }
+
+  @Test
+  void aSpriteDrawnInTwoFramesAndCopiedAfterLandsWhole() {
+    int[] bottom = {0x3A, 0x00, 0x90, 0xE6, 0x03, 0xC6, 0x1E, 0x6F, 0x26, 0x98, 0x36, 0xFF}; // the byte a row of the buffer down
+    int[] top = join(CLEAR, AT_THE_COLUMN);
+    int[] second = join(bottom, TWO_ROWS_OF_LDI);
+    int[] body = join(TOGGLE, new int[]{0x28, top.length + 2}, top, new int[]{0x18, second.length}, second);
+    List<Landed> landed = flow(program(body), TWICE).landed();
+    assertTrue(landed.size() >= 3, landed.toString());
+    for (Landed l : landed.subList(1, landed.size())) { // the first copy of each instruction brings nothing
+      assertEquals(0, l.line(), landed.toString());
+      assertEquals(1, l.bottom(), landed.toString());
+      assertEquals(l.value() & 3, l.column(), landed.toString());
+      assertEquals(l.column(), l.right(), landed.toString());
+      assertEquals(1, l.frame() % 2, landed.toString()); // copied in the frame the bottom is drawn
+    }
+  }
+
+  @Test
+  void aCopyThatCrossesTheChangeOfFrameLandsAsOneBox() {
+    int[] tall = {0x7D, 0xC6, 0x1E, 0x6F, 0x36, 0xFF};
+    int[] first = join(CLEAR, AT_THE_COLUMN, tall, new int[]{0x21, 0x00, 0x98, 0x11, 0x00, 0x40}); // the first row of the buffer to 4000
+    int[] second = {0x21, 0x1E, 0x98, 0x11, 0x00, 0x41};                                          // the second to 4100, the next frame
+    int[] copy = {0xED, 0xA0, 0xED, 0xA0, 0xED, 0xA0, 0xED, 0xA0};
+    int[] body = join(TOGGLE, new int[]{0x28, first.length + 2}, first, new int[]{0x18, second.length}, second, copy);
+    List<Landed> landed = flow(program(body), TWICE).landed();
+    assertTrue(landed.size() >= 3, landed.toString());
+    for (Landed l : landed.subList(1, landed.size())) { // the first pass: each instruction's first copy brings nothing
+      assertEquals(0, l.line(), landed.toString());
+      assertEquals(1, l.bottom(), landed.toString());
+      assertEquals(l.value() & 3, l.column(), landed.toString());
+      assertEquals(l.column(), l.right(), landed.toString());
+      assertEquals(0, l.frame() % 2, landed.toString()); // noted at the frame the pass started
+    }
+  }
+
+  /** the second row of the buffer to 4100 first and then the first to 4000: the copy goes up the screen. */
+  static final int[] TWO_ROWS_UP = {0x21, 0x1E, 0x98, 0x11, 0x00, 0x41, 0x06, 0x02, // LD HL,981E, LD DE,4100, LD B,2
+      0xC5, 0xED, 0xA0, 0xED, 0xA0, 0xED, 0xA0, 0xED, 0xA0,                         // PUSH BC, LDI x4
+      0xEB, 0x01, 0xFC, 0xFE, 0x09, 0xEB, 0x01, 0xDE, 0xFF, 0x09, 0xC1, 0x10, 0xEA}; // DE -= 104, HL -= 22, POP BC, DJNZ
+
+  @Test
+  void aCopyThatGoesUpTheScreenLandsAsOneBox() {
+    int[] tall = {0x7D, 0xC6, 0x1E, 0x6F, 0x36, 0xFF};
+    List<Landed> landed = flow(program(CLEAR, AT_THE_COLUMN, tall, TWO_ROWS_UP), STEPS).landed();
+    assertTrue(landed.size() >= 3, landed.toString());
+    for (Landed l : landed.subList(1, landed.size())) {
+      assertEquals(0, l.line(), landed.toString());
+      assertEquals(1, l.bottom(), landed.toString());
+      assertEquals(l.value() & 3, l.column(), landed.toString());
+      assertEquals(l.column(), l.right(), landed.toString());
+    }
+  }
+
+  @Test
+  void theLastPassIsNotedWhenTheLandingsAreAskedFor() {
+    KeyFlow flow = flow(program(CLEAR, AT_THE_COLUMN, TWO_ROWS_OF_LDI), STEPS);
+    List<Landed> landed = flow.landed();
+    Landed last = landed.get(landed.size() - 1);
+    assertEquals(STEPS.length - 1, last.frame(), landed.toString()); // the pass of the last frame, never followed by another
+    assertEquals(last.value() & 3, last.column(), landed.toString());
+    assertEquals(landed, flow.landed());
   }
 }

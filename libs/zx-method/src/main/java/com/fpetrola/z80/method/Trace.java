@@ -458,9 +458,11 @@ public interface Trace {
   }
 
   /**
-   * Where on the screen the bytes a cell brought by a copy with no axis fell in a frame: the box of the bitmap they reached,
-   * from the leftmost column (0-31) and the topmost line of pixels (0-191) to the rightmost and the lowest, with the value
-   * the cell held as the frame ended. One for each frame that landed otherwise than the last one of that cell.
+   * Where on the screen the bytes a cell brought by a copy with no axis fell in a pass of the copy -until the copy lands
+   * again on a byte it already copied to, which may be in the next frame-: the box of the bitmap they reached, from the
+   * leftmost column (0-31) and the topmost line of pixels (0-191) to the rightmost and the lowest, with the value the cell
+   * held at its last copy in the pass, and the frame of the first copy of the pass. One for each pass that landed otherwise
+   * than the last one of that cell.
    */
   record Landed(int frame, int cell, int value, int column, int line, int right, int bottom) {
     /** a box of one byte. */

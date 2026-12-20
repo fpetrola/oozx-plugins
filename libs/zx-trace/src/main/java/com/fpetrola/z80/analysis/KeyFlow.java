@@ -192,14 +192,22 @@ public final class KeyFlow implements ExecutionListener {
   /** how far the last byte each instruction copied landed from where it came. */
   private final int[] copyGap = new int[0x10000];
   private final Map<ScreenReach, Long> reaches = new LinkedHashMap<>();
-  /** of the frame being played, for each place brought as squares to the bitmap: the box it fell on; and what was noted last per place. */
-  private final int[] landColumn = new int[PLACES], landLine = new int[PLACES], landRight = new int[PLACES], landBottom = new int[PLACES];
+  /** of the pass of the copy being made, for each place brought as squares to the bitmap: the box it fell on; and what was noted last per place. */
+  private final int[] landColumn = new int[PLACES], landLine = new int[PLACES], landRight = new int[PLACES], landBottom = new int[PLACES],
+      landValue = new int[PLACES];
   private final long[] lastLanded = new long[PLACES];
   private long landing;
-  private int landingFrame;
   private final List<Landed> landed = new ArrayList<>();
-  /** the frame each byte took what reached it: a byte of a buffer reached in an earlier frame is what is left of it, not where the cell is now. */
-  private final int[] reachedIn = new int[0x10000];
+  /**
+   * When each byte took what reached it and when it was last copied to the screen, counted in stores: a byte of a buffer
+   * copied again with nothing new since it was last copied is what is left of an earlier drawing, not where the cell is now.
+   */
+  private final long[] reachedAt = new long[0x10000], copiedAt = new long[0x10000];
+  private long storeCount;
+  /** for each byte of the bitmap, the pass of the copy that last landed on it; the pass being made, and the frame its first copy was made in. */
+  private final int[] passOf = new int[0x1800];
+  private int pass = 1, passFrame;
+  private boolean passStarted;
 
   /** the flow of the keys alone: no cell is followed to the screen. */
   public KeyFlow(State state, CodeMap map, IntSupplier frame) {
@@ -252,32 +260,54 @@ public final class KeyFlow implements ExecutionListener {
         e.getKey().vertical(), e.getKey().value(), e.getKey().squares(), e.getValue())).toList();
   }
 
-  /** where each cell brought with no axis fell, frame by frame: {@link Landed}. */
+  /** where each cell brought with no axis fell, pass by pass of the copy: {@link Landed}. */
   public List<Landed> landed() {
     closeTheLanding();
     return List.copyOf(landed);
   }
 
-  /** the frame ends for what landed in it: a cell is noted when its value, column or line differ from the last noted. */
+  /** the pass of the copy ends for what landed in it, noted at the frame of its first copy: a cell is noted when its value or its box differ from the last noted. */
   private void closeTheLanding() {
     for (long open = landing; open != 0; open &= open - 1) {
       int i = Long.numberOfTrailingZeros(open) - Keys.COUNT;
-      int value = mirror[cells[i]] & 0xff;
+      int value = landValue[i];
       long now = (long) value << 32 | landColumn[i] << 24 | landLine[i] << 16 | landRight[i] << 8 | landBottom[i];
       if (now != lastLanded[i]) {
         lastLanded[i] = now;
-        landed.add(new Landed(landingFrame, cells[i], value, landColumn[i], landLine[i], landRight[i], landBottom[i]));
+        landed.add(new Landed(passFrame, cells[i], value, landColumn[i], landLine[i], landRight[i], landBottom[i]));
       }
     }
     landing = 0;
   }
 
+  private static int lineOf(int address) {
+    return address >> 8 & 7 | address >> 2 & 0x38 | address >> 5 & 0xc0;
+  }
+
+  /**
+   * A copy from outside the screen to the bitmap, whatever it brings and whether it keeps the layout or not: the copies
+   * make passes, and a pass brings the box of each place together. The game's loop is not tied to the frame, so a pass may
+   * start in one frame and end in the next, and the box is closed by the pass, not by the frame: a pass ends when a copy
+   * lands on a byte of the bitmap already copied to in it, whatever the order of the copy (down or up the screen, along
+   * the addresses, one line). Every copy counts, even the first of an instruction, which brings nothing, so that a pass
+   * starts where the copy starts and not half way.
+   */
+  private void copiedToTheBitmap(int address) {
+    int at = address - 0x4000;
+    if (passOf[at] == pass) {
+      if (landing != 0)
+        closeTheLanding();
+      pass++;
+      passStarted = false;
+    }
+    if (!passStarted)
+      passFrame = frame.getAsInt();
+    passStarted = true;
+    passOf[at] = pass;
+  }
+
   private void land(long places, int address) {
-    int f = frame.getAsInt();
-    if (landing != 0 && f != landingFrame)
-      closeTheLanding();
-    landingFrame = f;
-    int column = address & 31, line = address >> 8 & 7 | address >> 2 & 0x38 | address >> 5 & 0xc0;
+    int column = address & 31, line = lineOf(address);
     for (long open = places & ~KEYS; open != 0; open &= open - 1) {
       long bit = open & -open;
       int i = Long.numberOfTrailingZeros(bit) - Keys.COUNT;
@@ -290,14 +320,13 @@ public final class KeyFlow implements ExecutionListener {
         landRight[i] = Math.max(landRight[i], column);
         landBottom[i] = Math.max(landBottom[i], line);
       }
+      landValue[i] = mirror[cells[i]] & 0xff; // the value of the cell as its bytes are copied, the last copy of the pass winning: the pass may end after it changed
       landing |= bit;
     }
   }
 
   @Override
   public void beforeExecution(Instruction instruction) {
-    if (landing != 0 && frame.getAsInt() != landingFrame)
-      closeTheLanding();
     pc = state.getPc().read();
     sp = stackPointer.read();
     if (expected >= 0 && pc != expected && pc != (expected & 0xffff)) {
@@ -1427,8 +1456,12 @@ public final class KeyFlow implements ExecutionListener {
       keepsTheLayout = copyGap[pc] == gap;
       if (!keepsTheLayout && copyGap[pc] >= 0 && onTheScreen(address) && !onTheScreen(origin) && memReach[origin] != null)
         noAxis = (memReach[origin][0] | memReach[origin][1]) & ~KEYS;
-      if (noAxis != 0 && address < 0x5800 && reachedIn[origin] == frame.getAsInt())
-        land(noAxis, address);
+      if (address < 0x5800 && onTheScreen(address) && !onTheScreen(origin)) {
+        copiedToTheBitmap(address);
+        if (noAxis != 0 && reachedAt[origin] > copiedAt[origin])
+          land(noAxis, address);
+        copiedAt[origin] = ++storeCount;
+      }
       copyGap[pc] = gap;
     }
     long[] area = !keepsTheLayout || memReach[origin] == null ? new long[2] : memReach[origin].clone();
@@ -1439,7 +1472,7 @@ public final class KeyFlow implements ExecutionListener {
             if (half * 8 + b < 13)
               area[half * 8 + b < 5 ? 0 : 1] |= regKeys[pair[1 - half] * 8 + b];
     memReach[address] = ((area[0] | area[1]) & ~KEYS) != 0 ? area.clone() : null;
-    reachedIn[address] = frame.getAsInt();
+    reachedAt[address] = ++storeCount;
     memArea[address] = carried;
     memSplit[address] = memReach[address] == null || address < 0x5B00 ? null : split(info);
     long squares = noAxis;
