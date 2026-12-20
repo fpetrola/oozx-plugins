@@ -37,7 +37,7 @@ class WaysOutTest {
   private final int[] memory = new int[0x10000];
   private final Timeline.Builder game = new Timeline.Builder("by hand", address -> memory[address]);
   private final List<String> expected = new ArrayList<>();
-  private int tick, margin, tall = 16;
+  private int tick, margin, tall = 16, scale = 1, offset;
   private boolean columnAsByte;
 
   /** Switchblade, played in part of the screen: they go out by the right, show up four pixels left of the next room and turn back before being on the screen. */
@@ -200,6 +200,188 @@ class WaysOutTest {
     sides();
   }
 
+  /**
+   * Exolon: the floor at the bottom of a room is come to once and walked along, a small share of the steps, as the player is
+   * mostly hopping higher up; it is still a row of the room. A fall past it and back, a step on each row, is not.
+   */
+  @Test
+  void aFloorWalkedAlongOnceAtAnEndIsARowOfTheRoom() {
+    room(1);
+    walk(8, 120, 100);
+    for (int hop = 0; hop < 40; hop++) {
+      climb(100, 0, -10);
+      climb(0, 100, 10);
+    }
+    climb(100, 150, 10);
+    walk(120, 240, 150);
+    climb(150, 170, 2);
+    climb(170, 150, -2);
+    assertEquals(150, waysOut(game.build()).reached()[3]);
+  }
+
+  /**
+   * Draconus: a tall player going out by the top is named by a byte that goes round past zero, 254 down to 232, more than a
+   * step above the room but still partly on the screen. Those are rows above the top, and the room is left when the player
+   * comes into the next one -drawn a few ticks later-, not when the byte went round.
+   */
+  @Test
+  void aTallPlayerGoingOutByTheTopIsAboveTheRoomUntilTheNextOne() {
+    tall = 32;
+    room(1);
+    walk(8, 120, 150);
+    for (int jump = 0; jump < 4; jump++) {
+      climb(150, 0, -10);
+      climb(0, 150, 10);
+    }
+    climb(150, 0, -2);
+    climb(254, 232, -2);
+    expected.add("up at " + tick);
+    at(120, 150);
+    stand(3);
+    room(2);
+    walk(120, 200, 150);
+    sides();
+  }
+
+  /**
+   * Jack the Nipper II: a player 26 high whose room reaches the top of the screen goes out by the top from row 16, more than
+   * fifteen rows under it, as the box is that high: a way out by the top is no further from it than the player is high.
+   */
+  @Test
+  void aTallPlayerGoesOutByTheTopFromLessThanItsHeightUnderIt() {
+    tall = 26;
+    room(1);
+    walk(8, 120, 150);
+    for (int jump = 0; jump < 4; jump++) {
+      climb(150, 0, -10);
+      climb(0, 150, 10);
+    }
+    climb(150, 18, -4);
+    climb(18, 16, -2);
+    leave("up", 2, 120, 150);
+    walk(120, 200, 150);
+    sides();
+  }
+
+  /**
+   * A room from row 40 down: the player put away at Y 0 while the next one is drawn is above where the game is played, not
+   * above the screen, and away; the room was left by the right.
+   */
+  @Test
+  void parkedAtRowZeroAboveARoomThatStartsLowerIsAway() {
+    parked(40, 150, 0);
+  }
+
+  /** rows twice the byte: put away at byte 130, row 260, past the bottom; the same byte gone round is no row above the top. */
+  @Test
+  void rowsTwiceTheByteParkedPastTheBottomAreAway() {
+    scale = 2;
+    parked(0, 75, 130);
+  }
+
+  /** rows of cells, eight pixels each: put away at cell 31, row 248, past the bottom, is away. */
+  @Test
+  void cellRowsParkedPastTheBottomAreAway() {
+    scale = 8;
+    room(1);
+    walk(8, 120, 18);
+    for (int jump = 0; jump < 4; jump++) {
+      climb(18, 0, -1);
+      climb(0, 18, 1);
+    }
+    walk(120, 240, 18);
+    expected.add("right at " + tick);
+    at(240, 31);
+    room(2);
+    at(240, 31);
+    stand(2);
+    at(8, 18);
+    walk(8, 100, 18);
+    sides();
+  }
+
+  /** walked through a room, put away at that Y while the next one is drawn, and walking on in it. */
+  private void parked(int top, int floor, int parkY) {
+    room(1);
+    walk(8, 120, floor);
+    for (int jump = 0; jump < 4; jump++) {
+      climb(floor, top, -5);
+      climb(top, floor, 5);
+    }
+    walk(120, 240, floor);
+    expected.add("right at " + tick);
+    at(240, parkY);
+    room(2);
+    at(240, parkY);
+    stand(2);
+    at(8, floor);
+    walk(8, 100, floor);
+    sides();
+  }
+
+  /**
+   * Rows above the top stepped onto again and again are rows of the room: the top moves up to them, and a player 32 high
+   * going out by it from row -30 comes in at row 112, a quarter of the room from its bottom, now 45 rows.
+   */
+  @Test
+  void rowsAboveTheTopSteppedOntoAgainAndAgainMoveTheTop() {
+    tall = 32;
+    room(1);
+    walk(8, 120, 150);
+    for (int hover = 0; hover < 3; hover++) {
+      climb(150, 0, -10);
+      for (int y : new int[]{246, 236, 226, 236, 246, 0})
+        at(memory[X], y);
+      climb(0, 150, 10);
+    }
+    climb(150, 0, -10);
+    for (int y : new int[]{246, 236, 226})
+      at(memory[X], y);
+    leave("up", 2, 120, 112);
+    walk(120, 200, 112);
+    sides();
+  }
+
+  /** Out by the bottom the player is no further from it than a step, however tall: 20 rows above it is inside the room. */
+  @Test
+  void aTallPlayerIsAStepFromTheBottomToGoOutByIt() {
+    tall = 32;
+    room(1);
+    walk(8, 120, 150);
+    for (int jump = 0; jump < 4; jump++) {
+      climb(150, 0, -10);
+      climb(0, 150, 10);
+    }
+    climb(150, 130, -2);
+    climb(130, 132, 2);
+    room(2);
+    at(memory[X], 4);
+    walk(120, 200, 4);
+    sides();
+  }
+
+  /**
+   * Draconus with ED80/ED81: along a corridor at Y 8 the row read is 264, the byte gone round past the bottom; the same
+   * byte names row 8, on the screen, and the corridor is left by its sides.
+   */
+  @Test
+  void aRowGoneRoundPastTheBottomThatNamesOneOnTheScreenIsThatRow() {
+    offset = 256;
+    room(1);
+    walk(8, 120, 8);
+    for (int jump = 0; jump < 4; jump++) {
+      climb(8, 98, 5);
+      climb(98, 8, -5);
+    }
+    walk(120, 240, 8);
+    leave("right", 2, 8, 8);
+    walk(8, 240, 8);
+    walk(240, 8, 8);
+    leave("left", 1, 240, 8);
+    walk(240, 100, 8);
+    sides();
+  }
+
   /** Zynaps: a ship that never takes a step tells no room, and the area where the game is played is still on the screen. */
   @Test
   void whoNeverStepsLeavesTheAreaOnTheScreen() {
@@ -238,7 +420,7 @@ class WaysOutTest {
       }
 
       public int[] box(int x, int y) {
-        return new int[]{columnAsByte ? x : Math.floorDiv(x, 8) + margin, 1, y, tall};
+        return new int[]{columnAsByte ? x : Math.floorDiv(x, 8) + margin, 1, y * scale + offset, tall};
       }
 
       public int[] trail(Timeline of, boolean ofTheRow) {

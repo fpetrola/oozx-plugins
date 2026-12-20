@@ -91,11 +91,16 @@ class RoomCellTest {
 
   /** three columns by two rows of rooms walked round and round -right along the top, down from the middle of the last, left along the bottom, up from the middle of the first-, with rests and turns as a person makes them. */
   private static Timeline theGrid(boolean drawings) {
+    return theGrid(drawings, new int[]{0, 1, 2, 1, 2, 3}, 8, 8);
+  }
+
+  /** the grid with these drawings for its rooms, the player that many lines high going up no higher than the top row, below zero going round as a byte. */
+  private static Timeline theGrid(boolean drawings, int[] drawn, int top, int high) {
     int[] memory = new int[0x10000], visits = new int[6];
     java.util.Random person = new java.util.Random(7);
-    int x = 2, y = 100, column = 0, row = 0, back = 0;
+    int x = 2, y = top < 8 ? top : 100, column = 0, row = 0, back = 0;
     long turned = 0;
-    enterGrid(memory, column, row, visits, drawings);
+    enterGrid(memory, column, row, visits, drawings, drawn);
     Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
     for (int tick = 0; tick < 6000; tick++) {
       long way = row == 0 ? column < 2 || x < 15 ? RIGHT : DOWN : column > 0 || x > 15 ? LEFT : UP;
@@ -105,29 +110,33 @@ class RoomCellTest {
       }
       long keys = person.nextInt(5) == 0 ? 0 : back > 0 ? turned : way;
       back = Math.max(0, back - 1);
-      draw(memory, x, y, 0);
-      if ((keys & RIGHT) != 0 && ++x > 29 && column < 2) { enterGrid(memory, ++column, row, visits, drawings); x = 1; }
-      if ((keys & LEFT) != 0 && --x < 1 && column > 0) { enterGrid(memory, --column, row, visits, drawings); x = 29; }
-      if ((keys & DOWN) != 0 && (y += 2) > 176 && row < 1) { enterGrid(memory, column, ++row, visits, drawings); y = 40; }
-      if ((keys & UP) != 0 && (y -= 2) < 8 && row > 0) { enterGrid(memory, column, --row, visits, drawings); y = 140; }
+      draw(memory, x, y, 0, high);
+      if ((keys & RIGHT) != 0 && ++x > 29 && column < 2) { enterGrid(memory, ++column, row, visits, drawings, drawn); x = 1; }
+      if ((keys & LEFT) != 0 && --x < 1 && column > 0) { enterGrid(memory, --column, row, visits, drawings, drawn); x = 29; }
+      if ((keys & DOWN) != 0 && (y += 2) > 176 && row < 1) { enterGrid(memory, column, ++row, visits, drawings, drawn); y = top < 8 ? 24 : 40; }
+      if ((keys & UP) != 0 && (y -= 2) < Math.min(top, 8) && row > 0) { enterGrid(memory, column, --row, visits, drawings, drawn); y = 140; }
       x = Math.max(1, Math.min(29, x));
-      y = Math.max(8, Math.min(176, y));
+      y = Math.max(Math.min(top, 8), Math.min(176, row == 0 && top < 8 && way != DOWN ? y - 2 : y));
       memory[X] = x;
-      memory[Y] = y;
-      draw(memory, x, y, tick + 2);
+      memory[Y] = y & 0xFF;
+      draw(memory, x, y, tick + 2, high);
       builder.sample(keys, tick, address -> memory[address]);
     }
     return builder.build();
   }
 
-  private static void enterGrid(int[] memory, int column, int row, int[] visits, boolean drawings) {
+  private static void enterGrid(int[] memory, int column, int row, int[] visits, boolean drawings, int[] drawn) {
     if (drawings) {
-      int drawing = new int[]{0, 1, 2, 1, 2, 3}[row * 3 + column];
+      int drawing = drawn[row * 3 + column];
       memory[ROOM] = row * 20 + column + 1;
       memory[DRAWING] = drawing;
       for (int line = 90; line < 106; line++)
         for (int at = 0; at < 32; at++)
           memory[address(at, line)] = (drawing * 29 + at * (drawing + 3) + line) & 0xFF | 1;
+      // what tells rooms drawn alike apart is near the top, where the player walks partly above the screen
+      for (int line = 4; line < 8; line++)
+        for (int at = 0; at < 32; at++)
+          memory[address(at, line)] = (memory[ROOM] * 13 + at * 7 + line) & 0xFF | 1;
       return;
     }
     memory[ROOM] = column + 4;
@@ -228,6 +237,17 @@ class RoomCellTest {
   @Test
   void theRoomInAGridWithHolesTellsItsDrawingAndWins() {
     assertEquals(List.of("9002 proven"), roomCell(theGrid(true)));
+  }
+
+  /**
+   * Draconus draws 6C, 6B and 6A alike, side by side along the top row, walked with the player partly above the top of the
+   * screen: Y goes round as a byte to 236, twenty rows up, with the player 24 high. Those are rows above the top, not a
+   * player put away: the rooms are left where they are, what tells them apart near the top is part of the room, and the
+   * room number wins over the drawing.
+   */
+  @Test
+  void neighboursDrawnAlikeWalkedAboveTheTopTellTheRoom() {
+    assertEquals(List.of("9002 proven"), roomCell(theGrid(true, new int[]{0, 0, 0, 1, 2, 3}, -20, 24)));
   }
 
   /**
@@ -459,7 +479,11 @@ class RoomCellTest {
 
   /** eight rows of one byte at the column and row, each row with its own pattern, another at every step; 0 rubs it out. */
   private static void draw(int[] memory, int column, int row, int step) {
-    for (int line = row; line < row + 8; line++)
+    draw(memory, column, row, step, 8);
+  }
+
+  private static void draw(int[] memory, int column, int row, int step, int high) {
+    for (int line = Math.max(0, row); line < row + high; line++)
       memory[address(column, line)] = step == 0 ? 0 : (step * 37 + (line - row) * 11 & 0x7F) | 0x80;
   }
 

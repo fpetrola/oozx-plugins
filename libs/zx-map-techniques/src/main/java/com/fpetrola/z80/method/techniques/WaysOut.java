@@ -29,6 +29,10 @@ import com.fpetrola.z80.method.Timeline;
  * <p>A known limit: the last step has to go towards the side left by. A player who steps back on the threshold before
  * leaving -column 0, then -1, -2 and back to -1, as 255, 254, 255- has last stepped away from it, and that way out is not
  * told. Draconus's recording never does: it goes 0, 255 and into the next room.
+ *
+ * <p>Another: a byte past the bottom that, gone round, names a row above the top with part of the player still on the
+ * screen is taken for that row. A tall player put away past the bottom -at Y 230 or so, while the next room is drawn- is
+ * taken as above the top, not away, in a room that reaches the top.
  */
 public final class WaysOut {
   /** Pixel bytes changed in a tick from which the whole screen was drawn again. */
@@ -39,12 +43,18 @@ public final class WaysOut {
    * falls, and the room would end there. Antiriad's lowest rows, 101..107, are stepped onto as seldom, and are lost too.
    */
   private static final int TIMES_AT_AN_END_ROW = 3;
-  /** the share of the player's steps taken on a row that makes it a row of the room however seldom it was stepped onto: a floor walked without a jump is come to once. */
+  /**
+   * the share of the player's steps taken on a row that makes it a row of the room however seldom it was stepped onto: a
+   * floor walked without a jump is come to once. So does a row walked along {@link #TIMES_AT_AN_END_ROW} steps more than
+   * it was come to, counted over the whole recording, not along one stay.
+   */
   private static final double SHARE_OF_A_ROW = 0.05;
+  /** the rows above the top a player partly on the screen can be at: no drawing of a player is taller. */
+  private static final int ABOVE = 64;
   /** The sides a room is walked out by, in the order every table of four is kept in: right, left, down, up. */
   public static final int[] ACROSS = {1, -1, 0, 0}, DOWN = {0, 0, 1, -1};
 
-  private final int[] column, row, area, reached, pixels;
+  private final int[] column, row, area, reached, pixels, tall;
   private final byte[] side;
   private final boolean[] left;
 
@@ -53,6 +63,7 @@ public final class WaysOut {
     column = new int[ticks];
     pixels = new int[ticks];
     row = new int[ticks];
+    tall = new int[ticks];
     side = new byte[ticks];
     left = new boolean[ticks];
     java.util.Arrays.fill(side, (byte) -1);
@@ -61,7 +72,15 @@ public final class WaysOut {
     for (int at = 0; at < ticks; at++) {
       int[] box = kept.box(xs[at], ys[at]);
       column[at] = box[0];
+      // a row past the bottom that the same byte, gone round, names on the screen or above the top with part of the player
+      // still on it is that row: Draconus going out by the top, its Y at 236 -twenty rows up- for a player 24 high, and
+      // with ED80/ED81 a corridor at Y 8 read as row 264
+      tall[at] = box[3];
       row[at] = box[2];
+      if (box[2] > 191) {
+        int above = kept.box(xs[at], ys[at] - 256)[2];
+        row[at] = above >= -ABOVE && above + tall[at] > 0 && above <= 191 ? above : box[2];
+      }
       for (int change = timeline.firstChange(at); change < timeline.firstChange(at + 1) && timeline.address(change) < 0x5800; change++)
         pixels[at]++;
       if (at > 0 && stepped(at) && onScreen(at)) {
@@ -93,7 +112,7 @@ public final class WaysOut {
     for (int at = 1; at < ticks; at++) {
       column[at] = threshold(column[at], kept.box(xs[at] - 256, ys[at])[0], least[0] - 2, least[0], most[0]);
       row[at] = threshold(row[at], kept.box(xs[at], ys[at] - 256)[2], least[1] - 16, least[1], most[1]);
-      if (column[at] < least[0] - 2 || column[at] > most[0] || row[at] < least[1] - 16 || row[at] > most[1]) {
+      if (column[at] < least[0] - 2 || column[at] > most[0] || row[at] < least[1] - 16 && !aboveTheScreen(at, least[1]) || row[at] > most[1]) {
         column[at] = column[at - 1];
         row[at] = row[at - 1];
         away[at] = true;
@@ -102,7 +121,9 @@ public final class WaysOut {
     int goingAcross = 0, goingDown = 0;
     int[] back = new int[ticks];
     for (int at = 1; at < ticks; at++) {
-      int sideways = leap(column[at - 1], column[at], least[0], most[0], 2), upOrDown = leap(row[at - 1], row[at], least[1], most[1], 15);
+      // out by the top the player is no further from it than they are high: a box 26 high whose room reaches the top leaves
+      // from row 16, Jack the Nipper II. The bottom keeps a step: what is drawn of the player hangs below its row, not above
+      int sideways = leap(column[at - 1], column[at], least[0], most[0], 2, 2), upOrDown = leap(row[at - 1], row[at], least[1], most[1], 15, Math.max(15, tall[at - 1]));
       // a way out is walked out by: the last step taken along it went towards the side left by
       sideways = sideways == goingAcross ? sideways : 0;
       upOrDown = upOrDown == goingDown ? upOrDown : 0;
@@ -177,23 +198,24 @@ public final class WaysOut {
 
   /**
    * the first and the last row the player stepped onto {@link #TIMES_AT_AN_END_ROW} times or more, or took
-   * {@link #SHARE_OF_A_ROW} of their steps on; null when none.
+   * {@link #SHARE_OF_A_ROW} of their steps on, or walked along {@link #TIMES_AT_AN_END_ROW} steps or more over the whole recording -Exolon's floor,
+   * come to once and walked along, where a fall past it is a step on each row-; null when none. Rows above the top count.
    */
   private int[] endRows(int ticks) {
-    int[] times = new int[192], steps = new int[192];
+    int[] times = new int[ABOVE + 192], steps = new int[ABOVE + 192];
     int all = 0;
     for (int at = 1; at < ticks; at++)
       if (stepped(at) && onScreen(at)) {
-        steps[row[at]]++;
+        steps[row[at] + ABOVE]++;
         all++;
-        times[row[at]] += row[at] != row[at - 1] ? 1 : 0;
+        times[row[at] + ABOVE] += row[at] != row[at - 1] ? 1 : 0;
       }
-    int first = 0, last = 191;
-    while (first < 192 && times[first] < TIMES_AT_AN_END_ROW && steps[first] < SHARE_OF_A_ROW * all)
+    int first = 0, last = ABOVE + 191;
+    while (first < ABOVE + 192 && times[first] < TIMES_AT_AN_END_ROW && steps[first] - times[first] < TIMES_AT_AN_END_ROW && steps[first] < SHARE_OF_A_ROW * all)
       first++;
-    while (last >= 0 && times[last] < TIMES_AT_AN_END_ROW && steps[last] < SHARE_OF_A_ROW * all)
+    while (last >= 0 && times[last] < TIMES_AT_AN_END_ROW && steps[last] - times[last] < TIMES_AT_AN_END_ROW && steps[last] < SHARE_OF_A_ROW * all)
       last--;
-    return first > last || all == 0 ? null : new int[]{first, last};
+    return first > last || all == 0 ? null : new int[]{first - ABOVE, last - ABOVE};
   }
 
   /** whether the whole screen was drawn again at this tick. */
@@ -207,7 +229,15 @@ public final class WaysOut {
   }
 
   private boolean onScreen(int at) {
-    return column[at] >= 0 && column[at] <= 31 && row[at] >= 0 && row[at] <= 191;
+    return column[at] >= 0 && column[at] <= 31 && row[at] >= -ABOVE && row[at] + tall[at] > 0 && row[at] <= 191;
+  }
+
+  /**
+   * whether the player is above the top of the screen, part of them still on it, in a room that reaches the top: a step
+   * past it, however far the row. Above a room that starts lower they are away.
+   */
+  private boolean aboveTheScreen(int at, int top) {
+    return row[at] < 0 && top <= 0 && row[at] + tall[at] > 0;
   }
 
   private boolean stepped(int at) {
@@ -218,13 +248,14 @@ public final class WaysOut {
    * +1 when the place goes from the far end of its range to the near one -left by the far side-, -1 the
    * other way, 0 otherwise, and when the player never went that way at all. A room is left where the
    * screen ends, no further from the end than a step -a cabin that takes the player away stands inside
-   * the room-; where the player comes in is looser, as games put them some way into the next room.
+   * the room-; where the player comes in is looser, as games put them some way into the next room. The near end is left
+   * from no further than nearStep.
    */
-  private static int leap(int from, int to, int least, int most, int step) {
+  private static int leap(int from, int to, int least, int most, int step, int nearStep) {
     int into = (most - least) / 4;
     if (Math.abs(to - from) <= step)
       return 0;
-    return from >= most - step && to <= least + into ? 1 : from <= least + step && to >= most - into ? -1 : 0;
+    return from >= most - step && to <= least + into ? 1 : from <= least + nearStep && to >= most - into ? -1 : 0;
   }
 
   /** whether a room was left at this tick, walked out of or not. */
