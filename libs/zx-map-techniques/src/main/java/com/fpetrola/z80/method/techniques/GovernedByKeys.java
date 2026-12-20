@@ -101,8 +101,11 @@ public final class GovernedByKeys implements Technique {
     for (int tick = 1, still = 0; tick < trail.length; tick++) {
       long keys = timeline.keys(tick);
       int step = line.at(trail[tick]) - line.at(trail[tick - 1]);
-      if (step != 0 && Long.bitCount(keys) == 1)
-        (step > 0 ? up : down)[Long.numberOfTrailingZeros(keys)]++;
+      // the step counts under every key held: Renegade's left and right come as CAPS SHIFT with 3 and with 4. A bit held
+      // all the way, or two keys held together, get the same steps, so their shares draw near and none stands apart
+      if (step != 0)
+        for (long held = keys; held != 0; held &= held - 1)
+          (step > 0 ? up : down)[Long.numberOfTrailingZeros(held)]++;
       if (still >= rest)
         for (int key = 0; key <= ANY; key++) {
           boolean wentDown = key == ANY ? tick % every == 0 : (keys >> key & 1) != 0 && (timeline.keys(tick - 1) >> key & 1) == 0;

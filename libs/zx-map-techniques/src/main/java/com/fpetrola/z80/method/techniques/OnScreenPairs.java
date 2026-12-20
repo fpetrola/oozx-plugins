@@ -67,7 +67,9 @@ public final class OnScreenPairs implements Technique {
           + " before and after where it says: the thing walks behind what is drawn in front of it. Dynamite Dan behind a"
           + " pillar or a tree trunk, Rex behind water or barrels: a few columns walked a step at a time"))
       .knob(Knob.of("far.box.most", 0.5, "how often the box moved to another column, or to another row, the cells took may change: measured 0.01 to"
-          + " 0.34 for what is really followed and 0.9 and more for cells that only move in big redraws"))
+          + " 0.34 for what is really followed and 0.9 and more for cells that only move in big redraws, with far boxes twice the"
+          + " size away; since 2026-12-20 a far box only has to touch none of the boxes the thing is in from the tick before to the"
+          + " end of the window, so what is drawn right beside the thing counts too -to be measured again-"))
       .frozenIn("CoordinatesTest");
 
   private final Screen.Remembered remembered = new Screen.Remembered();
@@ -179,12 +181,15 @@ public final class OnScreenPairs implements Technique {
         if (misses - behind > samples * (1 - DECL.knob("support.worth.keeping").value()) + 4)
           return null;
       }
+      // a far box touches none of the boxes the thing is in from the tick before to the last tick of the window the screen is
+      // looked in -it may take its next step inside it, and a box one column wide beside it would catch that step-. A tall thing in a band narrower than twice its height -Renegade's fighters,
+      // some 36 rows in a street of 77- has no box twice its height away, and has these
       int other = (int) ((tick * 7919L + 13) % ticks), farColumn = place(column, xs[other], 31), farRow = place(row, ys[other], 191);
-      if (Math.abs(farColumn - atColumn) >= 2 * column.size()) {
+      if (apart(column, xs, 31, farColumn, tick - 1, stays - 1)) {
         far[0]++;
         farHits[0] += screen.changedIn(tick, stays, farColumn, column.size(), atRow, row.size()) ? 1 : 0;
       }
-      if (Math.abs(farRow - atRow) >= 2 * row.size()) {
+      if (apart(row, ys, 191, farRow, tick - 1, stays - 1)) {
         far[1]++;
         farHits[1] += screen.changedIn(tick, stays, atColumn, column.size(), farRow, row.size()) ? 1 : 0;
       }
@@ -194,6 +199,14 @@ public final class OnScreenPairs implements Technique {
         || farHits[0] > far[0] * most || farHits[1] > far[1] * most)
       return null;
     return new Pair(x, y, hits, samples, Math.max((double) farHits[0] / far[0], (double) farHits[1] / far[1]), (double) waited / hits, undrawn, hidden);
+  }
+
+  /** whether the box at far touches none of the boxes the cell puts the thing in from one tick to another, both included. */
+  private static boolean apart(Line line, int[] values, int end, int far, int from, int to) {
+    for (int tick = from; tick <= to && tick < values.length; tick++)
+      if (Math.abs(far - place(line, values[tick], end)) < line.size())
+        return false;
+    return true;
   }
 
   /**

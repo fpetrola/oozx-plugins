@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CoordinatesScenarioTest {
   private static final int X = 0x9000, Y = 0x9001, GUARDIAN_X = 0x9010, GUARDIAN_Y = 0x9011, COUNTER = 0x9020, X_IN_PIXELS = 0x9030, X_WAS = 0x9031, BIRD_X = 0x9040, BIRD_Y = 0x9041, SLOT = 0x9050, SLOT_Y = 0x9051, KEYS_ONE_TICK_AGO = 0x5B00, KEYS_TWO_TICKS_AGO = 0x5B01, METER = 0x9060, BUFFER = 0xA000, AROUND = 0x9070, PUSHED_X = 0xFF30, PUSHED_Y = 0xFF31;
   private static final int MIRRORED = screen(10, 60);
-  private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35;
+  private static final long RIGHT = 1L << 25, LEFT = 1L << 26, JUMP = 1L << 35, SHIFT = 1L << 0;
 
   @Test
   void thePlayerIsThePairTheScreenFollowsAndTheKeysGovern() {
@@ -157,13 +157,41 @@ class CoordinatesScenarioTest {
 
   /**
    * Saboteur's ninja is tall and, in a level of few floors, goes up and down little: his row never goes
-   * twice his height away, but further than his height. It is still his row, though not for sure: no
-   * place is far enough to move his box to and see the screen not change there, as a pair asks.
+   * twice his height away, but further than his height. It is still his row: a box his height away from where he is and was
+   * is far enough to move his box to and see the screen not change there, as a pair asks.
    */
   @Test
   void aTallPlayerWhoGoesUpAndDownLittleStillHasARow() {
     Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.LOW_JUMPS)));
     assertEquals(List.of("9001"), said(run, "player_y").stream().map(s -> s.substring(0, 4)).toList());
+  }
+
+  /**
+   * Renegade's fighters are some 36 rows tall and walk a street of some 77: as Saboteur's ninja, the player's row never goes
+   * twice his height away. A box that touches neither where he is nor where he was is far enough to compare with: moved there
+   * the screen does not change, and his column and row are a pair. The guardian's column, which shares no box with him, still
+   * pairs with no row of his.
+   */
+  @Test
+  void aTallPlayerInABandNarrowerThanTwiceHisHeightIsStillThePairTheScreenFollows() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.LOW_JUMPS)));
+    List<String> pairs = run.board().ofType("on_screen").stream().map(Fact::key).toList();
+    assertTrue(pairs.contains("9000@9001"), "pairs " + pairs);
+    assertTrue(pairs.stream().noneMatch(pair -> pair.equals("9010@9001") || pair.equals("9000@9011")), "pairs " + pairs);
+    assertEquals(List.of("9001 proven"), said(run, "player_y"));
+  }
+
+  /**
+   * Renegade's 128K keys, as recorded, come as two bits each: left and right are CAPS SHIFT with 3 and with 4, CAPS
+   * SHIFT held all the way. The column is sent right under the one and left under the other: a step counted under
+   * each key held, and not only when one is, says so.
+   */
+  @Test
+  void aColumnWalkedByKeysThatAlwaysComeWithAnotherBitIsSteeredByThem() {
+    Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(theGame(Play.WITH_A_SHIFT)));
+    Fact column = run.board().ofType("governed_by_keys").stream().filter(f -> f.lo() == X).findFirst().orElseThrow();
+    assertTrue((Double) column.proof().evidence().get("steered") > 0.5, column.proof().reason());
+    assertEquals(List.of("9000 proven"), said(run, "player_x"));
   }
 
   /**
@@ -237,7 +265,7 @@ class CoordinatesScenarioTest {
    * for some of the times he stands, when it holds the guardian's, as Monty on the Run's FF02 holds something else when he is
    * out of play.
    */
-  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS, IN_A_TABLE, ABOVE_THE_TOP, ROUND_JITTER, OFF_THE_LEFT, KEPT_PAST_191, KEPT_PAST_225}
+  private enum Play {NOBODY, WALKS, PUSHED, BY_ADDRESS, NOT_ALWAYS_DRAWN, A_GUARDIAN_THE_KEYS_NUDGE, A_BIRD, BEHIND_A_PILLAR, JUMPS_LATE, A_METER, LOW_JUMPS, IN_A_TABLE, ABOVE_THE_TOP, ROUND_JITTER, OFF_THE_LEFT, KEPT_PAST_191, KEPT_PAST_225, WITH_A_SHIFT}
 
   private static Timeline theGame(Play play) {
     boolean nobodyPlays = play == Play.NOBODY, pushed = play == Play.PUSHED;
@@ -266,7 +294,7 @@ class CoordinatesScenarioTest {
       }
       long walk = byAPerson ? (holding > 0 ? held : 0) : tick / 37 % 3 == 0 ? RIGHT : tick / 37 % 3 == 1 ? LEFT : 0;
       boolean jumps = play == Play.A_METER ? chance % 47 == 0 : tick % 53 == 5 || tick % 61 == 3;
-      long keys = nobodyPlays ? 0 : walk | (jumps ? JUMP : 0);
+      long keys = nobodyPlays ? 0 : walk | (jumps ? JUMP : 0) | (play == Play.WITH_A_SHIFT && walk != 0 ? SHIFT : 0);
       boolean undrawn = (play == Play.NOT_ALWAYS_DRAWN || play == Play.A_GUARDIAN_THE_KEYS_NUDGE) && tick % 40 >= 10 && tick % 40 < (byAPerson ? 12 : 14)
           || play == Play.BEHIND_A_PILLAR && x >= 12 && x <= 14 || play == Play.A_METER && tick % 400 < 30;
       if (!undrawn)
