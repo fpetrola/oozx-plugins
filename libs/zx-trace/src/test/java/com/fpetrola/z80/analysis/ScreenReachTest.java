@@ -413,6 +413,35 @@ class ScreenReachTest {
     assertTrue(reaches.stream().anyMatch(r -> r.squares().contains(CELL)), reaches.toString());
   }
 
+  /**
+   * Draconus: where the sprite goes in a buffer 30 bytes a row is chosen with the cell, and what is drawn there was read at an
+   * address made with what a byte chosen by the cell held; then unrolled LDIs copy the buffer, frame after frame as it moves.
+   * What the byte of the buffer carried from its drawing is of the layout of the buffer, the same places its own address was
+   * reached by: it arrives as squares, and never as the column of the screen.
+   */
+  @Test
+  void whatABufferWithAnotherLayoutCarriedFromItsDrawingIsNoColumnOfTheScreen() {
+    IntUnaryOperator[] frames = new IntUnaryOperator[12];
+    for (int f = 0; f < frames.length; f++)
+      frames[f] = only(0xFBFE, f % 3 == 2 ? -1 : 0);
+    int[] drawn = {0xE6, 0x03, 0x6F, 0x26, 0x9A, 0x36, 0xFF, 0x7E, // AND 3, LD L,A, LD H,9A, LD (HL),FF, LD A,(HL): a byte the cell chose
+        0x5F, 0x16, 0x9B, 0x1A,                                    // LD E,A, LD D,9B, LD A,(DE): what is drawn, read at an address made with it
+        0x26, 0x98, 0x77};                                         // LD H,98, LD (HL),A: into the buffer, where the cell says
+    List<ScreenReach> reaches = MovedByKeysTest.flow(program(READ_CELL, drawn, TWO_ROWS_OF_LDI), new int[0][], new int[]{CELL}, frames).screenReaches();
+    assertTrue(reaches.stream().allMatch(r -> r.horizontal().isEmpty() && r.vertical().isEmpty()), reaches.toString());
+    assertTrue(reaches.stream().anyMatch(r -> r.squares().contains(CELL)), reaches.toString());
+  }
+
+  @Test
+  void aCopyThatKeepsTheLayoutFrameAfterFrameStillBringsTheAxes() {
+    IntUnaryOperator[] frames = new IntUnaryOperator[12];
+    for (int f = 0; f < frames.length; f++)
+      frames[f] = only(0xFBFE, f % 3 == 2 ? -1 : 0);
+    List<ScreenReach> reaches = MovedByKeysTest.flow(program(READ_CELL, SPRITE_INTO_BUFFER, HL_BUFFER, DE_BITMAP, LDIR_FOUR), new int[0][], new int[]{CELL}, frames).screenReaches();
+    assertTrue(reaches.stream().anyMatch(r -> r.horizontal().contains(CELL)), reaches.toString());
+    assertTrue(reaches.stream().allMatch(r -> r.squares().isEmpty()), reaches.toString());
+  }
+
   @Test
   void theFirstByteAnInstructionCopiesBringsNothing() {
     int[] once = {0x3A, 0x00, 0x91, 0xB7, 0x20, 0x0C, 0x3C, 0x32, 0x00, 0x91,   // LD A,(9100), OR A, JR NZ past, INC A, LD (9100),A

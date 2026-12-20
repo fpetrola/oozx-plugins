@@ -73,10 +73,6 @@ public final class ScreenAxis implements Technique {
     return DECL.knob(name).value();
   }
 
-  static String name() {
-    return DECL.name();
-  }
-
   private final Screen.Remembered remembered = new Screen.Remembered();
 
   public Decl decl() {

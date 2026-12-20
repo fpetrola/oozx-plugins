@@ -27,6 +27,7 @@ import com.fpetrola.z80.method.Technique;
 import com.fpetrola.z80.method.Trace;
 import com.fpetrola.z80.method.Trace.Decided;
 import com.fpetrola.z80.method.Trace.KeyWrite;
+import com.fpetrola.z80.method.Trace.Landed;
 import com.fpetrola.z80.method.Trace.ScreenReach;
 
 import java.util.ArrayList;
@@ -60,10 +61,12 @@ public final class MovedByKeys implements Technique {
       .says("a cell the steps of which, with one key alone pressed and told modulo its stride, went one way"
           + " four times to one at least is moved by that key that way; or the way of which a state's bits decide, and every change the key"
           + " makes to them points one way; a cell some key moved that the column of the address drawn depends on"
-          + " is the X, the rows of it the Y, and both a cell that reaches the two with no other on the rows alone")
+          + " is the X, the rows of it the Y, and both a cell that reaches the two with no other on the rows alone;"
+          + " a cell a key moved one way that reaches the screen only through a copy with another layout takes the axis where"
+          + " what the copy brings lands follows a line over its value")
       .witness("jsw", "the keys of the left move 85D3, the pointer of Willy, by -1 through the state 85D0,"
           + " those of the right by +1")
-      .frozenIn("MovedByKeysTest");
+      .frozenIn("MovedByKeysTest, AnAxisMeasuredWhereItLandsTest");
 
   public Decl decl() {
     return DECL;
@@ -111,7 +114,9 @@ public final class MovedByKeys implements Technique {
         report.append(String.format("  %-14s %04X  %s%n", Keys.name(key), cell, said));
       });
     });
-    positions(steps, byKey, t.screenReaches(), facts, report);
+    Set<Integer> movedOneWay = new TreeSet<>();
+    facts.stream().filter(f -> f.type().equals("moved_by_key")).forEach(f -> movedOneWay.add(f.lo()));
+    positions(steps, byKey, t.screenReaches(), t.landed(), movedOneWay, facts, report);
     packed(t, byKey, facts, report);
     return Result.of(facts, data, report.toString());
   }
@@ -125,9 +130,19 @@ public final class MovedByKeys implements Technique {
    * and are reported as ambiguous. A cell left on both axes whose writes along one of them are at least
    * {@link #MOSTLY} times those along the other is that axis alone: the few are a real but minor dependence
    * (a ramp under Willy lifting the drawn row as X goes), not what the cell is.
+   *
+   * <p>A cell some key moved one way that reaches the screen with no axis of its address -only as squares, brought by a
+   * copy with another layout- takes the axis of the line where what the copy brought lands ({@link LandedLine}): the column
+   * is the X, the row the Y, and its drawing sites are the instructions it arrives at. What the address says is never
+   * overruled: the line only completes what the address does not tell. A copy, moved by nothing of its own, is no candidate.
+   * A cell with an axis of its address that lands along that same axis has it confirmed by the screen, which
+   * {@link PlayerByKeys} weighs. Its drawing sites join the others before the roots are told: a cell measured at the instructions of a copy shares
+   * them with every other cell that copy brings on the same axis, and a position by its address drawn there too, moved by
+   * the same key, turns ambiguous with it.
    */
   private static void positions(Map<Integer, List<KeyWrite>> steps, Map<Integer, Map<Integer, List<KeyWrite>>> byKey,
-                                List<ScreenReach> reaches, List<Fact> facts, StringBuilder report) {
+                                List<ScreenReach> reaches, List<Landed> landed, Set<Integer> movedOneWay, List<Fact> facts,
+                                StringBuilder report) {
     Map<Integer, Integer> owner = new HashMap<>();
     steps.forEach((cell, writes) -> IntStream.range(0, writes.get(0).width()).forEach(i -> owner.put(cell + i & 0xFFFF, cell)));
     Map<Integer, Set<Integer>> columnAt = new TreeMap<>(), rowsAt = new TreeMap<>();
@@ -166,14 +181,43 @@ public final class MovedByKeys implements Technique {
           of.remove("x");
       }
     });
+    Map<Integer, String> measured = new TreeMap<>();
+    Map<Integer, Set<Integer>> arrivals = new TreeMap<>();
+    for (ScreenReach r : reaches)
+      if (!r.attributes())
+        r.squares().stream().filter(owner::containsKey).map(owner::get).filter(movedOneWay::contains)
+            .forEach(c -> arrivals.computeIfAbsent(c, k -> new TreeSet<>()).add(r.pc()));
+    Map<Integer, String> confirmed = new TreeMap<>();
+    arrivals.forEach((cell, at) -> {
+      Fact column = LandedLine.of(cell, landed, false), row = LandedLine.of(cell, landed, true);
+      if (axes.containsKey(cell)) { // the axis of its address stands: the line only confirms it, when it is the same
+        String same = (column != null && axes.get(cell).contains("x") ? "screen_column " : "") + (row != null && axes.get(cell).contains("y") ? "screen_row" : "");
+        if (!same.isBlank())
+          confirmed.put(cell, same.trim());
+        return;
+      }
+      if (column == null && row == null)
+        return;
+      if (column != null)
+        axes.computeIfAbsent(cell, c -> new TreeSet<>()).add("x");
+      if (row != null)
+        axes.computeIfAbsent(cell, c -> new TreeSet<>()).add("y");
+      measured.put(cell, column != null && row != null ? "screen_column screen_row" : column != null ? "screen_column" : "screen_row");
+      sites.put(cell, at);
+    });
     axes.forEach((cell, of) -> {
       String type = "position_" + String.join("", of);
       List<String> keys = byKey.entrySet().stream().filter(e -> e.getValue().containsKey(cell)).map(e -> Keys.name(e.getKey())).toList();
       boolean shared = axes.entrySet().stream().anyMatch(o -> !o.getKey().equals(cell) && !Collections.disjoint(o.getValue(), of)
           && !Collections.disjoint(sites.get(cell), sites.get(o.getKey()))
           && !Collections.disjoint(movers.getOrDefault(cell, Set.of()), movers.getOrDefault(o.getKey(), Set.of())));
-      String said = type + " " + keys + " at " + sites.get(cell).size() + " drawing sites" + (shared ? ", root not told from another cell" : "");
+      String said = type + " " + keys + " at " + sites.get(cell).size() + " drawing sites" + (shared ? ", root not told from another cell" : "")
+          + (measured.containsKey(cell) ? ", the axis measured where it lands" : "");
       Proof proof = shared ? Proof.ambiguous(said) : Proof.proven(said);
+      if (measured.containsKey(cell))
+        proof = proof.with("landed", measured.get(cell));
+      if (confirmed.containsKey(cell))
+        proof = proof.with("confirmed", confirmed.get(cell));
       facts.add(Fact.of(7, DECL.name(), type, "position@" + cell, cell, cell + steps.get(cell).get(0).width() - 1,
           proof.with("keys", keys).with("sites", sites.get(cell).size()).with("root", shared ? "ambiguous" : "single")));
       report.append(String.format("  %-14s %04X  %s%n", type, cell, said));

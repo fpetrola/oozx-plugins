@@ -1465,6 +1465,10 @@ public final class KeyFlow implements ExecutionListener {
       copyGap[pc] = gap;
     }
     long[] area = !keepsTheLayout || memReach[origin] == null ? new long[2] : memReach[origin].clone();
+    // what a byte of a buffer with another layout carried from its drawing, of the places its own address was reached by,
+    // is of the layout of the buffer too: it arrives as squares (noAxis), not as the axes of the screen
+    long ofTheBuffer = !keepsTheLayout && origin >= 0 && origin != address && onTheScreen(address) && !onTheScreen(origin)
+        && memReach[origin] != null ? (memReach[origin][0] | memReach[origin][1]) & ~KEYS : 0;
     for (int[] pair : PAIRS)
       for (int half = 0; half < 2; half++)
         if ((info.addrReads >> pair[1 - half] & 1) == 1 && (!info.bulk || pair == PAIRS[1]))
@@ -1477,7 +1481,7 @@ public final class KeyFlow implements ExecutionListener {
     memSplit[address] = memReach[address] == null || address < 0x5B00 ? null : split(info);
     long squares = noAxis;
     if (carried != null) {
-      long column = carried[2], rows = carried[3];
+      long column = carried[2] & ~ofTheBuffer, rows = carried[3] & ~ofTheBuffer;
       squares |= carried[5];
       int size = onTheScreen(address) && carried[FOUND_BY_AT] != 0 ? sizeOfTheSquares(address, (int) carried[FOUND_BY_AT]) : -1;
       if (size >= 0) {

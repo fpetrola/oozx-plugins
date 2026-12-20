@@ -139,4 +139,29 @@ class LandedLineTest {
     assertNotNull(LandedLine.of(X, landed, false));
     assertNull(LandedLine.of(X, landed, true));
   }
+
+  @Test
+  void boxesFarLargerThanTheUsualOneDoNotHoldEveryLineForTheCell() {
+    List<Landed> landed = new ArrayList<>();
+    int f = 0;
+    for (int i = 0; i < 30; i++, f++) { // a column v in 25 of 30, elsewhere in the rest: 0,83, no line
+      int v = 2 + i % 20, at = i % 6 == 5 ? (v + 13) % 28 : v;
+      landed.add(new Landed(f, X, v, at, 50, at + 1, 60));
+      if (i % 3 != 2) { // and 20 boxes as wide as the screen, which hold any column
+        landed.add(new Landed(f, X, 100 + i, 0, 50, 31, 60));
+        f++;
+      }
+    }
+    assertNull(LandedLine.of(X, landed, false));
+  }
+
+  @Test
+  void landingsTheLineMissesDoNotTakeTheDrawingFurther() {
+    List<Landed> landed = new ArrayList<>();
+    for (int f = 0; f < 60; f++) { // as ED81 at 240 and 248: two landings far from the line, kept in place otherwise
+      int v = f == 20 ? 240 : f == 40 ? 248 : f % 5;
+      landed.add(new Landed(f, Y, v, 10, 60 + (v < 5 ? v : 0), 11, 83 + (v < 5 ? v : 0)));
+    }
+    assertNull(LandedLine.of(Y, landed, true));
+  }
 }

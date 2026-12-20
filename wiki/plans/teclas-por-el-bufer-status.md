@@ -1,5 +1,5 @@
 # Estado: teclas por el búfer (Draconus)
-- **Current Phase**: T3 en revisión
+- **Current Phase**: T4 en revisión
 - **Plan Phases**: 3 de 6 (T0-T2 hechas; T3 en revisión)
 - **Last Action**: T3 implementada (`Landed` con caja, regla fresh, `LandedLine`) y medida (Draconus, King's Valley, Saboteur), sin commit.
 - **Next Action**: revisión de T3; después T4 con la cuenta que eligió la puerta de T3.
@@ -15,7 +15,7 @@
 | T1 | Pieza 3 (C): las teclas valen solo en los cuadros en que el juego las leyó | ✅ Aprobada y commiteada |
 | T2 | Pieza 1 (A): la copia que no conserva la forma lleva los lugares como squares sin eje | ✅ Aprobada y commiteada |
 | T3 | Pieza 2, primera mitad: anotar dónde cae (`Landed`) y elegir la cuenta del eje | ✅ Aprobada y commiteada (Y de Draconus pendiente) |
-| T4 | Pieza 2, segunda mitad: eje medido donde cae en `MovedByKeys` y `PlayerByKeys` | ⬜ Pendiente |
+| T4 | Pieza 2, segunda mitad: eje medido donde cae en `MovedByKeys` y `PlayerByKeys` | 🔍 En revisión (sin commit) |
 | T5 | Cierre: los 14 completos, `KeysOfTheGamesTest`, en vivo y notas | ⬜ Pendiente |
 
 ## Notas
@@ -142,3 +142,104 @@ Limpiar lo que se anota en `KeyFlow` (la caja de `Landed` cuenta solo los bytes 
   - En esos cuadros la Y en pantalla no es una línea sobre ED81 sola: la decide otra celda (salto, animación, o la posición dibujada 63BC/63BD con otra fuente).
   - Unir las cajas de un tramo de valor igual no lo arregla (ED81 0,53; 63BC 0,78).
 - Para después: heredar `reachedIn[origin]` en las copias intermedias (minor 5 de la revisión).
+
+### T3, fresh por pasada de copia en `KeyFlow` (2026-12-19; sin commit)
+- Causa (oruga): el bucle de Draconus no va atado al cuadro; el cambio de cuadro corta a veces el dibujo del sprite y a veces la copia, y la regla fresh `reachedIn[origin] == frame` anotaba solo la intersección.
+- `KeyFlow`:
+  - **fresh** = el byte de origen tomó su alcance después de la última vez que fue copiado a la pantalla (`reachedAt[origin] > copiedAt[origin]`, contados en escrituras). Sigue excluyendo los restos del búfer que se recopian sin redibujar.
+  - **pasada de copia**: copias de fuera de la pantalla al mapa de bits que no conservan la forma. Una pasada termina cuando una copia cae en una línea más arriba que la de la copia anterior (la copia vuelve a empezar desde arriba). Dentro de una línea, cualquier orden es una pasada; una copia que sube por la pantalla hace una pasada por línea. La caja se cierra por pasada (ya no al cambiar de cuadro); `Landed.frame` = cuadro en que empezó la pasada; `value` = el de la celda al caer (la pasada puede cerrarse después de que cambió).
+- `WhereItLandsTest` (10): nuevas `aSpriteDrawnInTwoFramesAndCopiedAfterLandsWhole` y `aCopyThatCrossesTheChangeOfFrameLandsAsOneBox` (fallaban con el código anterior); las 8 de antes siguen. Suites `zx-method,zx-map-techniques,zx-trace` verdes (98 y 274, 1 skipped).
+- Medición: clases `clases-tb3p` (`preparar-tb3.sh tb3p`, incluye el `LandedLine` en curso de T4), `caidas.sh` con `-Dtsv`, series `caidas/tb3p-*.tsv`, runner `LandedLine` real.
+- Resultados (`LandedLine` real):
+
+| Juego, cuadros | Celda | Eje | Línea | Aciertos |
+|---|---|---|---|---|
+| Draconus 3000 (14 729 caídas) | ED80 | columna | v | 168/168 = 1,00 |
+| | **ED81** | **fila** | **v + 39** | **71/71 = 1,00** |
+| | ED7E | — | — | ninguna |
+| Draconus 8000 (1502 s) | ED80 | columna | v | 610/610 = 1,00 |
+| | **ED81** | **fila** | **v + 39** | **415/427 = 0,97** |
+| | ED7E | — | — | ninguna |
+| King's Valley 3000 (1206 s) | F275 | columna | v/8 | 869/869 = 1,00 |
+| | F273 | fila | v (antes v+1) | 203/203 = 1,00 |
+
+- Extras que también pasan (para T4): Draconus 63AF col, 63B3 fila (`8v − 794`), 63BC fila `v+16`, y en 3000 B580–B5E1 (otros sprites); King's Valley F2C1 y F36E col v/8.
+- Queda: algunas pasadas todavía se parten en dos (p. ej. ED81 cuadros 162/163: 72–78 y 79–111), seguramente porque dos rutinas de copia se intercalan por líneas; no tumba la línea. Los tiempos fueron altos (máquina cargada).
+
+## T4 (2026-12-19), en revisión, sin commit
+- `MovedByKeys.positions` recibe `t.landed()` y las celdas con `moved_by_key`. Una celda que alguna tecla movió en un sentido, **sin eje por la dirección**, que llega como square a alguna instrucción, toma `screen_column` → x y `screen_row` → y de `LandedLine.of`; sus sitios son las instrucciones de esos squares; el hecho dice "the axis measured where it lands" y lleva `landed` en la prueba. Lo que dice la dirección no se toca. `Decl.says` suma la frase.
+- `PlayerByKeys`: para posiciones con `landed`, las escrituras de los alcances donde la celda está en `squares` cuentan por instrucción como columna (x) o fila (y). Las demás, igual que antes.
+- Minors de `LandedLine`: pruebas `boxesFarLargerThanTheUsualOneDoNotHoldEveryLineForTheCell` (cota superior; falla si se saca `<= usual / piece`) y `landingsTheLineMissesDoNotTakeTheDrawingFurther` (240/248; falla si se cuenta el movimiento también donde la línea no acierta). `ScreenAxis.name()` borrado. `LandedLine.DECL` con `frozenIn("LandedLineTest")`.
+- Pruebas nuevas `zx-trace/.../AnAxisMeasuredWhereItLandsTest` (6): X por columnas, Y por filas, sin línea no hay eje, una copia no es candidata, el eje de la dirección se queda, X e Y medidas se eligen juntas frente a una Y de señuelo. Suites (worktree HEAD + T4, sin el KeyFlow en curso): zx-map-techniques 98, zx-trace 270 (1 salteada), verdes.
+- `tb4`: clases de un worktree temporal HEAD 8bc714d + los 4 archivos de T4 (`preparar-tb4.sh`), **sin** el arreglo de KeyFlow que se hace en paralelo. `Teclas.java` imprime además una línea `POS` por posición.
+- Resultados en la tabla del informe de T4; resumen: Draconus X = ED80 (antes ED7E), Y nada (pendiente del arreglo de KeyFlow); King's Valley sin cambio (F274): todas sus candidatas, F275 incluida, ya tienen eje por la dirección, así que el eje medido no entra.
+- Medición `tb4` (8000 cuadros; recortada a lo imprescindible por tiempo, ~1 h 40 con esperas del candado). En Draconus, "bien/otra" de la herramienta compara contra 63BD/63BC; el esperado es ED80/ED81.
+  - Draconus: X **ED80** (0,419; antes ED7E), Y nada (**pendiente del arreglo de KeyFlow**); 18 candidatas (tb2 15: entran ED80, 63AF y B580 con eje medido); 632 s (tb2 439, máquina cargada).
+  - King's Valley: X F274 (otra, igual), Y F273 bien; 35 candidatas (igual); 824 s (tb2 689).
+  - Jack the Nipper II: 88E2/88E3 bien; 15; 424–443 s (tb2 306).
+  - Three Weeks: 6CB6/6CB7 bien; 13; 555 s (tb2 485).
+  - JSW: 85D3/85CF bien; 4; 44–49 s.
+  - Sin medir (no pueden cambiar o por tiempo): Saboteur (0 caídas en T3), Switchblade (0 squares en T2), Terramex (sin squares nuevos en T2), Uwol (largo; sin sonda de alcances).
+- Pendientes: (1) 63AF y B580 tienen `moved_by_key` propio (KEMPSTON RIGHT/LEFT), así que el filtro "con pasos propios" no las saca; no ganan, pero suman candidatas. (2) King's Valley: F275 ya es `position_x` por la dirección; para que gane haría falta que el eje medido también sirva para elegir entre candidatas que ya tienen eje (decisión de Fernando). (3) ED80 le gana a ED7E por el desempate (suma de escrituras de la columna, ahora con los squares), con las dos a 0,419: margen chico. (4) Sin prueba de punta a punta en `TinyZ80` (paso 6 del plan): toca `KeyFlow`, en arreglo por otro lado.
+
+### T3, fresh por pasada: revisión (NEEDS_REVISION) y correcciones (2026-12-19; sin commit)
+- **Pasada por dirección repetida** (major): la regla "la copia cae en una línea más arriba" dependía del sentido; una copia que sube mezclaba pasadas. Ahora `passOf[0x1800]` guarda la pasada de cada byte del mapa de bits, y una pasada termina cuando una copia cae en un byte ya copiado en ella; vale para copias que bajan, suben, van por direcciones o son de una línea. Cuentan **todas** las copias de fuera de la pantalla al mapa de bits, también las que conservan la forma y la primera de cada instrucción. Si no, la pasada arranca a mitad de la copia y queda corrida media pasada para siempre: las pruebas de dos filas daban cajas que mezclaban la columna de un cuadro con la del siguiente.
+- **Seguir la pasada solo con copias que traen lugares** (minor 2): probado y descartado. Corre la pasada del mismo modo: el byte que trae la celda cambia de lugar de un cuadro a otro, así que no se repite, y cinco pruebas fallaron. Lo que sí quitó las pasadas partidas de ED81 (162/163) fue contar todas las copias: en `tb3q` no queda ninguna.
+- `Landed.frame` = cuadro de la primera copia de la pasada; `value` = el de la celda en la última caída de la pasada. Javadoc de `Trace.Landed`, de `WhereItLandsTest` y de `KeyFlow` al día.
+- `WhereItLandsTest` (12): nueva `aCopyThatGoesUpTheScreenLandsAsOneBox` (fallaba con la regla por línea) y `theLastPassIsNotedWhenTheLandingsAreAskedFor`. Las de dos cuadros piden ≥ 3 caídas, `column == right == value & 3` y paridad del cuadro. Suites `zx-method`, `zx-map-techniques` y `zx-trace` verdes (98 y 276, 1 skipped).
+- Medición `clases-tb3q` con `LandedLine` real:
+
+| Juego, cuadros | Celda | Eje | Línea | Aciertos (tb3p → tb3q) |
+|---|---|---|---|---|
+| Draconus 3000 | ED80 | columna | v | 168/168 → 168/168 |
+| | ED81 | fila | v + 39 | 71/71 → 75/75 |
+| | ED7E | — | — | ninguna |
+| King's Valley 3000 | F275 | columna | v/8 | 869/869 → 937/937 |
+| | F273 | fila | v | 203/203 → 233/233 |
+
+- Draconus 8000 no se repitió.
+
+### Cierre de la caja por pasada — commit 7d4fe02 (APPROVED en seguimiento)
+- Pasada termina al recopiar un byte ya copiado en ella (`passOf`); se sellan todas las copias fuera→bitmap.
+- Conocido: una escritura fuera→bitmap por cuadro (interrupción que imprime, o dibujo directo sobre zona del búfer) vuelve a partir por cuadro una pasada que cruza el cambio de cuadro. No empeora respecto de antes. Opción general si aparece: terminar la pasada solo cuando el byte repetido lo escribe una instrucción que alguna vez trajo lugares sin forma (marca por pc).
+- Conocido: `copiedAt` también lo marcan copias con forma; un byte copiado con y sin forma en la misma vuelta deja de ser fresco en la segunda.
+- King's Valley cambia la cantidad (F275 869→937, F273 203→233), no la relación.
+- Pendiente: suite completa de zx-trace con el candado libre.
+
+### T4, segunda vuelta (revisión NEEDS_REVISION, 2026-12-19), sin commit
+- **Eje espurio por la dirección (sonda, sin tocar el repo)**: `sondas-flujo/draconus-teclas/eje.sh` + `src-eje/Ejes.java`, clases `clases-eje` (`preparar-eje.sh`, KeyFlow de HEAD instrumentado en un worktree temporal ya quitado). Draconus 3000 cuadros (~270 s; `eje/draconus-3000.txt`):
+  - La columna de B586 (769), B596 (675), ED59 (396), ED7E (284), ED7D (89) y ED84 (71) sale **toda de `carried[2]`**; los bits 0-4 del registro de destino y el `told` de `FOUND_BY` no ponen nada. Los pcs son los LDI D06F–D0AD.
+  - Causa: `KeyFlow.held` (KeyFlow.java:497-499 en la copia de trabajo) pasa a `own[0]` como columna el `memReach` del byte del búfer que lee el LDI. Solo descarta lo `mixed` (celdas que tocan a la vez la columna y las filas del búfer). Una celda que toca solo los 5 bits bajos de la dirección del búfer (de 30 por fila) llega como "columna" aunque el búfer no tenga la forma de la pantalla. En `reach` (KeyFlow.java:1480) esa columna se suma a `area[0]` al lado de los mismos lugares que T2 ya puso como `noAxis`/squares.
+  - Propuesta (en KeyFlow, **no implementada**): en `reach`, `column = carried[2] & ~noAxis; rows = carried[3] & ~noAxis` (lo que el byte trae del `memReach` de su origen, en una copia con otra forma, va solo a squares). Medida en la sonda (`-Dsonda.fix`, `eje/draconus-3000-fix.txt`): ED7E, ED7D, ED84, ED80 y ED81 quedan en 0 columnas; B586 23, B596 17, ED59 1 (de otros pcs). Squares iguales.
+  - MOSTLY generalizado (columna contra squares, sin implementar): la razón columna/squares es ≤ 0,0046 en todas (ED7E 0,0007, B586 0,0046). Con 4 a 1 perderían la columna ED7E, ED7D, ED84, ED59, B586, B596 (y ED81 en 8000 cuadros) y pasarían a la regla medida.
+- `PlayerByKeys`: los squares de **toda** candidata cuentan en su eje (columna si x, fila si y), no solo los de las medidas. Javadoc y `says` lo dicen. Prueba `anXMeasuredWhereItLandsAndOneByItsAddressAreWeighedAlike` (falla si solo cuentan los de las medidas). El informe abre con `told <celda> <eje> <bits> column <n> row <n>` por candidata, y `Teclas.java` lo imprime como `TOLD`.
+- `MovedByKeys`: javadoc de `positions` dice que una celda medida entra en `sites` y puede volver ambigua una posición por la dirección dibujada en los mismos pcs con la misma tecla. `frozenIn` de los dos suma `AnAxisMeasuredWhereItLandsTest`.
+- Pruebas: `aCellTheKeysOnlyAffectIsNoCandidateEvenIfItLandsOnALine` (falla sin `movedOneWay`); comentario del señuelo corregido (empata en distancia y gana por dirección menor). Suites (worktree HEAD + T4): zx-map-techniques 98, zx-trace 272 (1 salteada), verdes.
+- Sin remedir `teclas.sh`: con squares para todas, la X de Draconus puede volver a ED7E (ED7E 410 201 squares + 284 columna contra ED80 423 948 squares: ganaría ED80 por poco); a confirmar junto con el arreglo de KeyFlow.
+
+### T4, tercera vuelta (2026-12-19), sobre HEAD 7d4fe02, sin commit
+- **Arreglo en `KeyFlow.reach`**: `ofTheBuffer` = lugares del `memReach` del origen cuando la copia va de fuera de la pantalla a la pantalla sin conservar la forma (incluye el primer byte de cada instrucción, donde `noAxis` es 0); `column = carried[2] & ~ofTheBuffer`, `rows = carried[3] & ~ofTheBuffer`.
+  - Sonda por vía (`eje/draconus-3000-via.txt`): la columna espuria de ED7E no viene de `held` ni de `found(regArea)` del LDI: viene de **`memArea[origin][2]`**, lo que el byte del búfer trajo de su dibujo (un gráfico leído en una dirección hecha con un valor que se leyó de un byte ubicado por la posición).
+  - Pruebas en `ScreenReachTest`: `whatABufferWithAnotherLayoutCarriedFromItsDrawingIsNoColumnOfTheScreen` (fallaba: horizontal [CELL] en 5 alcances) y `aCopyThatKeepsTheLayoutFrameAfterFrameStillBringsTheAxes` (12 cuadros, LDIR: hereda el eje, sin squares). Suites: zx-map-techniques 98, zx-trace 278 (1 salteada), verdes.
+- `tb4b` (clases de este árbol, `preparar-tb4b.sh`), **Draconus 8000 cuadros, 375 s: cambia la Y y se paró la medición** (sin Three Weeks, JN2, King's Valley ni JSW):
+  - X **ED80** (0,419; ED7E 0,419 empata y queda segunda por columna 1 514 402 contra 1 545 508). ED7E baja de 30 a 9 sitios.
+  - **ED81 ya es `position_y` medida** (0,196 bits, fila 1 433 319), pero la Y elegida es **63BC** ("draws the row in 0,98 of what ED80 draws the column of"; 0,363 bits, fila 1 520 468), también `position_y` medida y con `moved_by_key` propio (KEMPSTON RIGHT/LEFT).
+  - 18 candidatas: entran con eje medido 63BC, B581, B590, B5A0/B5A1, B5B0, B5C0 (xy), B5D0; salen por el arreglo ED81-x, ED7D, ED84, B597, B5A7, B5B6, B5C6, ED8F, ED99.
+
+### T4, cuarta vuelta (2026-12-19): el eje medido también elige entre las que ya tienen eje (decisión de Fernando), sin commit
+- Regla (la más simple que hace ganar a F275; no toca cómo se pesa `told`):
+  - `MovedByKeys`: una celda con eje por la dirección que además cae en pantalla y cuya línea (`LandedLine`) es de ese mismo eje lleva `confirmed` (`screen_column`/`screen_row`) en la prueba. Una línea de otro eje no confirma nada ni cambia el eje.
+  - `PlayerByKeys`: si alguna candidata a columna tiene su columna confirmada por la pantalla (`landed` o `confirmed` con `screen_column`), la X se elige solo entre esas; después, `told` y el desempate como siempre. Solo la X; la Y no cambia de regla.
+  - No es un desempate: en King's Valley F275 dice 0,636 bits y F274 0,834. F274 sale porque su caída no sigue ninguna línea de columna.
+- Pruebas: `ofTwoXThatTellAsMuchTheOneWhoseLandingConfirmsTheColumnIsTheX` (PlayerByKeysTest), `aCellWhoseLandingFollowsTheAxisOfItsAddressHasItConfirmed` y `aLandingAlongAnotherAxisConfirmsNothing` (AnAxisMeasuredWhereItLandsTest); las dos primeras fallaban. `anXMeasuredWhereItLandsAndOneByItsAddressAreWeighedAlike` ahora da a la X por la dirección su columna confirmada (si no, la regla nueva la decide). Suites: zx-map-techniques 98, zx-trace 281 (1 salteada), verdes. `Teclas.java` marca `[confirmed …]` en las líneas `POS`.
+- `tb4c` (clases de este árbol, 8000 cuadros):
+
+| Juego | X | Y | Bits de la X | Candidatas | Segundos |
+|---|---|---|---|---|---|
+| King's Valley | **F275 bien** (antes F274) | F273 bien | 0,636 | 35 | 507 |
+| Draconus | ED80 (esperada) | 63BC (esperada ED81; igual que tb4b) | 0,419 | 18 | 424 |
+| Three Weeks | 6CB6 bien | 6CB7 bien | 0,919 | 13 | 415 |
+| Jack the Nipper II | 88E2 bien | 88E3 bien | 0,831 | 15 | 306 |
+| JSW | 85D3 bien | 85CF bien | 0,105 | 4 | 35 |
+
+- King's Valley: confirmadas F275 (columna), F2D7 (columna), F36E (columna) y F273 (fila). Draconus: la regla deja fuera a ED7E (sin línea), así que ED80 ya no gana por el desempate sino por la confirmación. La Y de Draconus (63BC contra ED81) sigue en investigación; esta regla no la cambia.

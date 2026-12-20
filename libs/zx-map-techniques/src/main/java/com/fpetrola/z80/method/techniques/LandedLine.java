@@ -46,7 +46,8 @@ public final class LandedLine {
       .witness("draconus", "ED80, the X: column = v in all of its 72 changes of 3000 frames")
       .knob(Knob.of("piece.share", 0.5, "a box less than this share of the usual one of the cell -its median- is a piece"
           + " of the drawing a copy by strips brought that frame, and a box more than its inverse is several things at once:"
-          + " neither says where the drawing is"));
+          + " neither says where the drawing is"))
+      .frozenIn("LandedLineTest");
 
   private LandedLine() {
   }

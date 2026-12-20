@@ -44,6 +44,14 @@ import java.util.Set;
  * is drawn with none-; alike to a hundredth, the one that decides more of the column drawn. The Y is, of those that reach the row and say anything of the keys, the one that
  * decides the row in the writes that X decides the column in, for the two draw the player together; alike to a
  * hundredth, the one kept nearest to it.
+ *
+ * <p>What a position decides is counted alike for all of them: the writes whose column (or row) the bits of its address
+ * reach, and those it arrives at as squares, brought by a copy with another layout, along the axis it is a position on.
+ * A place measured where it lands ({@link LandedLine}) has only the second; one by its address may have both.
+ *
+ * <p>Where the screen confirms some of the columns -a line over the value where what a copy brings of it lands, whether
+ * that is its only axis or the one its address gives too-, the X is chosen among those it confirms: a column the
+ * drawing depends on whose landing follows no line over it is drawn by it, but is not where it is drawn.
  */
 public final class PlayerByKeys implements Technique {
   /** how many reads of the keys after a key was held the cell may answer it. */
@@ -53,9 +61,11 @@ public final class PlayerByKeys implements Technique {
   private static final Decl DECL = Decl.phase(8)
       .name("player by keys")
       .says("of the cells the keys move that reach the column drawn, the one whose way tells the most of the keys held is the"
-          + " player's X; of those that reach the row, the one that draws with it is their Y")
+          + " player's X; of those that reach the row, the one that draws with it is their Y; what a copy brings of each as"
+          + " squares counts along its axis, for all of them alike; where the screen confirms some columns with a line over"
+          + " their value, the X is among those")
       .witness("jsw", "85D3 tells the most of the keys")
-      .frozenIn("PlayerByKeysTest");
+      .frozenIn("PlayerByKeysTest, AnAxisMeasuredWhereItLandsTest");
 
   public Decl decl() {
     return DECL;
@@ -66,9 +76,18 @@ public final class PlayerByKeys implements Technique {
     Map<Integer, String> positions = new LinkedHashMap<>();
     // a place kept twice -Saboteur: 9C42 is 30 times 9C40 plus 9C41-: the X and the Y the sum names go together, drawn or not
     Map<Integer, Integer> summed = new HashMap<>();
+    // what a copy brings as squares is drawn where it lands: for every place alike, those writes count along its axis
+    Map<Integer, Integer> owner = new HashMap<>();
+    // a column a line where the cell lands confirms -measured there, or by its address and confirmed-
+    Set<Integer> onTheLine = new HashSet<>();
     for (String axis : new String[]{"x", "y", "xy"})
       board.ofType("position_" + axis).forEach(f -> {
         positions.putIfAbsent(f.lo(), axis);
+        for (int b = f.lo(); b <= f.hi(); b++)
+          owner.putIfAbsent(b, f.lo());
+        if (String.valueOf(f.proof().evidence().get("landed")).contains("screen_column")
+            || String.valueOf(f.proof().evidence().get("confirmed")).contains("screen_column"))
+          onTheLine.add(f.lo());
         java.util.regex.Matcher sum = SUM.matcher(f.proof().reason());
         if (axis.equals("x") && sum.find())
           summed.put(f.lo(), Integer.parseInt(sum.group(1), 16));
@@ -85,6 +104,12 @@ public final class PlayerByKeys implements Technique {
       if (!reach.attributes()) {
         reach.horizontal().forEach(c -> across.computeIfAbsent(c, k -> new HashMap<>()).merge(reach.pc(), reach.writes(), Long::sum));
         reach.vertical().forEach(c -> down.computeIfAbsent(c, k -> new HashMap<>()).merge(reach.pc(), reach.writes(), Long::sum));
+        reach.squares().stream().filter(owner::containsKey).map(owner::get).distinct().forEach(c -> {
+          if (positions.get(c).contains("x"))
+            across.computeIfAbsent(c, k -> new HashMap<>()).merge(reach.pc(), reach.writes(), Long::sum);
+          if (positions.get(c).contains("y"))
+            down.computeIfAbsent(c, k -> new HashMap<>()).merge(reach.pc(), reach.writes(), Long::sum);
+        });
       }
     List<Integer> rows = positions.keySet().stream().filter(c -> positions.get(c).contains("y") && told.get(c) > 0).toList();
     List<Integer> columns = positions.keySet().stream().filter(c -> positions.get(c).contains("x") && told.get(c) > 0).toList();
@@ -92,13 +117,16 @@ public final class PlayerByKeys implements Technique {
     List<Integer> placed = columns.stream().filter(c -> summed.containsKey(c) || rows.stream().anyMatch(r -> !r.equals(c)
         && hundredths(shared(across.getOrDefault(c, Map.of()), down.getOrDefault(r, Map.of()))) > 0)).toList();
     // alike to a hundredth -a copy, a frame late-, the one that decides more of the column drawn: Exolon's copy is drawn 104 times
-    Integer x = (placed.isEmpty() ? columns : placed).stream().max(Comparator.comparingLong((Integer c) -> hundredths(told.get(c)))
+    List<Integer> pool = placed.isEmpty() ? columns : placed;
+    // where the screen confirms some column with a line over its value, the X is among those it confirms
+    List<Integer> confirmed = pool.stream().filter(onTheLine::contains).toList();
+    Integer x = (confirmed.isEmpty() ? pool : confirmed).stream().max(Comparator.comparingLong((Integer c) -> hundredths(told.get(c)))
         .thenComparingLong(c -> across.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum())).orElse(null);
     if (x == null)
       return Result.noData("no column tells anything of the keys");
     if (summed.containsKey(x) && positions.containsKey(summed.get(x))) {
       List<Fact> facts = new ArrayList<>();
-      StringBuilder report = new StringBuilder("===== PLAYER BY KEYS =====\n");
+      StringBuilder report = candidates(positions, told, across, down);
       say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a read", told.get(x)));
       say(facts, report, "player_y", summed.get(x), "the Y of the same sum");
       return Result.of(facts, Map.of("x", x, "y", summed.get(x)), report.toString());
@@ -111,7 +139,7 @@ public final class PlayerByKeys implements Technique {
     Integer y = together.keySet().stream().min(Comparator.comparingLong((Integer c) -> -Math.round(together.get(c) * 100))
         .thenComparingInt(c -> Math.abs(c - x)).thenComparingInt(c -> c)).orElse(null);
     List<Fact> facts = new ArrayList<>();
-    StringBuilder report = new StringBuilder("===== PLAYER BY KEYS =====\n");
+    StringBuilder report = candidates(positions, told, across, down);
     say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a read", told.get(x)));
     if (y != null)
       say(facts, report, "player_y", y, String.format("draws the row in %.2f of what %04X draws the column of", together.get(y), x));
@@ -123,6 +151,16 @@ public final class PlayerByKeys implements Technique {
 
   private static long hundredths(double value) {
     return Math.round(value * 100);
+  }
+
+  /** the report, opened with what each candidate tells of the keys and how much it decides of the column and of the row. */
+  private static StringBuilder candidates(Map<Integer, String> positions, Map<Integer, Double> told, Map<Integer, Map<Integer, Long>> across,
+                                          Map<Integer, Map<Integer, Long>> down) {
+    StringBuilder report = new StringBuilder("===== PLAYER BY KEYS =====\n");
+    positions.forEach((c, axis) -> report.append(String.format("  told %04X %-2s %.3f column %d row %d%n", c, axis, told.get(c),
+        across.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum(),
+        down.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum())));
+    return report;
   }
 
   /** None is proven: each is the best of those there were. */

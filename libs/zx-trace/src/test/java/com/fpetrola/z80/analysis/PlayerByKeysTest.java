@@ -110,6 +110,33 @@ class PlayerByKeysTest {
         new ScreenReach(0x8100, false, List.of(HALF), List.of(COPY), List.of(), 900)));
   }
 
+  /**
+   * Draconus: a copy of the X measured where it lands tells as much of the keys as an X drawn by its address, confirmed by
+   * where it lands too, which also arrives as squares. Both count the same writes -those with their column and those as squares-, so the one by its
+   * address, which arrives at more, is not beaten by counting the squares of only the measured one.
+   */
+  @Test
+  void anXMeasuredWhereItLandsAndOneByItsAddressAreWeighedAlike() {
+    Fact measured = Fact.of(7, "moved by keys", "position_x", "position@" + LATE, LATE, LATE, Proof.ambiguous("measured").with("landed", "screen_column"));
+    Fact byItsAddress = Fact.of(7, "moved by keys", "position_x", "position@" + X, X, X, Proof.ambiguous("by its address").with("confirmed", "screen_column"));
+    assertEquals(X, chosen(Blackboard.of(List.of(byItsAddress, measured, position("y", Y))),
+        new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), List.of(), 10),
+        new ScreenReach(0xD08D, false, List.of(), List.of(Y), List.of(), List.of(X), 1000),
+        new ScreenReach(0xD090, false, List.of(), List.of(Y), List.of(), List.of(LATE), 500)).get("x"));
+  }
+
+  /**
+   * King's Valley: two X by their address tell as much of the keys; where what a copy brings of one lands follows a column
+   * line over its value, and the other lands on none. The one the screen confirms is the X, though the other draws more.
+   */
+  @Test
+  void ofTwoXThatTellAsMuchTheOneWhoseLandingConfirmsTheColumnIsTheX() {
+    Fact confirmed = Fact.of(7, "moved by keys", "position_x", "position@" + LATE, LATE, LATE, Proof.ambiguous("by its address").with("confirmed", "screen_column"));
+    assertEquals(LATE, chosen(Blackboard.of(List.of(position("x", X), confirmed, position("y", Y))),
+        new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), 900),
+        new ScreenReach(0x8300, false, List.of(LATE), List.of(Y), List.of(), 10)).get("x"));
+  }
+
   @Test
   void withNoPositionNothingIsSaid() {
     assertTrue(new PlayerByKeys().run(Capture.onlyTrace(new KeyedTrace(new AnalysisDB(), List.of(), List.of())), Blackboard.EMPTY).facts().isEmpty());
