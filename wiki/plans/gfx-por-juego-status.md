@@ -18,7 +18,7 @@
 | F4 | Núcleo: rol `TheSameGameElsewhere` y `FilesOfItsOwn.bySomeoneReplayingIt`; instalar | ✅ Commiteada en oozx |
 | F5 | `tools/games` responde el rol con las copias seguras del mismo juego | ✅ Aprobada y commiteada |
 | F6 | Spec256 usa los colores de otra copia (precedencia, ajuste a la memoria) y la ventana dice de dónde salieron | ✅ Aprobada y commiteada |
-| F7 | Opcional: Spec256 sabe que alguien reproduce una grabación (guarda de RZX) | ⬜ Pendiente |
+| F7 | Opcional: Spec256 sabe que alguien reproduce una grabación (guarda de RZX) | ⬜ Postergada: otra sesión tiene cambios sin commitear en RzxSession y RzxFrame |
 
 ## Notas
 - En este archivo, una sola tabla: el monitor toma como fila toda línea que empiece con una barra vertical.
