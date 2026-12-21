@@ -13,7 +13,7 @@
 |---|---|---|
 | F0 | Medir: el `.ezx` se identifica, ajuste de colores a otra copia, costos de biblioteca, EZX de 128K | ✅ Hecha |
 | F1 | Elegir un `.ezx` (o snapshot que lleve colores) en la ventana de Spec256 | ✅ Aprobada y commiteada |
-| F2 | La biblioteca identifica el juego de un `.ezx` (y huecos de EZX 128K si se confirman) | 🔄 En curso |
+| F2 | La biblioteca identifica el juego de un `.ezx` (y huecos de EZX 128K si se confirman) | ✅ Aprobada y commiteada |
 | F3 | La biblioteca anota qué hay al lado de cada copia; copias por juego; migración; `whoIs` barato | ✅ Aprobada y commiteada |
 | F4 | Núcleo: rol `TheSameGameElsewhere` y `FilesOfItsOwn.bySomeoneReplayingIt`; instalar | 🔄 En curso |
 | F5 | `tools/games` responde el rol con las copias seguras del mismo juego | ⬜ Pendiente |
@@ -71,3 +71,4 @@ Umbral propuesto para F6: **fitNonZero ≥ 0,5**. Pasan las copias que son la mi
 - La migración única (~6,8 s) corre dentro del candado estático de `LocalGames.library()`: precalentar la biblioteca fuera del hilo del emulador al arrancar, o publicarla tras `load` y completar `beside == null` en segundo plano.
 - `carried` no se vuelve a preguntar mientras tamaño, fecha y sello no cambien: un cambio en lo que lleva un formato (p. ej. F2 en `EzxFormat`) necesita subir `FORMAT` o una migración. Commitear F2 antes de que se migre el `library.json` real.
 - `Copy.carried` es un campo extra respecto del plan (desvío aceptado): evita descomprimir otra vez y dice si el gfx va adentro o al lado.
+- Nota abierta (F2): el banco de arriba para la tercera parte del gfx sale de LOCK+38 y Port7ffd usa +37; ningún .ezx lo decide. Con gfN emitido también para el de arriba ya no se pierden colores.

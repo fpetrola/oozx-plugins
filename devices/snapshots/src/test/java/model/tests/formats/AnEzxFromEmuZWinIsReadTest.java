@@ -71,4 +71,40 @@ class AnEzxFromEmuZWinIsReadTest {
       speccy.end();
     }
   }
+
+  static final Path SPEC256_GAMES = new java.io.File(System.getenv("HOME") /* the build moves user.home */, "detodo/spectrum/Spec256-Games").toPath();
+
+  /**
+   * Head Over Heels, a 128K, keeps colours for banks 0, 1 and 7: every bank but 5 and 2 comes out as a file of its own,
+   * the one at the top too, as the peripheral writes them.
+   */
+  @Test
+  void theColoursOfTheBanksOfA128kComeAsTheirOwn() throws Exception {
+    Path ezx = SPEC256_GAMES.resolve("Head Over Heels/Head Over Heels.ezx");
+    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(ezx), "needs the Spec256 games");
+    java.util.Map<String, byte[]> carried = new EzxFormat().carried(Files.readAllBytes(ezx));
+    assertEquals(java.util.List.of("gf0", "gf1", "gf7"), carried.keySet().stream().filter(k -> k.matches("gf\\d")).sorted().toList());
+    assertTrue(java.util.Arrays.equals(java.util.Arrays.copyOfRange(carried.get("gfx"), 2 * 8 * 16384, 3 * 8 * 16384), carried.get("gf0")),
+        "bank 0 is the one at the top, the third part of the gfx");
+    org.junit.jupiter.api.Assertions.assertFalse(java.util.Arrays.equals(carried.get("gf1"), carried.get("gf7")));
+  }
+
+  /** A 48K carries no bank of its own, whatever GFXM it keeps. */
+  @Test
+  void aFortyEightCarriesNoBankOfItsOwn() throws Exception {
+    java.util.Map<String, byte[]> carried = new EzxFormat().carried(Files.readAllBytes(EXOLON));
+    assertTrue(carried.keySet().stream().noneMatch(k -> k.matches("gf\\d")), carried.keySet().toString());
+  }
+
+  /** Bruce Lee keeps its background in a GFXB a little longer than the picture: it still comes out as b00. */
+  @Test
+  void aBackgroundWithMoreThanThePictureStillComesOut() throws Exception {
+    Path ezx = SPEC256_GAMES.resolve("Bruce Lee/brucelee256.ezx");
+    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(ezx), "needs the Spec256 games");
+    java.util.Map<String, byte[]> carried = new EzxFormat().carried(Files.readAllBytes(ezx));
+    assertTrue(carried.containsKey("b00"), "the background was dropped: " + carried.keySet());
+    assertEquals(320 * 200, carried.get("b00").length);
+    assertTrue(java.util.Arrays.equals(Files.readAllBytes(SPEC256_GAMES.resolve("Bruce Lee/brucelee256.B00")), carried.get("b00")),
+        "the same picture the game keeps beside it");
+  }
 }

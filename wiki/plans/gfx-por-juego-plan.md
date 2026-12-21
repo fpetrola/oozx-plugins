@@ -149,7 +149,8 @@ public interface TheSameGameElsewhere {
 }
 ```
 - Pregunta por **ruta de archivo** (Spec256 no sabe de ids) y **terminación** (`"gfx"`); responde **rutas**. Los bytes los lee quien pregunta, con su `besideOf(ruta)`: así vienen también `cfg`, bancos, ROM y fondos de esa copia, y la biblioteca no guarda colores.
-- Sin implementador instalado, `having` da lista vacía: Spec256 sin `tool-games` se porta como hoy.
+- **Cambio (Fernando, F4):** sin `having` estático (cerco `no-static-method`); quien pregunta recorre `Plugins.found(TheSameGameElsewhere.class)` y junta sin repetir.
+- Sin implementador instalado, `Plugins.found` da lista vacía: Spec256 sin `tool-games` se porta como hoy.
 - Pruebas: agregar el rol al arreglo de `AWayInSaysSoTest` l.44; una prueba chica de `having` sin nadie puesto (lista vacía). Fila nueva en `C/doc/wiki/Plugins.md` ("About games").
 
 B. **`FilesOfItsOwn`**: `default void bySomeoneReplayingIt(boolean replaying) {}` con su Javadoc (quién lo llama y cuándo). Sin prueba propia en C (no hay implementador en C); se prueba en F7.

@@ -108,7 +108,8 @@ public final class EzxFormat extends DeclaredFormat implements SnapshotFormat {
    * The 256 colours of a Spec256 game, as the files it would otherwise have beside it: the GFXM of
    * the banks at 0x4000, 0x8000 and 0xc000 one after the other are its .gfx, that of the 48K ROM
    * its .gfb and of the 128K ROM its .gfa, GFXC its .cfg, and each background of 320 by 200 a .b00
-   * and on. A bank EmuZWin left out is one with no colours, which it does not store.
+   * and on. A 128K's banks other than 5 and 2 come too as .gf0 to .gf7, the one at the top
+   * included. A bank EmuZWin left out is one with no colours, which it does not store.
    */
   @Override
   public Map<String, byte[]> carried(byte[] file) {
@@ -124,7 +125,10 @@ public final class EzxFormat extends DeclaredFormat implements SnapshotFormat {
         case "GFXM" -> banks.put(data[0] & 0xFF, Arrays.copyOfRange(data, 1, data.length));
         case "GFXC" -> carried.put("cfg", data);
         case "GFXB" -> {
-          if (data.length == 10 + BACKGROUND) carried.put("b%02d".formatted(backgrounds++), Arrays.copyOfRange(data, 10, data.length));
+          // A header of 6 before the picture, as Bruce Lee keeps it: a number (probably which background it is), then
+          // 320 and 200 in 16 bits.
+          if (data.length == 6 + BACKGROUND && Cursor.over(data).skip(2).u16() == 320 && Cursor.over(data).skip(4).u16() == 200)
+            carried.put("b%02d".formatted(backgrounds++), Arrays.copyOfRange(data, 6, data.length));
         }
         default -> {
         }
@@ -136,6 +140,10 @@ public final class EzxFormat extends DeclaredFormat implements SnapshotFormat {
     ByteArrayOutputStream colours = new ByteArrayOutputStream();
     for (int bank : new int[]{5, 2, top}) colours.writeBytes(banks.getOrDefault(bank, new byte[COLOURS_OF_A_BANK]));
     carried.put("gfx", colours.toByteArray());
+    // A 128K's banks, each as the file of its own bank, the one at the top too: as the peripheral writes them.
+    if (whole[LOCK] == 0)
+      for (int bank = 0; bank < 8; bank++)
+        if (bank != 5 && bank != 2 && banks.containsKey(bank)) carried.put("gf" + bank, banks.get(bank));
     if (banks.containsKey(17)) carried.put("gfb", banks.get(17));
     if (banks.containsKey(16)) carried.put("gfa", banks.get(16));
     return carried;
