@@ -101,6 +101,10 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private boolean flashedAway;
   private boolean inItsColours = true;
   private SpectrumMachine machine;
+  /** Colours the person chose from the window, which win over the file beside the snapshot; none lets the name decide. */
+  private File chosen;
+  /** The last snapshot that came by, so colours chosen while it plays are laid on it at once. */
+  private String loaded;
 
   @Inject
   public Spec256Peripheral(Planes planes, Processors processors, Spec256Core nine, Display display, SpectrumMemory banks,
@@ -131,8 +135,19 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   }
 
   public void beside(String url) {
+    loaded = url;
+    take(url, chosen == null ? null : stillTheChosenOnes(), false);
+  }
+
+  /**
+   * The game's colours and what goes with them. Again, on a game already running, is not a load: the followers start
+   * as copies of the machine as it is now and whatever the person set in the window stays, rather than what the
+   * snapshot and its file said when it came.
+   */
+  private void take(String url, byte[] chosenColours, boolean again) {
     Function<String, byte[]> beside = besideOf(url);
-    byte[] colours = beside.apply(COLOURS);
+    byte[] colours = chosenColours != null ? chosenColours : beside.apply(COLOURS);
+    byte[] asThePersonLeftThem = again && playing != null ? rules.said() : null;
     over();
     if (colours == null) return;
     if (machine != null && machine.paging().special()) {
@@ -145,15 +160,15 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
       TellsThePerson.that("%s has something called its colours that are not a game's colours: %s".formatted(url, notColoursAfterAll.getMessage()));
       return;
     }
-    File apart = withTheSameName(url, "." + COLOURS);
+    File apart = chosen != null ? chosen : withTheSameName(url, "." + COLOURS);
     byte[] name = beside.apply(NAME);
-    playing = name != null ? new String(name, StandardCharsets.UTF_8) : (apart != null ? apart : new File(url)).getName();
+    playing = name != null && chosen == null ? new String(name, StandardCharsets.UTF_8) : (apart != null ? apart : new File(url)).getName();
     banksBeside(beside, url);
     romBeside(beside, url);
     backgroundsBeside(beside);
-    rules.read(beside.apply(SAYS));
+    rules.read(asThePersonLeftThem != null ? asThePersonLeftThem : beside.apply(SAYS));
     takeWhatTheGameAsksFor();
-    nine.followersStartFrom(beside.apply(REGISTERS));
+    nine.followersStartFrom(again ? null : beside.apply(REGISTERS));
     wasOn = processors.current();
     processors.use(Spec256Core.NAME);
     paintFromThePlanes(inItsColours);
@@ -212,6 +227,65 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     byte[] registers = nine.followers();
     if (registers != null) files.put(REGISTERS, registers);
     return files;
+  }
+
+  /** The colours file chosen from the window, or nothing when the one beside the snapshot decides. */
+  public File colouredBy() {
+    return chosen;
+  }
+
+  /**
+   * Colours for the game from a file the person picks, over whatever is beside the snapshot or carried in it, for
+   * the game loaded now - laid on it at once - and every one after it, until nothing is chosen and the name decides
+   * again. Only the game's colours: a bank's, the ROM's and the pictures under the screen are still the ones named
+   * after the game. A file that cannot be read or is not a game's colours is told and changes nothing.
+   */
+  public void colouredBy(File colours) {
+    byte[] file = null;
+    if (colours != null) {
+      file = coloursIn(colours, "%s cannot be read for a game's colours: %s", "%s is not a game's colours: they are %d bytes, and it is %d");
+      if (file == null) return;
+    }
+    chosen = colours;
+    if (loaded == null) return;
+    if (aRecording(loaded)) {
+      TellsThePerson.that("A recording is playing: the colours change where the recording starts, not in the middle of it");
+      return;
+    }
+    take(loaded, file, true);
+  }
+
+  /** The chosen file as it is now; gone or changed, the person is told and the game's name decides again. */
+  private byte[] stillTheChosenOnes() {
+    byte[] file = coloursIn(chosen, "%s, the colours chosen, cannot be read any more (%s): the ones by the game's name instead",
+        "%s, the colours chosen, is not a game's colours any more: they are %d bytes, and it is %d. The ones by the game's name instead");
+    if (file == null) chosen = null;
+    return file;
+  }
+
+  private static byte[] coloursIn(File colours, String unreadable, String wrongSize) {
+    byte[] file;
+    try {
+      file = Files.readAllBytes(colours.toPath());
+    } catch (IOException notThere) {
+      TellsThePerson.that(unreadable.formatted(colours, notThere.getMessage()));
+      return null;
+    }
+    if (file.length != Planes.LENGTH) {
+      TellsThePerson.that(wrongSize.formatted(colours, Planes.LENGTH, file.length));
+      return null;
+    }
+    return file;
+  }
+
+  /** A recording is opened by its own name, and puts its colours on from where it starts every time it does. */
+  private static boolean aRecording(String url) {
+    return url.toLowerCase(java.util.Locale.ROOT).endsWith(".rzx");
+  }
+
+  /** The folder of the snapshot being played, where a file chooser starts out; nothing without one. */
+  public File loadedFrom() {
+    return loaded == null ? null : new File(loaded).getAbsoluteFile().getParentFile();
   }
 
   /** Whether the screen is the game's colours or the ones the machine itself would show. */
@@ -465,12 +539,14 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
 
   @Override
   public void machineWasReset(boolean hard) {
+    loaded = null;
     over();
   }
 
   @Override
   public void activate(SpectrumMachine machine) {
     this.machine = machine;
+    loaded = null;
     over();
   }
 

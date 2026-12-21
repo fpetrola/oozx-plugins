@@ -24,6 +24,7 @@ import com.fpetrola.oozx.speccy.devices.MachineFrame;
 import javax.swing.*;
 import javax.swing.event.InternalFrameAdapter;
 import javax.swing.event.InternalFrameEvent;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 
 /**
@@ -44,6 +45,9 @@ public class Spec256Frame extends MachineFrame {
   private final JTextField taken = new JTextField(12);
   private final JButton previous = new JButton("<");
   private final JButton next = new JButton(">");
+  private final JLabel from = new JLabel();
+  private final JButton choose = new JButton("Colours file...");
+  private final JButton byName = new JButton("By name");
   private final JLabel[] swatches = new JLabel[256];
   private final Timer refresh = new Timer(REFRESH_MILLIS, e -> refresh());
 
@@ -92,6 +96,14 @@ public class Spec256Frame extends MachineFrame {
       }
       refresh();
     });
+    choose.setToolTipText("<html><b>Colours from a file of your choosing</b><br>A .gfx for this game and the ones loaded after it,<br>"
+        + "over the one with the game's name beside the snapshot. A bank's, the ROM's<br>and the pictures under the screen still come by name.</html>");
+    choose.addActionListener(e -> choose());
+    byName.setToolTipText("Back to the .gfx with the game's name beside the snapshot");
+    byName.addActionListener(e -> {
+      Spec256Peripheral game = game();
+      if (game != null) machine().loop.later(() -> game.colouredBy(null));
+    });
     previous.addActionListener(e -> show(-1));
     next.addActionListener(e -> show(1));
 
@@ -99,7 +111,8 @@ public class Spec256Frame extends MachineFrame {
     top.add(playing);
     top.add(said);
 
-    JPanel bottom = new JPanel(new GridLayout(3, 1));
+    JPanel bottom = new JPanel(new GridLayout(4, 1));
+    bottom.add(inARow(choose, byName, from));
     bottom.add(inARow(colourful));
     bottom.add(inARow(reads));
     bottom.add(inARow(new JLabel("takes"), taken, under, previous, next));
@@ -146,6 +159,17 @@ public class Spec256Frame extends MachineFrame {
     return row;
   }
 
+  private void choose() {
+    Spec256Peripheral game = game();
+    if (game == null) return;
+    JFileChooser chooser = new JFileChooser(game.colouredBy() != null ? game.colouredBy() : game.loadedFrom());
+    chooser.setFileFilter(new FileNameExtensionFilter("Spec256 colours (*.gfx)", "gfx"));
+    if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+    java.io.File picked = chooser.getSelectedFile();
+    // on the machine's own thread, between frames: the timer shows it once it is done
+    machine().loop.later(() -> game.colouredBy(picked));
+  }
+
   private void show(int by) {
     Spec256Peripheral game = game();
     if (game != null) game.show(game.showing() + by);
@@ -160,6 +184,9 @@ public class Spec256Frame extends MachineFrame {
 
   private void refresh() {
     Spec256Peripheral game = game();
+    choose.setEnabled(game != null);
+    byName.setEnabled(game != null && game.colouredBy() != null);
+    say(from, game == null || game.colouredBy() == null ? "colours by the game's name" : "colours from " + game.colouredBy().getName());
     if (game == null || game.playing() == null) {
       say(playing, machine() == null
           ? "Clip this onto a machine to watch a game in 256 colours"

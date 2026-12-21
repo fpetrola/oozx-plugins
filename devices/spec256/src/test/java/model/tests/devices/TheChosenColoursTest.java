@@ -1,0 +1,292 @@
+/*
+ * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package model.tests.devices;
+
+import com.fpetrola.oozx.Speccy;
+import com.fpetrola.oozx.speccy.devices.spec256.Planes;
+import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
+import com.fpetrola.oozx.speccy.machine.Spec48;
+import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
+import dev.plugdesk.app.TellsThePerson;
+import model.harness.MachineTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Colours chosen from the window: a file the person picks wins over the one beside the snapshot, for the game
+ * loaded now and the ones after it, until they go back to letting the name decide.
+ */
+class TheChosenColoursTest extends MachineTest {
+  @TempDir
+  Path where;
+
+  private Speccy speccy;
+
+  private void machine() {
+    speccy = silentMachine();
+    select(speccy, speccy.machine.model(Spec48.class));
+  }
+
+  private String snapshot(String name) throws IOException {
+    byte[] sna = new byte[27 + 0xc000];
+    sna[24] = 0x40;
+    Path file = where.resolve(name + ".sna");
+    Files.write(file, sna);
+    return file.toString();
+  }
+
+  private File colours(String file, int colour) throws IOException {
+    byte[] gfx = new byte[Planes.LENGTH];
+    java.util.Arrays.fill(gfx, (byte) colour);
+    Path path = where.resolve(file);
+    Files.write(path, gfx);
+    return path.toFile();
+  }
+
+  private void load(String url) {
+    Snapshots.of(speccy).load(url);
+    speccy.loop.applyWhatWasDeferred();
+  }
+
+  private Spec256Peripheral session() {
+    return (Spec256Peripheral) speccy.peripheralRegistry.find(Spec256Peripheral.class);
+  }
+
+  private int firstByte() {
+    return session().files().get("gfx")[0] & 0xff;
+  }
+
+  @Test
+  void aChosenFileWinsOverTheOneBesideTheSnapshot() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    File chosen = colours("other.gfx", 0x22);
+    session().colouredBy(chosen);
+
+    load(snapshot("game"));
+
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals(0x22, firstByte());
+    assertEquals(chosen, session().colouredBy());
+  }
+
+  @Test
+  void aFileChosenWhileAGamePlaysColoursItThere() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    load(snapshot("game"));
+
+    session().colouredBy(colours("other.gfx", 0x22));
+
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals(0x22, firstByte());
+  }
+
+  @Test
+  void aChosenFileColoursASnapshotWithNothingBesideIt() throws IOException {
+    machine();
+    load(snapshot("plain"));
+
+    session().colouredBy(colours("other.gfx", 0x22));
+
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals(0x22, firstByte());
+  }
+
+  @Test
+  void goingBackToTheNameLetsTheFileBesideDecideAgain() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    session().colouredBy(colours("other.gfx", 0x22));
+    load(snapshot("game"));
+
+    session().colouredBy(null);
+
+    assertNull(session().colouredBy());
+    assertEquals(0x11, firstByte());
+  }
+
+  @Test
+  void anUnreadableFileIsToldAndThePreviousColoursStay() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    load(snapshot("game"));
+    List<String> said = new ArrayList<>();
+    TellsThePerson.Listening listening = said::add;
+    TellsThePerson.listens(listening);
+    try {
+      session().colouredBy(where.resolve("missing.gfx").toFile());
+      Files.write(where.resolve("short.gfx"), new byte[10]);
+      session().colouredBy(where.resolve("short.gfx").toFile());
+    } finally {
+      TellsThePerson.stops(listening);
+    }
+
+    assertEquals(2, said.size(), "both are told: " + said);
+    assertNull(session().colouredBy(), "nothing was chosen");
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals(0x11, firstByte());
+  }
+
+  private List<String> saying(Runnable doing) {
+    List<String> said = new ArrayList<>();
+    TellsThePerson.Listening listening = said::add;
+    TellsThePerson.listens(listening);
+    try {
+      doing.run();
+    } finally {
+      TellsThePerson.stops(listening);
+    }
+    return said;
+  }
+
+  /** Mid-game the followers are copies of the machine as it is now, not what the snapshot had when it was loaded. */
+  @Test
+  void colouringAGameMidwayStartsTheFollowersFromTheMachineNotTheSnapshot() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    byte[] then = new byte[64];
+    java.util.Arrays.fill(then, (byte) 0x5a);
+    Files.write(where.resolve("game.regs"), then);
+    load(snapshot("game"));
+    assertArrayEquals(then, session().files().get("regs"), "loaded, they start where the snapshot says");
+
+    session().colouredBy(colours("other.gfx", 0x22));
+
+    byte[] now = session().files().get("regs");
+    assertFalse(now != null && java.util.Arrays.equals(then, now), "not the snapshot's registers again");
+  }
+
+  @Test
+  void colouringAGameMidwayKeepsWhatThePersonSetInTheWindow() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    load(snapshot("game"));
+    session().registersTaken("1DEPSs");
+    session().readsWhereTheMachineReads(!session().readsWhereTheMachineReads());
+    boolean reads = session().readsWhereTheMachineReads();
+
+    session().colouredBy(colours("other.gfx", 0x22));
+
+    assertEquals("1DEPSs", session().registersTaken());
+    assertEquals("1DEPSs", session().alignment().said());
+    assertEquals(reads, session().readsWhereTheMachineReads());
+  }
+
+  @Test
+  void choosingAfterAResetDoesNotColourTheSnapshotThatWasBefore() throws IOException {
+    machine();
+    String was = speccy.processors.current();
+    load(snapshot("plain"));
+    speccy.machine.reset(true);
+    speccy.loop.applyWhatWasDeferred();
+
+    session().colouredBy(colours("other.gfx", 0x22));
+
+    assertEquals(was, speccy.processors.current());
+    assertNull(session().playing());
+  }
+
+  @Test
+  void choosingAfterAChangeOfMachineDoesNotColourTheSnapshotThatWasBefore() throws IOException {
+    machine();
+    String was = speccy.processors.current();
+    load(snapshot("plain"));
+    select(speccy, speccy.machine.model(com.fpetrola.oozx.speccy.machine.Spec128.class));
+    speccy.loop.applyWhatWasDeferred();
+
+    session().colouredBy(colours("other.gfx", 0x22));
+
+    assertNull(session().playing());
+    assertEquals(was, speccy.processors.current());
+  }
+
+  @Test
+  void aChosenFileWinsOverColoursCarriedInTheSnapshot() throws IOException {
+    machine();
+    Path exolon = where.resolve("exolon.ezx");
+    Files.copy(Path.of("../snapshots/src/test/resources/ezx/exolon.ezx"), exolon);
+    session().colouredBy(colours("other.gfx", 0x22));
+
+    load(exolon.toString());
+
+    assertEquals(0x22, firstByte());
+    assertEquals("other.gfx", session().playing(), "it says whose colours they are");
+  }
+
+  @Test
+  void chosenThenLoadedAPlainSnapshotIsColoured() throws IOException {
+    machine();
+    session().colouredBy(colours("other.gfx", 0x22));
+
+    load(snapshot("plain"));
+
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals("other.gfx", session().playing());
+  }
+
+  @Test
+  void aChosenFileThatIsGoneByTheNextLoadIsToldAndTheNameDecides() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    File chosen = colours("other.gfx", 0x22);
+    session().colouredBy(chosen);
+    Files.delete(chosen.toPath());
+
+    List<String> said = saying(() -> load(snapshotQuietly("game")));
+
+    assertTrue(said.stream().anyMatch(s -> s.contains("other.gfx")), "it names the chosen file: " + said);
+    assertNull(session().colouredBy());
+    assertEquals(0x11, firstByte());
+  }
+
+  @Test
+  void duringARecordingTheChoiceWaitsForWhereTheRecordingStarts() throws IOException {
+    machine();
+    colours("rec.gfx", 0x11);
+    String recording = where.resolve("rec.rzx").toString();
+    session().beside(recording);
+
+    List<String> said = saying(() -> session().colouredBy(new File(where.resolve("other.gfx").toString())));
+    assertFalse(said.isEmpty(), "missing file told");
+    colours("other.gfx", 0x22);
+    said = saying(() -> session().colouredBy(where.resolve("other.gfx").toFile()));
+
+    assertEquals(0x11, firstByte(), "not in the middle of the recording");
+    assertTrue(said.stream().anyMatch(s -> s.contains("recording")), "and it says why: " + said);
+    session().beside(recording);
+    assertEquals(0x22, firstByte(), "from where the recording starts");
+  }
+
+  private String snapshotQuietly(String name) {
+    try {
+      return snapshot(name);
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+  }
+}
