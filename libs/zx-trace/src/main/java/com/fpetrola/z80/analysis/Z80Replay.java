@@ -98,8 +98,9 @@ public final class Z80Replay {
         new com.fpetrola.z80.cpu.DefaultInstructionExecutor(state, false));
     ooz80.getInstructionFetcher().setClone(false);
     // the recording's start read by the emulator's own snapshot path (oozx-plugins), z80, szx or sna by its extension
+    // with no start given it was read from a file, named by its path: a snapshot it leaves out is beside it
     if (start == null)
-      start = RecordingStart.of(recording);
+      start = RecordingStart.of(recording, new java.io.File(name));
     start.startOn(state);
     memory.romIn = true;
     io.setup(recording);

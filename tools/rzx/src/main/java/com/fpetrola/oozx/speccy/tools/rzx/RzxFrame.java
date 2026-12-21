@@ -645,6 +645,9 @@ public class RzxFrame extends MachineFrame implements Opens {
       if (snapshot == null) {
         return "none - the recording starts from whatever is in the machine";
       }
+      if (snapshot.isExternalData()) {
+        return snapshot.getSnapshotExtension() + ", left out: " + com.fpetrola.oozx.rzx.SnapshotBeside.nameIn(snapshot) + " beside the recording";
+      }
       return String.format("%s, %d bytes%s", snapshot.getSnapshotExtension(),
           snapshot.getSnapshotData() == null ? 0 : snapshot.getSnapshotData().length,
           snapshot.isCompressed() ? ", stored compressed" : "");

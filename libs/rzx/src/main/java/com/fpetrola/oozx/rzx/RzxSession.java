@@ -154,7 +154,7 @@ public class RzxSession {
       throw new IllegalArgumentException(
           file.getName() + " carries no snapshot, so there is no state to start it from");
     }
-    return of(recording, file.getAbsolutePath());
+    return of(recording, file.getAbsolutePath(), file);
   }
 
   /**
@@ -162,14 +162,16 @@ public class RzxSession {
    * nothing to play, rather than that it has finished, when it has caught up with the recorder.
    */
   public static RzxSession follow(RzxRecorder recorder) {
-    RzxSession session = of(recorder.recording(), null);
+    RzxSession session = of(recorder.recording(), null, null);
     session.following = recorder;
     return session;
   }
 
   private RzxRecorder following;
 
-  private static RzxSession of(RzxFile recording, String besideOf) {
+  private static RzxSession of(RzxFile recording, String besideOf, File recordedFile) {
+    // Found before a machine is built for it: a snapshot that is missing is the whole answer.
+    Path start = snapshotFileOf(recording, recordedFile);
     RZXPlayerIO player = new RZXPlayerIO();
     SwitchableIO ports = new SwitchableIO(player);
     // Made the way every machine is made, with the ports overridden: made from the bare module
@@ -192,7 +194,7 @@ public class RzxSession {
     speccy.speed.emulation = com.fpetrola.oozx.speccy.modules.timer.Speed.REAL_TIME;
     speccy.init();
     RzxSession session = new RzxSession(recording, speccy, playbackOf(speccy, player, recording), ports);
-    session.snapshot = snapshotFileOf(recording);
+    session.snapshot = start;
     session.besideOf = besideOf;
     session.loadTheStart();
     return session;
@@ -326,7 +328,9 @@ public class RzxSession {
    * The state the recording starts from, on disk. It is loaded through the ordinary snapshot
    * path rather than decoded here: the format reader deliberately knows nothing about snapshots.
    */
-  static Path snapshotFileOf(RzxFile recording) {
+  static Path snapshotFileOf(RzxFile recording, File recordedFile) {
+    if (recording.getSnapshotBlock().isExternalData())
+      return SnapshotBeside.of(recording.getSnapshotBlock(), recordedFile);
     try {
       String extension = recording.getSnapshotBlock().getSnapshotExtension();
       Path file = Files.createTempFile("rzx-snapshot", "." + (extension == null ? "z80" : extension));

@@ -72,6 +72,11 @@ public class TheGamesKnown implements WhatGameThisIs {
   private Desk.Game gameRecorded(String recording) {
     try {
       com.fpetrola.z80.ide.rzx.SnapshotBlock carried = new com.fpetrola.z80.ide.rzx.RzxParser().parseFile(recording).getSnapshotBlock();
+      if (carried.isExternalData()) {
+        // Left out of the recording, it is a file of its own beside it: asked about as it is.
+        Desk.Game known = gameIn(com.fpetrola.oozx.rzx.SnapshotBeside.of(carried, new java.io.File(recording)).toString());
+        return known == null ? null : new Desk.Game(recording, known.machine(), known.id(), known.title());
+      }
       Path snapshot = java.nio.file.Files.createTempFile("recorded-", "." + carried.getSnapshotExtension().trim().toLowerCase());
       try {
         java.nio.file.Files.write(snapshot, carried.getSnapshotData());

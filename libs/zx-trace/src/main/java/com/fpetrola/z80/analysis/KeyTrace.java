@@ -70,12 +70,16 @@ public final class KeyTrace {
 
   public KeyTrace(String recording) {
     this(new com.fpetrola.z80.ide.rzx.RzxParser().parseFile(recording));
+    recordedFile = new java.io.File(recording);
   }
+
+  /** Where the recording was read from, if it was: a snapshot it leaves out is looked for beside it. */
+  private java.io.File recordedFile;
 
   /** The game at the start of the recording, read once for all the replays. */
   private synchronized Z80Replay replay() {
     if (start == null)
-      start = RecordingStart.of(recording);
+      start = RecordingStart.of(recording, recordedFile);
     return new Z80Replay(recording, start);
   }
 

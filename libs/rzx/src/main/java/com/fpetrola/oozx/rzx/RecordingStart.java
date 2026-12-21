@@ -52,9 +52,14 @@ public final class RecordingStart {
   }
 
   public static RecordingStart of(RzxFile recording) {
+    return of(recording, null);
+  }
+
+  /** The start of a recording read from that file, which is where a snapshot it leaves out is looked for: beside it. */
+  public static RecordingStart of(RzxFile recording, java.io.File recordedFile) {
     if (recording.getSnapshotBlock() == null || recording.getSnapshotBlock().getSnapshotData() == null)
       throw new IllegalArgumentException("the recording carries no snapshot, so there is no state to start it from");
-    return ofSnapshot(RzxSession.snapshotFileOf(recording));
+    return ofSnapshot(RzxSession.snapshotFileOf(recording, recordedFile));
   }
 
   /**
