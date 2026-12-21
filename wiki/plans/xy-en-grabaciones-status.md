@@ -1,8 +1,8 @@
 # Estado: X/Y del jugador en grabaciones nuevas
-- **Current Phase**: Implementation (G3 y G4 midiendo)
+- **Current Phase**: Implementation (G4 y G5)
 - **Plan Phases**: 4 de 9
-- **Last Action**: G1 (8237bda) y G2 (15691e9, 580c6a8) commiteadas; G2 medida en los 34 sin cambios. G3: Saboteur 2 por teclas da 96D3/96D4, 30 de 34 iguales a G0.
-- **Next Action**: terminar la medición de G3 (faltan Draconus, Three Weeks, Uwol, Zorro y los 3 nuevos), revisar y commitear; G4 con la regla del redibujado, volcado de desempates en curso (~15 de 37).
+- **Last Action**: G3 commiteada (56a5c10): Saboteur 2 por teclas 96D3/96D4, los 34 sin cambios. G0 cerrada con notas.
+- **Next Action**: G4 (regla del redibujado; arreglar su test en Redraws.around y terminar el volcado) y G5 (listar relojes por juego).
 
 ## Cómo retomar
 `claude --agent dodo` y pedir: "ejecutá el plan wiki/plans/xy-en-grabaciones-plan.md desde wiki/plans/xy-en-grabaciones-status.md".
@@ -22,6 +22,10 @@
 | G8 | Cierre: medir todo contra G0 y prueba de Fernando en el emulador | ⬜ Pendiente |
 
 ## Notas
+- G0 (base, HEAD 52f3fea compilado desde un worktree aparte, `clases-g0`): sondas en `~/detodo/spectrum/investigacion/tools/mapas/sala/grabaciones/` (no es git: sin commit); `xy-nuevos.tsv` con los 3; `base-g0.sh`; tabla en `grabaciones/base.md`. Los scripts aceptan `LISTA=grabaciones/xy-nuevos.tsv`; `preparar.sh` acepta `W=<árbol>`. Arreglado `vivo.sh`: el `timeout 900` iba antes de `flock` y cortaba juegos esperando el candado (6 rellenados).
+  - 34 (35 filas): sala 24 probadas / 6 sin probar / 5 nada; teclas X 33, Y 33, ambas 32; pantalla X 14, Y 19, ambas 13, 20 con sala.
+  - Game Over (los 2): sala sin traducir X/Y; teclas B762/B764 bien; pantalla nada. Saboteur 2 (sabot2_8): sala 6562 AMBIGUOUS; teclas 91CE/96D6 mal; pantalla X 96D3 bien, Y 664E mal. Avalon: sala nada; teclas EB04/EABF mal; pantalla EB00/EAFF bien (466 s).
+  - Tiempo de CPU: sala 34 ~7 min, teclas 34 ~2,3 h, vivo 34 ~22 min, los 3 ~50 min. Con el candado compartido con otras sesiones, la corrida completa tardó ~12 h de reloj (teclas 34: 4 h; vivo 34: 6 h).
 - Plan y reglas: `xy-en-grabaciones-plan.md`. Es la fase S5 de `sala-con-xy-conocidas-plan.md`.
 - En este archivo, una sola tabla: el monitor toma como fila toda línea que empiece con una barra vertical.
 - Respuesta anotada antes: Game Over B762/B764 (sala BEB4/BEB2), Saboteur 2 96D3/96D4 con signo (96D5/96D6 = 32·Y + X, AB37 copia de X, 664E señuelo), Avalon EB00/EAFF. Fernando delegó las decisiones (seguí sola).
