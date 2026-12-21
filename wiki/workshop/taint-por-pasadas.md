@@ -126,3 +126,11 @@ Prototipo corriendo en `~/detodo/spectrum/investigacion/tools/sombra-zonas/`. Re
 ## Cementerio
 - 8 Z80 seguidores como Spec256 → no hace falta: una sola sombra de etiquetas da lo mismo para "qué llegó a pantalla".
 - Puente celda→pantalla por bits de dirección (`reach`) → cada layout es un caso nuevo; reemplazado por ajuste de valor sobre caja exacta.
+
+## Resultados del prototipo (2026-12-21)
+
+Detalle en `~/detodo/spectrum/investigacion/tools/sombra-zonas/RESULTADOS.md` (PNG en `png/`).
+- **Draconus funciona:** 3 pasadas llegan al dibujo del jugador (0x8160–0x8200); caja exacta a través del búfer de LDI desenrollados (filas de 30). La regla de **tabla** (valor leído con un índice etiquetado lleva la etiqueta del índice, como Spec256) es la gran mejora: de 158 a 2482 cuadros con el sprite entero. Ajuste valor→caja: X 63BD 0,95 y su copia ED80 0,91 (empatan, como se esperaba); punteros ≤0,19. Y baja a ~0,67 porque el borde de arriba sigue el cuadro de animación.
+- **Three Weeks falla:** dibujo con máscara (AND con fondo + OR con sprite en A) → la unión deja ganar al fondo restaurado. Falta una mezcla con prioridad por instrucción (OR/XOR: etiqueta del sprite; AND: la otra).
+- **Costo:** ~1–3 s por tanda de 64 zonas; Draconus entero < 2 min.
+- **Pendientes:** caja por copia completa (no por cuadro), mezcla con prioridad, elegir zonas por acuerdo con teclas desde 256 B, H/D/B como índices de tabla, correr los 34 de `xy-dadas.tsv`.
