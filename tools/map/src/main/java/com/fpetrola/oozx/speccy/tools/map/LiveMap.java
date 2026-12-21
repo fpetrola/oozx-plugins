@@ -225,6 +225,18 @@ final class LiveMap {
     return map == null || where == null ? leapsTold : String.format("player at %04X and %04X by %s; %s", where.xCell(), where.yCell(), foundBy, map.told());
   }
 
+  /** What the map found, for a panel to show: nothing is claimed that is not known yet. */
+  MapFound found() {
+    LeapMap map = leaps;
+    PlayerPosition.Kept where = kept;
+    Rooms shown = shown();
+    Twin again = twin;
+    return new MapFound(where == null ? "" : String.format("%04X", where.xCell()), where == null ? "" : String.format("%04X", where.yCell()),
+        where == null ? "" : foundBy, roomCells, shown.rooms().size(), map == null ? 0 : map.rooms(), map == null ? 0 : map.exits(),
+        shown.lastWayOut(), map == null ? new int[0] : map.playArea(), playerKnown(),
+        again == null || again.caughtUp() ? "" : again.frame() + " of " + (again.frame() + again.behind()), deduction());
+  }
+
   /** The cells the map by leaps takes the room from, in hexadecimal; none when it tells rooms by their looks. */
   String roomCells() {
     return roomCells;

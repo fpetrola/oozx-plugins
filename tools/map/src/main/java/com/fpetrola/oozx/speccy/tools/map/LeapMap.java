@@ -572,6 +572,17 @@ public final class LeapMap {
     return blocks;
   }
 
+  /** how many ways out by a side were told: what the doors of the map are made from. */
+  public synchronized int exits() {
+    places();
+    return bySides;
+  }
+
+  /** where the game is played: left and right column, top and bottom line. */
+  public int[] playArea() {
+    return area.clone();
+  }
+
   public synchronized String told() {
     places();
     return (roomCells.length == 0 ? "salas por parecido; " : "salas por la celda " + java.util.Arrays.stream(roomCells).mapToObj(cell -> String.format("%04X", cell)).collect(java.util.stream.Collectors.joining(" con ")) + "; ") + String.format("%d salas en %d bloques (%d encajados por su número); %d salidas por un lado, %d vueltas a una sala conocida, %d puertas que no cierran, %d salas reconocidas por sus vecinas, %d salas iguales que eran otra, %d vueltas dentro de la misma pantalla",

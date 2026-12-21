@@ -44,6 +44,11 @@ public class MapFrame extends MachineFrame {
   private final Drawing drawing = new Drawing();
   private final javax.swing.JToggleButton follow = new javax.swing.JToggleButton("Follow", true);
   private volatile LiveMap live;
+  private static final String DIVIDER = "divider";
+  private final java.util.prefs.Preferences kept = java.util.prefs.Preferences.userNodeForPackage(MapFrame.class);
+  /** The side panel: what the map found and the knobs of what is seen, over the screen of the machine this is clipped on. */
+  private final MapSettingsPanel panel = new MapSettingsPanel(new MapSettings(this::screenKnobs,
+      () -> live == null ? MapFound.NOTHING : live.found()));
 
   public MapFrame() {
     super("Map");
@@ -57,9 +62,10 @@ public class MapFrame extends MachineFrame {
     follow.setToolTipText("Keeps the room in play in the middle of what is seen");
     controls.add(follow);
     controls.add(said);
-    assemble(drawing);
+    assemble(split());
     setCompact(false);
     Timer refresh = new Timer(REFRESH_MILLIS, e -> {
+      panel.refresh();
       LiveMap live = this.live;
       if (live == null) said.setText("not clipped onto a machine");
       else {
@@ -87,6 +93,36 @@ public class MapFrame extends MachineFrame {
         startAgain(null);
       }
     });
+  }
+
+  /** The settings at the left, the map at the right; where the divider is left is kept for the next time. */
+  private javax.swing.JSplitPane split() {
+    javax.swing.JScrollPane side = new javax.swing.JScrollPane(panel, javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+        javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+    side.getVerticalScrollBar().setUnitIncrement(24);
+    side.setMinimumSize(new java.awt.Dimension(160, 0));
+    javax.swing.JSplitPane split = new javax.swing.JSplitPane(javax.swing.JSplitPane.HORIZONTAL_SPLIT, side, drawing);
+    split.setOneTouchExpandable(true);
+    split.setContinuousLayout(true);
+    split.getAccessibleContext().setAccessibleName("Map settings and map");
+    split.setDividerLocation(kept.getInt(DIVIDER, 220));
+    split.addPropertyChangeListener(javax.swing.JSplitPane.DIVIDER_LOCATION_PROPERTY, e -> {
+      int at = split.getDividerLocation();
+      if (at > 0) kept.putInt(DIVIDER, at);
+    });
+    return split;
+  }
+
+  /** The knobs of the screen of the machine this is clipped on; none when it is not clipped or has no adjustable screen. */
+  private java.util.List<com.fpetrola.oozx.speccy.screen.Knob> screenKnobs() {
+    javax.swing.JInternalFrame window = getMachineWindow();
+    if (window == null) return java.util.List.of();
+    try {
+      return com.fpetrola.oozx.speccy.devices.Desk.theOne().coreOf(window).getPanel() instanceof com.fpetrola.oozx.speccy.screen.SpeccyScreen screen
+          ? screen.getScreenSettings().settings() : java.util.List.of();
+    } catch (RuntimeException none) {
+      return java.util.List.of();
+    }
   }
 
   @Override
