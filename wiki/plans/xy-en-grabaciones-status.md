@@ -15,7 +15,7 @@
 | G1 | Abrir la grabación con la instantánea afuera (Saboteur 2, 8 de 9) | ✅ Commit 8237bda |
 | G2 | La regrabación de `RzxRecorder` repite exacto (fetch por cuadro) | ✅ Commits 15691e9 y 580c6a8; medida completa (34 + 3) igual a G0 |
 | G3 | `MovedByKeys.rowWidth` lee con signo (Saboteur 2 por las teclas) | ✅ Aprobada: Saboteur 2 bien (96D3/96D4); 34 de 34 iguales a G0 |
-| G4 | Desempate de `OnScreenPairs.Pair.wins` (Saboteur 2, la Y no pasa a 664E) | 🔄 Regla: pierde la celda que cambia sobre todo en redibujados; volcando ~15 de 37 |
+| G4 | Desempate de `OnScreenPairs.Pair.wins` (Saboteur 2, la Y no pasa a 664E) | 🔄 En revisión: Saboteur 2 Y 96D4 hasta el final, Avalon EB00/EAFF; 34 sin pérdidas |
 | G5 | El reloj es el paso del juego, no la lectura de cada cuadro (Game Over) | 🔄 Test y arreglo listos (Game Over: reloj A5EC); listando relojes 7 de 37, frenado por memoria |
 | G6 | Avalon: por qué da PROVEN falso al principio y tarda 10000 tics | ⬜ Pendiente |
 | G7 | Tiempo y memoria del mapa en vivo (`leapAgain`, `KeysFollowed`, `KeyTrace`) | ⬜ Pendiente |
