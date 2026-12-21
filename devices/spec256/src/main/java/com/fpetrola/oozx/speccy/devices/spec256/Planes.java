@@ -149,8 +149,9 @@ public final class Planes {
    * Colours that were not made at the moment the machine is in - chosen, of another copy - made to agree with what the
    * machine has, in banks 5, 2 and the one at the top: a byte with no picture (eight planes equal) takes the machine's,
    * unless the planes are all zero (what an author hid stays hidden), and a byte of the screen's bitmap takes the
-   * machine's where the machine shows nothing or lights a pixel no plane has - the picture of the file's moment - or
-   * where it has no picture at all, zero included.
+   * machine's unless its picture lights exactly the pixels the machine lights - as the colours of the very same moment
+   * do at all but a handful of the 6144 bytes: one that lights other pixels, or more, is the picture of the file's
+   * moment, another screen - or where it has no picture at all, zero included.
    */
   public void takeWhatTheMachineShows(IntFunction<byte[]> ramOf, int top) {
     byte[][][] planes = bytes();
@@ -168,7 +169,7 @@ public final class Planes {
         }
         boolean onTheScreen = bank == SECOND && at < SCREEN_BITMAP;
         boolean takes = same ? first != ram[at] && (first != 0 || onTheScreen)
-            : onTheScreen && (ram[at] == 0 || (ram[at] & ~any & 0xff) != 0);
+            : onTheScreen && (ram[at] & 0xff) != (any & 0xff);
         if (takes) for (int plane = 0; plane < PLANES; plane++) planes[plane][bank][at] = ram[at];
       }
     }

@@ -115,4 +115,21 @@ class WhichColoursAGameHasTest {
     assertEquals(List.of(Kind.BY_NAME), kinds(colours.of(game, gfx)), "chosen and by its name is listed once");
     assertEquals(List.of(Kind.BY_NAME), kinds(colours.of(game, where.resolve("gone.gfx").toFile())));
   }
+
+  @Test
+  void onlyTheCopiesWhoseColoursFitThisGameAreListed() throws IOException {
+    String game = file("here/game.sna", 27 + 0xc000).toString();
+    String same = file("same/same.sna", 27 + 0xc000).toString();
+    File ofSame = file("same/same.gfx", Planes.LENGTH);
+    byte[] marked = new byte[Planes.LENGTH];
+    marked[0] = 1;
+    Files.write(ofSame.toPath(), marked);
+    String other = file("other/other.sna", 27 + 0xc000).toString();
+    file("other/other.gfx", Planes.LENGTH);
+    OtherCopiesAsATestSays.say(game, other, same);
+
+    List<ColoursSet> sets = colours.of(game, null, (gfx, beside) -> gfx[0] == 1 ? 0.9 : 0.2);
+
+    assertEquals(List.of(new ColoursSet(ofSame, Kind.ANOTHER_COPY)), sets, "another game said to be the same is not offered");
+  }
 }

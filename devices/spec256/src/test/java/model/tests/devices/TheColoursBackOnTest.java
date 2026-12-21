@@ -61,10 +61,23 @@ class TheColoursBackOnTest extends MachineTest {
   private String snapshot(String name) throws IOException {
     byte[] sna = new byte[27 + 0xc000];
     sna[24] = 0x40;
+    sna[27 + THE_SAME_GAME] = (byte) 0xff; // what colours of the same game, and only those, say there
     Path file = where.resolve(name);
     Files.createDirectories(file.getParent());
     Files.write(file, sna);
     return file.toString();
+  }
+
+  /** An address of bank 2, away from where the planes are looked at, where a copy's colours say what the game has. */
+  private static final int THE_SAME_GAME = 0x4000 + 100;
+
+  /** Colours of another copy of the same game: they fit its memory where it is told apart from another game's. */
+  private File coloursOfTheSameGame(String file, int colour) throws IOException {
+    File gfx = colours(file, colour);
+    byte[] bytes = Files.readAllBytes(gfx.toPath());
+    java.util.Arrays.fill(bytes, THE_SAME_GAME * Planes.PLANES, (THE_SAME_GAME + 1) * Planes.PLANES, (byte) 0xff);
+    Files.write(gfx.toPath(), bytes);
+    return gfx;
   }
 
   private File colours(String file, int colour) throws IOException {
@@ -149,7 +162,7 @@ class TheColoursBackOnTest extends MachineTest {
     machine();
     File byName = colours("here/game.gfx", 0x11);
     snapshot("elsewhere/copy.sna");
-    File ofTheCopy = colours("elsewhere/copy.gfx", 0x33);
+    File ofTheCopy = coloursOfTheSameGame("elsewhere/copy.gfx", 0x33);
     String game = snapshot("here/game.sna");
     OtherCopiesAsATestSays.say(game, where.resolve("elsewhere/copy.sna").toString());
     File chosen = colours("mine/mine.gfx", 0x44);
@@ -169,7 +182,7 @@ class TheColoursBackOnTest extends MachineTest {
     machine();
     colours("here/game.gfx", 0x11);
     snapshot("elsewhere/copy.sna");
-    colours("elsewhere/copy.gfx", 0x33);
+    coloursOfTheSameGame("elsewhere/copy.gfx", 0x33);
     String game = snapshot("here/game.sna");
     OtherCopiesAsATestSays.say(game, where.resolve("elsewhere/copy.sna").toString());
     load(game);

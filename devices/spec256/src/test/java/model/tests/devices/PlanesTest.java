@@ -322,6 +322,17 @@ class PlanesTest {
   }
 
   @Test
+  void aPictureOnTheScreenWithPixelsTheMachineDoesNotLightAnyMoreTakesTheMachines() {
+    // another moment's picture - a forest of another screen - over a sparser one the machine shows now
+    colours(SCREEN, 5, 5, 5, 5, 0, 0, 0, 0);
+    Planes planes = Planes.of(file);
+
+    planes.takeWhatTheMachineShows(ramWith(SCREEN, 0b11000000), 0);
+
+    assertNoPicture(planes, SCREEN, 0b11000000);
+  }
+
+  @Test
   void aPictureOutsideTheScreenStaysWhateverTheMachineHas() {
     colours(SOMEWHERE, 5, 5, 0, 0, 0, 0, 0, 0);
     Planes planes = Planes.of(file);

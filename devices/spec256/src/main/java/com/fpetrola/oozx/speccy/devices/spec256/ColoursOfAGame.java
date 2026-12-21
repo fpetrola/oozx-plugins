@@ -82,6 +82,15 @@ public class ColoursOfAGame {
    * {@value #COPIES_AT_MOST} - and the one chosen by hand, each once and in that order. Nothing missing is listed.
    */
   public List<ColoursSet> of(String game, File chosen) {
+    return of(game, chosen, (colours, beside) -> FITS);
+  }
+
+  /**
+   * As {@link #of(String, File)}, but of the other copies only those whose colours fit what {@code fit} measures them
+   * against - the memory of the game loaded - as {@link #bestCopyOf} takes them: whoever says which files are the same
+   * game can be wrong, and another game's colours are not offered as this one's.
+   */
+  public List<ColoursSet> of(String game, File chosen, ToDoubleBiFunction<byte[], Function<String, byte[]>> fit) {
     List<ColoursSet> sets = new ArrayList<>();
     if (game != null) {
       if (carries(new File(game))) sets.add(new ColoursSet(new File(game), Kind.CARRIED));
@@ -89,11 +98,17 @@ public class ColoursOfAGame {
       if (byName != null) sets.add(new ColoursSet(byName, Kind.BY_NAME));
       for (String copy : atMost(otherCopies(game))) {
         File theirs = carries(new File(copy)) ? new File(copy) : byName(copy);
-        if (theirs != null && !listed(sets, theirs)) sets.add(new ColoursSet(theirs, Kind.ANOTHER_COPY));
+        if (theirs != null && !listed(sets, theirs) && fits(copy, fit)) sets.add(new ColoursSet(theirs, Kind.ANOTHER_COPY));
       }
     }
     if (chosen != null && chosen.exists() && !listed(sets, chosen)) sets.add(new ColoursSet(chosen, Kind.CHOSEN));
     return sets;
+  }
+
+  private static boolean fits(String copy, ToDoubleBiFunction<byte[], Function<String, byte[]>> fit) {
+    Function<String, byte[]> beside = besideOf(copy);
+    byte[] colours = beside.apply(COLOURS);
+    return colours != null && colours.length == Planes.LENGTH && fit.applyAsDouble(colours, beside) >= FITS;
   }
 
   /** A copy whose colours were found to fit, with everything it keeps beside it. */

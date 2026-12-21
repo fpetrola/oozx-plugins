@@ -328,7 +328,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     if (sets == null) {
       synchronized (this) {
         int asked = changes;
-        sets = coloursOfAGame.of(loaded, chosen);
+        sets = coloursOfAGame.of(loaded, chosen, this::fitsTheGame);
         // a change while they were being looked for makes these old: they are given, not kept
         if (asked == changes) available = sets;
       }
@@ -426,9 +426,13 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private record Found(Function<String, byte[]> beside, File from, String said, boolean ofAnotherMoment) {
   }
 
+  /** How well colours of another copy fit the memory of the game loaded (see {@link Planes#fitNonZero}). */
+  private double fitsTheGame(byte[] colours, Function<String, byte[]> beside) {
+    return Planes.fitNonZero(colours, theMemoryOfTheGame(theBankAtTheTopFor(beside.apply(SNAPSHOT))));
+  }
+
   private Found ofAnotherCopy(String url, Function<String, byte[]> own) {
-    ColoursOfAGame.Copy copy = coloursOfAGame.bestCopyOf(url,
-        (colours, beside) -> Planes.fitNonZero(colours, theMemoryOfTheGame(theBankAtTheTopFor(beside.apply(SNAPSHOT)))));
+    ColoursOfAGame.Copy copy = coloursOfAGame.bestCopyOf(url, this::fitsTheGame);
     if (copy == null) return null;
     File from = copy.from();
     File folder = from.getAbsoluteFile().getParentFile();

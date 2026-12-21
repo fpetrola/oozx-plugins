@@ -230,7 +230,7 @@ class TheColoursOfTheSameGameTest extends MachineTest {
 
     load(game);
 
-    assertEquals(0x22, gfx()[0] & 0xff);
+    assertEquals(0x22, gfx()[Planes.BANK_LENGTH] & 0xff, "away from the screen, which agrees with the machine");
     assertEquals(List.of(), OtherCopiesAsATestSays.asked(), "nobody asked");
     assertEquals("colours from other.gfx", session().coloursSaid());
   }
