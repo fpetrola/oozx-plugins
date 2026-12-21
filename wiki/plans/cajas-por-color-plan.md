@@ -1,0 +1,106 @@
+# Cajas por color: plan
+
+Fuente nueva para el mapa: pasar el RZX por la maquinaria de Spec256 con un `.gfx` sintético que etiqueta zonas de memoria y leer de qué color sale cada píxel. Con eso se arma una caja exacta por etiqueta y se elige al jugador por las teclas. Después se busca la celda de memoria que encaja con esa caja.
+
+Evidencia: `~/detodo/spectrum/investigacion/tools/sombra-spec256/` (RESULTADOS.md, Taint.java, jugador2.py, evaluar.py, barrer.py, bits.sh), `wiki/workshop/taint-por-pasadas.md`, `wiki/plans/taint-como-spec256-analisis.md`, `wiki/plans/spec256-cpu-generado-analisis.md`.
+
+Política: primero arreglar lo existente. KeyFlow no se saca: esto es una fuente más que alimenta a los mismos consumidores.
+
+## Cómo funciona (resumen)
+
+1. **Etiquetas de un bit.** Cada pasada etiqueta 8 zonas: la zona k va al plano k. La memoria sin etiqueta lleva el byte de la máquina en los 8 planos, así las máscaras dejan pasar las etiquetas. Se usan `LockstepZ80`, `Planes` y `Rules` de `devices/spec256` tal cual, con operaciones bit a bit simples y las operaciones niveladas apagadas.
+2. **Color por frame.** Se lee `Spec256Peripheral.colourIn` en cada frame. Cada bit encendido marca una etiqueta, y con eso se arma una caja exacta por etiqueta y por frame.
+3. **Jugador por teclas.** Se elige la etiqueta cuya caja se mueve como dicen las teclas del RZX. Las teclas salen solo del RZX, nunca se inyectan. Un frame sin lectura de joystick o teclado conserva el último valor leído.
+4. **Puente celda → caja por valor.** Igual que ScreenAxis: borde = a·v + b. Las escalas son 1, 2, 8, 3 y 3/2 (agregar 3 y 3/2). Tolerancia de ±2 px, vuelta del byte, y se permite un b distinto por pantalla.
+5. **Desempate entre celdas que encajan igual** (original contra copias). Se prueba en este orden y nunca se decide por el ajuste:
+   1. la celda que escriben las teclas (KeyFlow tecla→celda; la regla de HeldAnswer de preferir lo que eligen las teclas);
+   2. la que cambia primero (la fuente va antes que la copia);
+   3. la que nunca deja de seguir al jugador (las copias de trabajo compartidas toman posiciones de enemigos).
+6. **Salida.** Se agrega como fuente extra para Landed/LandedLine (cajas), OnScreenPairs, ScreenAxis, PlayerAndRoom/PlayerPosition y LiveMap.
+
+## Decisiones de diseño
+
+- **Dónde vive.**
+  - En `libs/zx-map-techniques` va un rol nuevo, p. ej. `ColouredBoxes`/`BoxesByTag` ("dame las cajas por etiqueta por frame para esta grabación"), junto con la lógica pura que no depende de Spec256: elegir al jugador, el puente por valor y el desempate.
+  - La implementación que corre Spec256 va en `devices/spec256` (el plugin responde el rol), o en un módulo de análisis que dependa de `devices/spec256`.
+  - La lib no depende del plugin. No se usan estáticos.
+  - Si el rol tiene que quedar en la superficie del core (oozx), hace falta la firma de cerco de Fernando. Lo preferido es evitarlo: rol dentro de zx-map-techniques y cableado en `tools/map`.
+- **Offline, no en vivo.** LiveMap reconstruye cada 0,5 s y esto cuesta entre 20 y 35 s. Se corre en segundo plano sobre la grabación acumulada y el resultado se guarda en caché por juego (huella del juego + largo de la grabación). LiveMap lo consume cuando ya está.
+- **Zonas.** Primera pasada con zonas de 1 KB (RAM 48 KB = 6 pasadas de 8 zonas). Se bisecciona solo dentro de la zona que ganó, hasta llegar al byte. Para retocar, tramos cortos de 1500 a 3500 frames en lugar del RZX entero.
+- **Memoria.** Regla de los 2 GB: candado flock para JVM pesadas y una sola corrida pesada a la vez.
+
+## Fases
+
+| Fase | Objetivo | Paralelo | Cerco |
+|------|----------|----------|-------|
+| 0 | Arnés de medición | — | no |
+| 1 | Elegir al jugador y armar cajas (lógica pura) | con 2 | no |
+| 2 | Puente por valor (escalas 3 y 3/2, b por pantalla) | con 1 | no |
+| 3 | Desempate en tres pasos | después de 2 | no |
+| 4 | Productor Spec256 (pasadas, zonas, bisección) | con 1-3 | no (cerco solo si el rol sube al core) |
+| 5 | Conectar a los consumidores y a la caché | después de 3 y 4 | no |
+| 6 | Medir en los 6 juegos problema y en un set corto | después de 5 | no |
+| 7 | (Opcional) Seguidores en la CPU generada (≈2x) | después de 6 | no |
+
+### Fase 0: arnés de medición
+- Extender `ciclo.sh` / `xy-dadas.tsv` con la columna "fuente" (KeyFlow / color / ambas) y el tiempo por juego.
+- Corregir la nota de Switchblade: 5D01 a 1,5 px por unidad, o 5D2A a 3 px por unidad (las dos valen).
+- Fijar la línea base actual de los 6 juegos problema.
+
+### Fase 1: jugador y cajas (TDD, sin emulador)
+- Tests con colores sintéticos por frame: caja por etiqueta, etiqueta mezclada, frames sin lectura de teclas (conserva la última).
+- Elegir la etiqueta por coincidencia con las teclas, reusando MovedByKeys / GovernedByKeys donde se pueda.
+
+### Fase 2: puente por valor
+- Arreglar primero ScreenAxis: agregar las escalas 3 y 3/2, la tolerancia de ±2 px, la vuelta del byte y b por pantalla.
+- Test: escala de Switchblade (las dos variantes de la Fase 0).
+
+### Fase 3: desempate
+- Tests unitarios por paso. Un test asegura que el ajuste nunca desempata.
+- Usar KeyFlow y HeldAnswer existentes. "Cambia primero" y "nunca deja de seguir" se calculan sobre la historia de las celdas candidatas.
+
+### Fase 4: productor Spec256
+- `.gfx` sintético con etiquetas de un bit, operaciones niveladas apagadas y lectura de `colourIn` por frame.
+- Pasadas de 1 KB y bisección. Tramos cortos para retocar.
+- Portar desde `Taint.java` del prototipo.
+- Test con un RZX real chico (Three Weeks): la etiqueta del jugador cae en la zona de 6CB6.
+
+### Fase 5: conexión
+- El rol se resuelve en `tools/map` y corre en segundo plano con caché por juego.
+- Alimenta LandedLine, OnScreenPairs, ScreenAxis y PlayerPosition como fuente extra. Cuando la fuente de color y KeyFlow no coinciden, se registra el desacuerdo; no se pisa.
+- Tests con RZX reales:
+  - Three Weeks: 6CB6 (original) le gana a 6CBF (copia).
+  - Draconus: ED80 le gana a 63BD en el desempate.
+  - Renegade: BF0F/BF10 contra los lugares de enemigos.
+  - Saboteur 2: 96D3/96D4, descartando el falso 664E.
+  - Switchblade: la escala correcta.
+
+### Fase 6: medición
+- Primero los 6 juegos problema. Después un set corto (unos 10 a 15 juegos), no horas de corrida.
+- Tabla de aciertos y tiempos, comparada con la línea base.
+
+### Fase 7 (opcional)
+- Seguidores en la CPU generada, a partir de `spec256-cpu-generado-analisis.md`.
+
+## Riesgos
+- **Costo:** entre 20 y 35 s por juego. Por eso corre en segundo plano, con caché y tramos cortos.
+- **Memoria:** JVM pesadas. Se aplica la regla de los 2 GB y el flock.
+- **Etiquetas mezcladas:** cuando un sprite se compone desde varias zonas, la caja junta etiquetas. Se resuelve con bisección y con la coincidencia de teclas sobre combinaciones de bits.
+- **Juegos con scroll:** la caja es relativa a la pantalla y b cambia. El b por pantalla cubre parte; hay que medirlo.
+- **Sprites generados por código:** si no hay datos gráficos que etiquetar, no hay color. La caja queda vacía y la respuesta queda en KeyFlow.
+- **Atributos:** el color sale de los planos de píxeles; hay que asegurar que los atributos no ensucien la caja.
+
+## Preguntas abiertas para Fernando
+1. ¿El rol de cajas por color queda en `zx-map-techniques`, cableado en `tools/map` y sin cerco, o lo querés en la superficie de oozx?
+2. ¿Dónde va la caché: junto a los datos por juego (plan el-juego) o en el JSON de `tools/map`?
+3. Cuando la fuente de color y KeyFlow no coinciden, ¿solo se registra o gana alguna?
+4. ¿Qué juegos van en el set corto amplio?
+
+## Aprobación (Dodo, por pedido de Fernando, 2026-12-21)
+
+Fernando pidió aprobarlo y empezarlo en su ausencia. Respuestas conservadoras a las preguntas abiertas (revisables):
+1. El rol queda en `zx-map-techniques`, sin superficie nueva en oozx (sin cerco).
+2. Caché en `tools/map` por ahora (el plan el-juego está en pausa); se mueve a los datos por juego cuando se retome.
+3. Si la fuente de color y KeyFlow no coinciden: solo se registra; la fase 6 mide y decide.
+4. Set corto: JSW, Exolon, Jack the Nipper II, King's Valley, Abu Simbel (medidos antes, rápidos).
+Nota: el plan se escribió sin leer el código; cada fase verifica nombres y ubicaciones antes de implementar.
