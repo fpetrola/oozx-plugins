@@ -1,8 +1,8 @@
 # Estado: X/Y del jugador en grabaciones nuevas
-- **Current Phase**: Implementation (G4 y G5)
+- **Current Phase**: En pausa (pedido de Fernando, pruebas de otros algoritmos en otra sesión)
 - **Plan Phases**: 5 de 9
-- **Last Action**: G3 commiteada (56a5c10): Saboteur 2 por teclas 96D3/96D4, los 34 sin cambios. G0 cerrada con notas.
-- **Next Action**: G4 (regla del redibujado; arreglar su test en Redraws.around y terminar el volcado) y G5 (listar relojes por juego).
+- **Last Action**: G4 commiteada (4fc306c). G5 medida sin commit: el reloj solo cambia en game-over1; regla de cobertura descartada (movía 4 de los 34).
+- **Next Action**: al retomar, aplicar scratchpad/g5/g5.patch, correr TheLiveMapIsTheRecordedMapTest (-Dcoordenadas.banco=true) y teclas.sh en los 2 Game Over, revisar y commitear G5.
 
 ## Cómo retomar
 `claude --agent dodo` y pedir: "ejecutá el plan wiki/plans/xy-en-grabaciones-plan.md desde wiki/plans/xy-en-grabaciones-status.md".
@@ -16,7 +16,7 @@
 | G2 | La regrabación de `RzxRecorder` repite exacto (fetch por cuadro) | ✅ Commits 15691e9 y 580c6a8; medida completa (34 + 3) igual a G0 |
 | G3 | `MovedByKeys.rowWidth` lee con signo (Saboteur 2 por las teclas) | ✅ Aprobada: Saboteur 2 bien (96D3/96D4); 34 de 34 iguales a G0 |
 | G4 | Desempate de `OnScreenPairs.Pair.wins` (Saboteur 2, la Y no pasa a 664E) | ✅ Aprobada: Saboteur 2 Y 96D4 hasta el final, Avalon EB00/EAFF; 34 sin pérdidas (Wally cambia de un par equivocado a otro) |
-| G5 | El reloj es el paso del juego, no la lectura de cada cuadro (Game Over) | 🔄 Test y arreglo listos (Game Over: reloj A5EC); listando relojes 7 de 37, frenado por memoria |
+| G5 | El reloj es el paso del juego, no la lectura de cada cuadro (Game Over) | ⏸️ En pausa: parche en scratchpad/g5/g5.patch; game-over1 bien (A5EC, sala BEB4), GameOver1_2 abierta; 34 sin cambios; faltan TheLiveMap y teclas |
 | G6 | Avalon: por qué da PROVEN falso al principio y tarda 10000 tics | ⬜ Pendiente |
 | G7 | Tiempo y memoria del mapa en vivo (`leapAgain`, `KeysFollowed`, `KeyTrace`) | ⬜ Pendiente |
 | G8 | Cierre: medir todo contra G0 y prueba de Fernando en el emulador | ⬜ Pendiente |
