@@ -326,7 +326,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   }
 
   private boolean takeTheRomFrom(byte[] colours, String url) {
-    if (colours == null) return false;
+    if (colours == null || colours.length == 0) return false; // an empty one is a placeholder, not wrong colours
     try {
       planes.takeTheRom(colours);
       return true;

@@ -19,6 +19,7 @@ package com.fpetrola.oozx.rzx;
 
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import com.fpetrola.oozx.Speccy;
+import com.fpetrola.oozx.speccy.peripherals.FilesOfItsOwn;
 import com.fpetrola.oozx.speccy.modules.z80.SpectrumZ80Clock;
 import com.fpetrola.oozx.speccy.modules.z80.PeripheralIO;
 import com.fpetrola.z80.cpu.IO;
@@ -55,17 +56,24 @@ public class RzxSession {
   private final Speccy speccy;
   private final SwitchableIO ports;
   /** Replaced by {@link #rewind()}: a driver counts from where it started and cannot go back. */
-  private RzxPlayback playback;
+  private volatile RzxPlayback playback;
   /** The recording's own starting state, written out once and read again to go back to it. */
   private Path snapshot;
+  /**
+   * Where the game's own files are looked for (its colours, for one): the snapshot is loaded from
+   * a temporary file, and nothing of the game is beside THAT. The recording's place on opening it,
+   * or whatever someone chose; none for a recording still being made.
+   */
+  private String besideOf;
 
   private RzxSession(RzxFile recording, Speccy speccy, RzxPlayback playback, SwitchableIO ports) {
     this.recording = recording;
     this.speccy = speccy;
     this.playback = playback;
-    // A playback holds the processor it drives, so it is made again over whichever one the
-    // machine moves to. The player is kept: it is what holds the place in the recording.
-    speccy.processors.onChanged(() -> this.playback = playbackOf(speccy, ports.player, recording));
+    // A change of processor brings a state of its own, and the playback moves over to it from
+    // the same place in the recording. Making a new playback instead set the player back to the
+    // recording's first frame, while the machine stayed wherever it was.
+    speccy.processors.onChanged(() -> this.playback.movesTo(speccy.cpu.getOoz80()));
     this.ports = ports;
   }
 
@@ -146,7 +154,7 @@ public class RzxSession {
       throw new IllegalArgumentException(
           file.getName() + " carries no snapshot, so there is no state to start it from");
     }
-    return of(recording);
+    return of(recording, file.getAbsolutePath());
   }
 
   /**
@@ -154,14 +162,14 @@ public class RzxSession {
    * nothing to play, rather than that it has finished, when it has caught up with the recorder.
    */
   public static RzxSession follow(RzxRecorder recorder) {
-    RzxSession session = of(recorder.recording());
+    RzxSession session = of(recorder.recording(), null);
     session.following = recorder;
     return session;
   }
 
   private RzxRecorder following;
 
-  private static RzxSession of(RzxFile recording) {
+  private static RzxSession of(RzxFile recording, String besideOf) {
     RZXPlayerIO player = new RZXPlayerIO();
     SwitchableIO ports = new SwitchableIO(player);
     // Made the way every machine is made, with the ports overridden: made from the bare module
@@ -183,11 +191,10 @@ public class RzxSession {
     // one has, and a replay is heard through that. Changing speed from there rebuilds it.
     speccy.speed.emulation = com.fpetrola.oozx.speccy.modules.timer.Speed.REAL_TIME;
     speccy.init();
-    Path snapshot = snapshotFileOf(recording);
-    Snapshots.of(speccy).load(snapshot.toAbsolutePath().toString());
-
     RzxSession session = new RzxSession(recording, speccy, playbackOf(speccy, player, recording), ports);
-    session.snapshot = snapshot;
+    session.snapshot = snapshotFileOf(recording);
+    session.besideOf = besideOf;
+    session.loadTheStart();
     return session;
   }
 
@@ -207,13 +214,33 @@ public class RzxSession {
    * The ports go back to reading the recording, so this also undoes a Take Over - which is the
    * other thing someone means by Stop.
    */
-  public void rewind() {
+  public synchronized void rewind() {
     RZXPlayerIO player = new RZXPlayerIO();
     ports.player = player;
     ports.replaying = true;
     finished = false;
-    Snapshots.of(speccy).load(snapshot.toAbsolutePath().toString());
+    loadTheStart();
     playback = playbackOf(speccy, player, recording);
+  }
+
+  /** The recording's starting state, and then the game's own files from where they are. */
+  private void loadTheStart() {
+    Snapshots.of(speccy).load(snapshot.toAbsolutePath().toString());
+    if (besideOf == null) return;
+    FilesOfItsOwn files = speccy.peripheralRegistry.anyThatIs(FilesOfItsOwn.class);
+    if (files != null) files.beside(besideOf);
+  }
+
+  /**
+   * The game's own files are beside this one instead, for a recording not named like its game.
+   * Back to the first frame: what they bring may change the processor, and that has to happen
+   * where the recording starts.
+   */
+  public synchronized boolean besideOf(String url) {
+    besideOf = url;
+    rewind();
+    FilesOfItsOwn files = speccy.peripheralRegistry.anyThatIs(FilesOfItsOwn.class);
+    return files != null && !files.files().isEmpty();
   }
 
   /** How long a frame is on the machine currently selected. */
@@ -244,7 +271,7 @@ public class RzxSession {
    *
    * @return false at the end of the recording
    */
-  public boolean playFrame() {
+  public synchronized boolean playFrame() {
     // The player looks for the next frame as it closes this one, so both have to be there.
     if (following != null && !following.hasFrame(playback.getFrameIndex() + 1)) return false;
     // This is how a machine driven by a recording advances, so it is where what was deferred

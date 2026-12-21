@@ -47,11 +47,12 @@ import java.util.List;
  */
 public class RzxPlayback {
 
-  private final State state;
+  /** The processor's state, which a change of processor replaces: see {@link #movesTo}. */
+  private State state;
   private final RZXPlayerIO player;
   private final java.util.function.IntPredicate endOfFrame;
   private final List<InputRecordingBlock.Frame> frames;
-  private final com.fpetrola.z80.cpu.Z80Clock clock;
+  private com.fpetrola.z80.cpu.Z80Clock clock;
   /** Told the length of every frame the recording ends, for the machine to end its own on. */
   private final java.util.function.IntConsumer frameEnded;
   /** Runs instructions through the machine, so that whatever it hangs on a fetch is heard, up to a number of fetches. */
@@ -65,11 +66,9 @@ public class RzxPlayback {
     this.frameEnded = frameEnded;
     this.stretch = stretch;
     this.player = player;
-    this.state = cpu.getState();
     this.frames = recording.getInputRecordingBlock().frames;
 
     player.setup(recording);
-    player.setPc(state.getPc());
     // WHERE THE ACKNOWLEDGE FETCH BELONGS. Taking an interrupt is an M1 cycle like any other -
     // it bumps R - and a recorder counts it in the frame that ENDS, so the next frame's budget
     // starts after it. It only exists when the processor actually accepts, and that is what this
@@ -83,9 +82,24 @@ public class RzxPlayback {
     // IFF1 alone answers it. An EI still pending only puts the interrupt off by the instruction
     // it shadows, and the line outlasts that one (playFrame), so a frame whose last instruction
     // is EI takes its interrupt too and its acknowledge is discounted like any other.
-    player.setAcceptsInterrupt(state::isIff1);
+    watch(cpu);
     this.endOfFrame = player.getInterruptionCondition();
+  }
+
+  /**
+   * Goes on over another processor, from the same place in the recording. A machine that changes
+   * processor gives the new one a state of its own: kept on the old one, the frame's interrupt
+   * went to a processor nobody runs any more, and the recording drifted from there.
+   */
+  public void movesTo(OOZ80 cpu) {
+    watch(cpu);
+  }
+
+  private void watch(OOZ80 cpu) {
+    this.state = cpu.getState();
     this.clock = state.clock;
+    player.setPc(state.getPc());
+    player.setAcceptsInterrupt(state::isIff1);
   }
 
   /**

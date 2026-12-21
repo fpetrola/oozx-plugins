@@ -39,6 +39,26 @@ class RzxPlaybackTest {
     assertEquals(5, playback.getInstructions());
   }
 
+  /**
+   * A machine that changes processor gets a new state with it: the frame's interrupt has to go
+   * to the processor running now, not to the one the playback was made over.
+   */
+  @Test
+  void movedToAnotherProcessorTheFramesInterruptGoesToThatOne() {
+    RZXPlayerIO player = new RZXPlayerIO();
+    OOZ80[] running = {cpu(player, bytes(0x8000, 0x18, 0xFE))};
+    OOZ80 first = running[0];
+    RzxPlayback playback = new RzxPlayback(first, player, recording(new int[]{3}), tstates -> {
+    }, fetches -> running[0].runFetches(fetches, running[0]::execute));
+    running[0] = cpu(player, bytes(0x8000, 0x18, 0xFE));
+
+    playback.movesTo(running[0]);
+    playback.playFrame();
+
+    assertEquals(false, running[0].getState().isIff1(), "the processor running now took the interrupt");
+    assertEquals(true, first.getState().isIff1(), "and the one left behind did not");
+  }
+
   private static int[] bytes(int address, int... bytes) {
     int[] chunk = new int[bytes.length + 1];
     chunk[0] = address;
@@ -48,6 +68,12 @@ class RzxPlaybackTest {
 
   private static RzxPlayback playback(int[] frameFetches, int[]... chunks) {
     RZXPlayerIO player = new RZXPlayerIO();
+    OOZ80 ooz80 = cpu(player, chunks);
+    return new RzxPlayback(ooz80, player, recording(frameFetches), tstates -> {
+    }, fetches -> ooz80.runFetches(fetches, ooz80::execute));
+  }
+
+  private static OOZ80 cpu(RZXPlayerIO player, int[]... chunks) {
     State state = new State(player, new DefaultRegisterBankFactory().createBank(), new MockedMemory(true));
     for (int[] chunk : chunks)
       for (int i = 1; i < chunk.length; i++)
@@ -56,7 +82,10 @@ class RzxPlaybackTest {
     state.getRegisterSP().write(0xFF00);
     state.setIff1(true);
     state.setIntMode(State.InterruptionMode.IM1);
-    OOZ80 ooz80 = new OOZ80(state, com.fpetrola.z80.minizx.emulation.Helper.getInstructionFetcher(state, new NullInstructionSpy(), new DefaultInstructionFactory(state)), new DefaultInstructionExecutor(state, false));
+    return new OOZ80(state, com.fpetrola.z80.minizx.emulation.Helper.getInstructionFetcher(state, new NullInstructionSpy(), new DefaultInstructionFactory(state)), new DefaultInstructionExecutor(state, false));
+  }
+
+  private static RzxFile recording(int[] frameFetches) {
     InputRecordingBlock block = new InputRecordingBlock();
     for (int fetches : java.util.stream.IntStream.concat(java.util.Arrays.stream(frameFetches), java.util.stream.IntStream.of(1000)).toArray()) {
       InputRecordingBlock.Frame frame = new InputRecordingBlock.Frame();
@@ -65,7 +94,6 @@ class RzxPlaybackTest {
       block.frames.add(frame);
     }
     block.numberOfFrames = block.frames.size();
-    return new RzxPlayback(ooz80, player, new RzxFile(null, null, null, block), tstates -> {
-    }, fetches -> ooz80.runFetches(fetches, ooz80::execute));
+    return new RzxFile(null, null, null, block);
   }
 }

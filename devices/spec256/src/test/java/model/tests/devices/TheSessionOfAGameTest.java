@@ -211,4 +211,24 @@ class TheSessionOfAGameTest extends MachineTest {
     assertEquals(was, speccy.processors.current(), "a machine that would not paint right does not start");
     assertNull(session().playing());
   }
+
+  /** An empty ROM colours file is a placeholder some games ship, not colours that are wrong: nothing is said about it. */
+  @Test
+  void anEmptyRomColoursFileIsSkippedWithoutAWord() throws IOException {
+    machine();
+    coloursFor("game", Planes.LENGTH);
+    Files.write(where.resolve("game.gfb"), new byte[0]);
+    Files.write(where.resolve("game.gfa"), new byte[0]);
+    java.util.List<String> said = new java.util.ArrayList<>();
+    dev.plugdesk.app.TellsThePerson.Listening listening = said::add;
+    dev.plugdesk.app.TellsThePerson.listens(listening);
+    try {
+      load(snapshot("game"));
+    } finally {
+      dev.plugdesk.app.TellsThePerson.stops(listening);
+    }
+
+    assertEquals("Spec256", speccy.processors.current());
+    assertTrue(said.stream().noneMatch(s -> s.contains("ROM colours")), "nothing to tell about an empty file: " + said);
+  }
 }

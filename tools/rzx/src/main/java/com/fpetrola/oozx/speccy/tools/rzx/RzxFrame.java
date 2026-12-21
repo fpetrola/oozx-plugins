@@ -99,6 +99,9 @@ public class RzxFrame extends MachineFrame implements Opens {
       Widgets.iconToggle("1F501.svg", "Loop", "Start again when the recording ends");
   private final JButton saveButton =
       Widgets.iconButton("slot-save.svg", "Save...", "Save a copy of this recording to a file");
+  private final JButton coloursButton =
+      Widgets.iconButton("palette.svg", "Associate Colours...",
+          "Pick the game's colours (.gfx or its snapshot) when they are not beside the recording under its name. The recording goes back to the start");
   private final PartsTableModel model = new PartsTableModel();
   private final JTable table = new JTable(model);
   /** The list of parts, which is everything the compact form hides. */
@@ -142,6 +145,8 @@ public class RzxFrame extends MachineFrame implements Opens {
     controls.add(favoriteButton);
     saveButton.addActionListener(e -> save());
     controls.add(saveButton);
+    coloursButton.addActionListener(e -> chooseColours());
+    controls.add(coloursButton);
     fetching.setIndeterminate(true);
     fetching.setStringPainted(true);
     fetching.setPreferredSize(new java.awt.Dimension(260, openButton.getPreferredSize().height));
@@ -413,11 +418,45 @@ public class RzxFrame extends MachineFrame implements Opens {
    * recording again from the start.
    */
   private void stop() {
-    if (session != null) {
-      session.rewind();
+    RzxSession current = session;
+    if (current != null) {
       mode = Mode.STOPPED;
-      refresh();
+      onTheMachine(() -> {
+        current.rewind();
+        javax.swing.SwingUtilities.invokeLater(this::refresh);
+      });
     }
+  }
+
+  /**
+   * What changes the machine under the frames - going back to the start, colours from somewhere
+   * else - runs on the thread that plays them, between two frames, so it never lands while a frame
+   * runs or while a machine that was taken over runs its own loop.
+   */
+  private final java.util.Queue<Runnable> forTheMachine = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+  private void onTheMachine(Runnable change) {
+    forTheMachine.add(change);
+  }
+
+  /** The game's files from somewhere else: the recording starts over with them, as Stop does. */
+  private void chooseColours() {
+    if (session == null) return;
+    Widgets.openFile(this, "Associate Colours",
+        new javax.swing.filechooser.FileNameExtensionFilter("Colours or snapshot (gfx, sna, z80, szx)", "gfx", "sna", "z80", "szx"),
+        chosen -> {
+          RzxSession current = session;
+          if (current == null) return;
+          mode = Mode.STOPPED;
+          onTheMachine(() -> {
+            boolean found = current.besideOf(chosen.getAbsolutePath());
+            javax.swing.SwingUtilities.invokeLater(() -> {
+              refresh();
+              if (!found) JOptionPane.showMessageDialog(this, "No colours were found for " + chosen.getName()
+                  + ".\nThe recording plays without them.", "Associate Colours", JOptionPane.INFORMATION_MESSAGE);
+            });
+          });
+        });
   }
 
   private void takeOver() {
@@ -450,6 +489,14 @@ public class RzxFrame extends MachineFrame implements Opens {
 
   private void run() {
     while (alive) {
+      for (Runnable change; (change = forTheMachine.poll()) != null; ) {
+        try {
+          change.run();
+        } catch (RuntimeException e) { // said in front of the person, and the thread goes on
+          javax.swing.SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this,
+              Widgets.reason(e), getTitle(), JOptionPane.ERROR_MESSAGE));
+        }
+      }
       RzxSession current = session;
       if (current == null) {
         sleep(REFRESH_MILLIS);
@@ -511,6 +558,7 @@ public class RzxFrame extends MachineFrame implements Opens {
     playPauseButton.setToolTipText(playing ? "Pause the recording" : "Play the recording");
     playPauseButton.setEnabled(loaded && mode != Mode.TAKEN_OVER);
     stopButton.setEnabled(loaded);
+    coloursButton.setEnabled(loaded);
     saveButton.setEnabled(file != null);
     takeOverButton.setEnabled(loaded && mode != Mode.TAKEN_OVER);
 
