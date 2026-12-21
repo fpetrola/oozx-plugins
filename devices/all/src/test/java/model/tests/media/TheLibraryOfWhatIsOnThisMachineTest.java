@@ -60,6 +60,10 @@ class TheLibraryOfWhatIsOnThisMachineTest {
       public java.util.List<String> carried(Path file) {
         return LocalGames.carried(file);
       }
+
+      public boolean opens(Path file) {
+        return com.fpetrola.oozx.speccy.media.SnapshotPayload.opens(file.toFile());
+      }
     });
   }
 
@@ -72,6 +76,42 @@ class TheLibraryOfWhatIsOnThisMachineTest {
     GameLibrary.Copy copy = library.of(directory.resolve("whatever.z80"));
     assertTrue(copy.identified(), "no lo reconocio: " + copy.score());
     assertEquals("Manic Miner", copy.game().title);
+  }
+
+  /** A run's log named lock-bytecode-avalon.log.z80 is text, not a snapshot: its name alone does not make it a game. */
+  @Test
+  void aTextFileNamedLikeASnapshotIsNotAGame(@TempDir Path directory) throws IOException {
+    Path log = Files.writeString(directory.resolve("lock-bytecode-avalon.log.z80"),
+        "java.lang.IllegalStateException: lock lost\n\tat com.example.Run.main(Run.java:12)\n".repeat(4));
+    Files.copy(MANIC_MINER, directory.resolve("whatever.z80"));
+    GameLibrary library = libraryOf();
+    library.scan(directory, CERTAINTY);
+
+    assertEquals(null, library.of(log), "a log is not written down as a game");
+    assertTrue(library.of(directory.resolve("whatever.z80")).identified(), "a real .z80 still is");
+  }
+
+  /** One written down by an older scan, which trusted the name, goes on the next scan. */
+  @Test
+  void aTextFileWrittenDownBeforeAsAGameGoesOnTheNextScan(@TempDir Path directory) throws IOException {
+    Path log = Files.writeString(directory.resolve("lock-source-renegade128.log.z80"), "Exception in thread main\n");
+    GameLibrary trusting = new GameLibrary(GameFingerprint.Index.shipped(), new GameLibrary.Emulator() {
+      public boolean loadable(Path file) {
+        return true;
+      }
+
+      public byte[] payload(Path file) throws IOException {
+        return Files.readAllBytes(file);
+      }
+    });
+    trusting.scan(directory, CERTAINTY);
+    assertTrue(trusting.of(log) != null);
+    trusting.save(directory.resolve("library.json"));
+
+    GameLibrary library = libraryOf();
+    library.load(directory.resolve("library.json"));
+    library.scan(directory, CERTAINTY);
+    assertEquals(null, library.of(log));
   }
 
   @Test

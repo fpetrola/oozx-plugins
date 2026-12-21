@@ -24,6 +24,7 @@ import dev.plugdesk.app.Plugins;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
 
@@ -55,5 +56,25 @@ public final class SnapshotPayload {
       }
     }
     return SnapshotFactory.payloadOf(file);
+  }
+
+  /** Whether a file a snapshot format answers to by its name is one it can open; any other file is not its business. */
+  public static boolean opens(File file) {
+    List<SnapshotFormat> readers = Plugins.found(SnapshotFormat.class).stream().filter(format -> format.reads(file)).toList();
+    if (readers.isEmpty()) return true;
+    byte[] bytes;
+    try {
+      bytes = Files.readAllBytes(file.toPath());
+    } catch (IOException unreadable) {
+      return false;
+    }
+    for (SnapshotFormat format : readers) {
+      try {
+        if (format.ram(bytes).isPresent()) return true;
+      } catch (RuntimeException refused) {
+        // not one of its files after all
+      }
+    }
+    return false;
   }
 }

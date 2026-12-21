@@ -86,6 +86,14 @@ public class GameLibrary {
     default List<String> carried(Path file) {
       return List.of();
     }
+
+    /**
+     * Whether what its name promises is what is inside: a run's log called x.log.z80 has the name of a snapshot and
+     * the bytes of a text. Asked of what is new or unknown only, so a rescan does not read every game again.
+     */
+    default boolean opens(Path file) {
+      return true;
+    }
   }
 
   public GameLibrary(GameFingerprint.Index catalogue, Emulator emulator) {
@@ -146,10 +154,27 @@ public class GameLibrary {
     }
     for (int done = 0; done < files.size(); done++) {
       going.accept(directory.getFileName() + ": " + done + " of " + files.size(), done * 100 / files.size());
-      identify(files.get(done), certainty);
-      lookBeside(files.get(done));
+      Path file = files.get(done);
+      if (!opensIfInDoubt(file)) {
+        forget(file);
+        continue;
+      }
+      identify(file, certainty);
+      lookBeside(file);
     }
     return files.size();
+  }
+
+  /**
+   * Whether a file is what its name says, asked only of what is new or was not recognised: a game the catalogue knows
+   * opened once, and a rescan does not read every game on the machine again to ask.
+   */
+  private boolean opensIfInDoubt(Path file) {
+    Copy known;
+    synchronized (this) {
+      known = byPath.get(file.toString());
+    }
+    return known != null && known.identified() || emulator.opens(file);
   }
 
   /**

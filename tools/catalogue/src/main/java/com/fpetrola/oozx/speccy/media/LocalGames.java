@@ -73,6 +73,10 @@ public class LocalGames {
         public java.util.List<String> carried(Path file) {
           return LocalGames.carried(file);
         }
+
+        public boolean opens(Path file) {
+          return SnapshotPayload.opens(file.toFile());
+        }
       });
       try {
         library.load(file());
