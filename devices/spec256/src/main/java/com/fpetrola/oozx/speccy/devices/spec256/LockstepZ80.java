@@ -74,9 +74,11 @@ public final class LockstepZ80 extends OOZ80 {
     }
     if (state.isIntLine() && state.acceptsInterrupt()) interruption();
     RegisterName reading = readingAPortInto();
+    boolean throughC = readingThroughC();
     takenByAll(OOZ80::execute);
     super.execute();
     if (reading != null) toldToAll(reading);
+    if (throughC) flagsToldToAll();
   }
 
   /**
@@ -96,6 +98,24 @@ public final class LockstepZ80 extends OOZ80 {
 
   private static final RegisterName[] INTO = {RegisterName.B, RegisterName.C, RegisterName.D, RegisterName.E,
       RegisterName.H, RegisterName.L, null, RegisterName.A};
+
+  /** Whether an IN r,(C) is about to run, IN F,(C) included: they all set the flags from what they read. */
+  private boolean readingThroughC() {
+    int pc = state.getPc().read();
+    return (state.getMemory().peek(pc) & 0xff) == 0xed && (state.getMemory().peek((pc + 1) & 0xffff) & 0xc7) == 0x40;
+  }
+
+  /**
+   * IN r,(C) sets the flags from what it read, which the eight did not read: they are handed the
+   * machine's, all but the carry, which the instruction leaves as each of them had it.
+   */
+  private void flagsToldToAll() {
+    int machines = state.getRegister(RegisterName.F).read();
+    for (OOZ80 follower : followers) {
+      var f = follower.getState().getRegister(RegisterName.F);
+      f.write(machines & ~1 | f.read() & 1);
+    }
+  }
 
   private void toldToAll(RegisterName register) {
     int value = state.getRegister(register).read();

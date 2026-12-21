@@ -47,7 +47,7 @@ class NineInStepTest {
   private final Map<Integer, int[]> painted = new LinkedHashMap<>();
   private final Alignment alignment = new Alignment();
   private final Rules rules = new Rules();
-  private int portsRead, portsWritten, lastPortWritten = -1;
+  private int portsRead, portsWritten, lastPortWritten = -1, portSays = 0x5a;
   private Planes planes;
   private State state;
   private Memory memory;
@@ -99,7 +99,7 @@ class NineInStepTest {
     state = new State(new IO() {
       public int in(int port) {
         portsRead++;
-        return 0x5a;
+        return portSays;
       }
 
       public void out(int port, int value) {
@@ -221,6 +221,23 @@ class NineInStepTest {
 
     eachPlaneHas(TO, 0x5a, "each follower got the byte the machine read, in the register it named");
     assertEquals(1, portsRead);
+  }
+
+  @Test
+  void afterReadingThroughCTheFollowersBranchAsTheMachineDid() {
+    code(CODE, 0x0e, 0xfe, 0xed, 0x58, 0x28, 0x02, 0x00, 0x00, 0xcc, 0x00, 0x90); // LD C,0xfe ; IN E,(C) ; JR Z,+2 ; NOP ; NOP ; CALL Z,0x9000
+    colours(0xbffe, 255, 255, 255, 255, 255, 255, 255, 255);
+    colours(0xbfff, 255, 255, 255, 255, 255, 255, 255, 255);
+    portSays = 0x00;
+    alignment.says("PSs");                           // a game that does not hand its flags over
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.SP).write(0xc000);
+
+    run(cpu, 4);
+
+    assertEquals(0x9000, state.getRegister(RegisterName.PC).read(), "the port said nothing, so the machine took both branches");
+    for (int p = 0; p < 8; p++)
+      assertEquals(CODE + 11, wordInEachPlane(p, 0xbffe), "and each follower called too, with the machine's flags, in plane " + p);
   }
 
   @Test
