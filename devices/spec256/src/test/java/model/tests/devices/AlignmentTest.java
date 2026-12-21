@@ -128,4 +128,19 @@ class AlignmentTest {
     assertThrows(IllegalArgumentException.class, () -> alignment.says("1PSsQ"));
     assertEquals(Alignment.BY_DEFAULT, alignment.said(), "and what it was told before still stands");
   }
+
+  @Test
+  void aFollowerToldTGoesWhereTheMachinesPointersGo() {
+    set(followed, RegisterName.HL, 0x4000);
+    set(follower, RegisterName.HL, 0x8123);
+    assertEquals(0x8123, alignment.addressing(followed.getRegister(RegisterName.HL), follower.getRegister(RegisterName.HL)).read(),
+        "untold, its own pointer is where it goes");
+
+    alignment.says("1PSsT");
+
+    assertEquals("1PSsT", alignment.said());
+    assertEquals(0x4000, alignment.addressing(followed.getRegister(RegisterName.HL), follower.getRegister(RegisterName.HL)).read(),
+        "told T, as ZX-Poly's gfxPtrFromMainCpu: the machine's pointer");
+    assertEquals(0x8123, of(follower, RegisterName.HL), "what it carries stays its own");
+  }
 }

@@ -11,7 +11,7 @@
 | F0 | Arnés de regresión: la sonda pasa a pruebas del repo con huellas del par propio | ✅ Aprobada y commiteada |
 | F1 | Reconciliar colores ajenos (elegidos, otra copia) con pantalla y bytes sin dibujo de la máquina | 🔄 En curso |
 | F2 | Gun Runner: EzxFormat lee bien el `.ezx` | ✅ Aprobada y commiteada |
-| F3a | Letra T en Alignment (o sacarla del tooltip) | 🔄 En curso |
+| F3a | Letra T en Alignment (o sacarla del tooltip) | ✅ Aprobada y commiteada |
 | F3b | BkOverFF por defecto, solo si la medida lo justifica | ⬜ Pendiente |
 | F3c | UpMixChgBright y otras claves cfg usadas | ✅ Cerrada sin cambios: ninguna referencia define UpMixChgBright; las demás claves valen 0 en toda la colección |
 | F3d | IN en seguidores con el valor leído | ⬜ Pendiente |
@@ -29,3 +29,4 @@ Aprobado por Dodo (2026-12-21) por encargo de Fernando, que pidió ejecutar este
 - 128K: carried() toma el banco de arriba de LOCK+38 (byte de pantalla); Port7ffd usa +37 como banco. Probablemente debería ser +37; ningún .ezx de 128K de la colección lo decide (los dos tienen 0). Para Fernando.
 - Ver a Gun Runner jugando con colores (no se vio en pantalla).
 - F3c para Fernando: UpMixChgBright=50 en 9 juegos (Atom Ant, Silk Worm, Three Weeks 128K…) sin semántica documentada; resolver comparando capturas en EmuZWin con 50 y 0.
+- F3a para Fernando: probar Game Over con alineación 1PSsT (tabla vieja de ZX-Poly); T hoy solo alcanza las instrucciones que recorren memoria.

@@ -76,6 +76,8 @@ public final class Alignment {
   private RegisterName[] named;
   private boolean flags;
   private boolean alternateFlags;
+  /** T: addressing with the machine's pointers, as ZX-Poly 2.3.4 did with gfxPtrFromMainCpu. */
+  private boolean machinesPointers;
 
   public Alignment() {
     says(BY_DEFAULT);
@@ -85,14 +87,21 @@ public final class Alignment {
   public void says(String letters) {
     java.util.LinkedHashSet<RegisterName> wanted = new java.util.LinkedHashSet<>();
     wanted.add(RegisterName.PC);
-    flags = alternateFlags = false;
+    boolean flags = false, alternateFlags = false, machinesPointers = false;
     for (char letter : letters.toCharArray()) {
+      if (letter == 'T') {
+        machinesPointers = true;
+        continue;
+      }
       int at = LETTERS.indexOf(letter);
-      if (at < 0) throw new IllegalArgumentException("A follower cannot be asked for '" + letter + "', only for one of " + LETTERS);
+      if (at < 0) throw new IllegalArgumentException("A follower cannot be asked for '" + letter + "', only for T or one of " + LETTERS);
       if (letter == '1') flags = true;
       else if (letter == '0') alternateFlags = true;
       else wanted.add(MEANS[at]);
     }
+    this.flags = flags;
+    this.alternateFlags = alternateFlags;
+    this.machinesPointers = machinesPointers;
     named = wanted.toArray(new RegisterName[0]);
     said = letters;
   }
@@ -131,7 +140,7 @@ public final class Alignment {
      */
     public int read() {
       int ours = mine.read(), his = machines.read();
-      return ours == his || !aPictureIsThere.test(his) ? ours : his;
+      return ours == his || machinesPointers ? his : !aPictureIsThere.test(his) ? ours : his;
     }
 
     public void write(int value) {

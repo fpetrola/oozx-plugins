@@ -84,7 +84,7 @@ public class Spec256Frame extends MachineFrame {
     });
     taken.setToolTipText("<html>What the followers take from the machine before every instruction, in the letters<br>"
         + "a game's own file uses: A F B C D E H L for registers, X x Y y for the index halves,<br>"
-        + "1 for the flags but the carry, P and S for where it is, T to address with the machine's<br>"
+        + "1 for the flags but the carry, P and S for where it is, T to walk memory with the machine's<br>"
         + "pointers. Most games need a line of their own; Renegade wants 1DEPSs, Dizzy 1HLPSs.</html>");
     taken.addActionListener(e -> {
       Spec256Peripheral game = game();
