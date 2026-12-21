@@ -9,7 +9,7 @@
 | Fase | Objetivo | Estado |
 |---|---|---|
 | F0 | Arnés de regresión: la sonda pasa a pruebas del repo con huellas del par propio | ✅ Aprobada y commiteada |
-| F1 | Reconciliar colores ajenos (elegidos, otra copia) con pantalla y bytes sin dibujo de la máquina | 🔄 En curso |
+| F1 | Reconciliar colores ajenos (elegidos, otra copia) con pantalla y bytes sin dibujo de la máquina | ✅ Aprobada y commiteada |
 | F2 | Gun Runner: EzxFormat lee bien el `.ezx` | ✅ Aprobada y commiteada |
 | F3a | Letra T en Alignment (o sacarla del tooltip) | ✅ Aprobada y commiteada |
 | F3b | BkOverFF por defecto, solo si la medida lo justifica | ⬜ Pendiente |
@@ -30,3 +30,5 @@ Aprobado por Dodo (2026-12-21) por encargo de Fernando, que pidió ejecutar este
 - Ver a Gun Runner jugando con colores (no se vio en pantalla).
 - F3c para Fernando: UpMixChgBright=50 en 9 juegos (Atom Ant, Silk Worm, Three Weeks 128K…) sin semántica documentada; resolver comparando capturas en EmuZWin con 50 y 0.
 - F3a para Fernando: probar Game Over con alineación 1PSsT (tabla vieja de ZX-Poly); T hoy solo alcanza las instrucciones que recorren memoria.
+- F1 desvío del plan: en el bitmap de pantalla, planos todos en cero también toman el byte de la máquina cuando enciende píxeles (con la regla del plan seguían 4686/6345 píxeles sin color). Solo colores ajenos. Riesgo: un .GFX elegido con una zona de pantalla en cero a propósito muestra píxeles monocromos hasta que el juego redibuja.
+- F1 pendientes menores: aserción positiva de que lo reconciliado es igual a la RAM; imprimir las cuentas de píxeles perdidos; confirmar que recolorear corre en el hilo de la máquina.

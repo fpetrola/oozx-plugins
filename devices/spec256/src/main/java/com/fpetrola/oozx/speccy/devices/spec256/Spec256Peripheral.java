@@ -168,11 +168,11 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     File byName = withTheSameName(url, "." + COLOURS);
     Found found;
     if (chosenOnes != null) {
-      found = new Found(over(chosenOnes, own), chosen, "colours from " + chosen.getName());
+      found = new Found(over(chosenOnes, own), chosen, "colours from " + chosen.getName(), true);
     } else if (carried.containsKey(COLOURS)) {
-      found = new Found(own, new File(url), "colours carried in " + new File(url).getName());
+      found = new Found(own, new File(url), "colours carried in " + new File(url).getName(), false);
     } else if (byName != null) {
-      found = new Found(own, byName, BY_NAME);
+      found = new Found(own, byName, BY_NAME, false);
     } else {
       found = ofAnotherCopy(url, own);
     }
@@ -185,7 +185,9 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
       return;
     }
     try {
-      planes.take(colours, theBankAtTheTopFor(beside.apply(SNAPSHOT)));
+      int top = theBankAtTheTopFor(beside.apply(SNAPSHOT));
+      planes.take(colours, top);
+      if (found.ofAnotherMoment()) planes.takeWhatTheMachineShows(bank -> banks.ram(bank).bytes, top);
     } catch (IllegalArgumentException notColoursAfterAll) {
       TellsThePerson.that("%s has something called its colours that are not a game's colours: %s".formatted(url, notColoursAfterAll.getMessage()));
       return;
@@ -351,7 +353,8 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * which is told once.
    */
   /** Colours found for a game, with what comes with them, the file they came from and how the window says so. */
-  private record Found(Function<String, byte[]> beside, File from, String said) {
+  /** Where a game's colours were found; of another moment when they were not made with the snapshot loaded. */
+  private record Found(Function<String, byte[]> beside, File from, String said, boolean ofAnotherMoment) {
   }
 
   private Found ofAnotherCopy(String url, Function<String, byte[]> own) {
@@ -396,7 +399,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
       case COLOURS -> coloursOfThose;
       case NAME, REGISTERS -> null; // which game and where its followers were belong to that copy, not the one loaded
       default -> those.apply(ending);
-    }, own), from, "colours of the same game, from " + (folder == null ? "" : folder.getName() + File.separator) + from.getName());
+    }, own), from, "colours of the same game, from " + (folder == null ? "" : folder.getName() + File.separator) + from.getName(), true);
   }
 
   /**
@@ -550,6 +553,11 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * that looks white and black is either a white shape the game drew that way or a shape whose
    * colours never arrived, and this is the difference.
    */
+  /** The colour one pixel of a bank has on the planes, the leftmost of a byte being the first: for whoever measures. */
+  public int colourIn(int bank, int offset, int pixel) {
+    return planes.colourIn(bank, offset, pixel);
+  }
+
   public int cellsWithNoColours() {
     int without = 0;
     for (int line = 0; line < Display.HEIGHT; line += 8) {

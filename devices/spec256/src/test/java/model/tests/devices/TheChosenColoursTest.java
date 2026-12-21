@@ -76,8 +76,22 @@ class TheChosenColoursTest extends MachineTest {
     return (Spec256Peripheral) speccy.peripheralRegistry.find(Spec256Peripheral.class);
   }
 
+  /**
+   * The colour of the first pixel past the screen, in bank 2: colours laid where the machine is have the screen's
+   * bitmap reconciled with what the machine shows, so it is measured where no picture of theirs is touched.
+   */
   private int firstByte() {
-    return session().files().get("gfx")[0] & 0xff;
+    return session().files().get("gfx")[Planes.BANK_LENGTH] & 0xff;
+  }
+
+  /** Every address where the colours have a picture - not eight planes equal - past the screen's bitmap, as they came. */
+  static void assertTakenWhereTheyHaveAPicture(byte[] expected, byte[] seen) {
+    assertEquals(expected.length, seen.length);
+    for (int at = 0x1800 * 8; at < expected.length; at += 8) {
+      boolean picture = false;
+      for (int pixel = 0; pixel < 8; pixel++) picture |= expected[at + pixel] != 0 && expected[at + pixel] != (byte) 0xff;
+      if (picture) assertArrayEquals(java.util.Arrays.copyOfRange(expected, at, at + 8), java.util.Arrays.copyOfRange(seen, at, at + 8), "at " + at / 8);
+    }
   }
 
   @Test
@@ -300,7 +314,7 @@ class TheChosenColoursTest extends MachineTest {
     assertEquals(List.of(), said);
     assertEquals("Spec256", speccy.processors.current());
     assertEquals(exolon.toFile(), session().colouredBy());
-    assertArrayEquals(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), session().files().get("gfx"));
+    assertTakenWhereTheyHaveAPicture(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), session().files().get("gfx"));
   }
 
   @Test

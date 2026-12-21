@@ -246,4 +246,88 @@ class PlanesTest {
 
     assertEquals(9, planes.colourIn(5, 0, 0), "bank 5 is the first third, not that and the last mixed");
   }
+
+  private static final int SCREEN = 0x4000;
+
+  /** The machine's RAM as a 48K has it, with a byte or two said: banks 5, 2 and 0. */
+  private static java.util.function.IntFunction<byte[]> ramWith(int address, int value) {
+    byte[][] ram = new byte[Planes.BANKS][Planes.RAM];
+    int bank = address < 0x8000 ? 5 : address < 0xC000 ? 2 : 0;
+    ram[bank][address & (Planes.RAM - 1)] = (byte) value;
+    return b -> ram[b];
+  }
+
+  private static void assertNoPicture(Planes planes, int address, int value) {
+    for (int pixel = 0; pixel < 8; pixel++)
+      assertEquals((value & (0x80 >> pixel)) != 0 ? 0xff : 0, planes.colourOf(address, pixel), "pixel " + pixel + " as the machine has it");
+  }
+
+  @Test
+  void aByteWithNoPictureThatTheMachineChangedTakesTheMachines() {
+    asTheMachineHasIt(SOMEWHERE, 0b11110000);
+    Planes planes = Planes.of(file);
+
+    planes.takeWhatTheMachineShows(ramWith(SOMEWHERE, 0b00111100), 0);
+
+    assertNoPicture(planes, SOMEWHERE, 0b00111100);
+  }
+
+  @Test
+  void planesAllZeroStayAsTheyAreWhateverTheMachineHas() {
+    Planes planes = Planes.of(file);
+
+    planes.takeWhatTheMachineShows(ramWith(SOMEWHERE, 0b00111100), 0);
+
+    assertNoPicture(planes, SOMEWHERE, 0);
+  }
+
+  @Test
+  void aPictureOnTheScreenWithAPixelTheMachineDoesNotLightTakesTheMachines() {
+    colours(SCREEN, 5, 5, 0, 0, 0, 0, 0, 0);
+    Planes planes = Planes.of(file);
+
+    planes.takeWhatTheMachineShows(ramWith(SCREEN, 0b00000001), 0);
+
+    assertNoPicture(planes, SCREEN, 0b00000001);
+  }
+
+  @Test
+  void aPictureOnTheScreenWhereTheMachineShowsNothingTakesTheMachines() {
+    colours(SCREEN, 5, 5, 0, 0, 0, 0, 0, 0);
+    Planes planes = Planes.of(file);
+
+    planes.takeWhatTheMachineShows(ramWith(SCREEN, 0), 0);
+
+    assertNoPicture(planes, SCREEN, 0);
+  }
+
+  @Test
+  void aScreenWithNothingOnThePlanesWhereTheMachineLightsTakesTheMachines() {
+    Planes planes = Planes.of(file);
+
+    planes.takeWhatTheMachineShows(ramWith(SCREEN, 0b00111100), 0);
+
+    assertNoPicture(planes, SCREEN, 0b00111100);
+  }
+
+  @Test
+  void aPictureOnTheScreenThatFitsWhatTheMachineLightsStays() {
+    colours(SCREEN, 5, 5, 0, 0, 0, 0, 0, 0);
+    Planes planes = Planes.of(file);
+
+    planes.takeWhatTheMachineShows(ramWith(SCREEN, 0b11000000), 0);
+
+    assertEquals(5, planes.colourOf(SCREEN, 0));
+    assertEquals(5, planes.colourOf(SCREEN, 1));
+  }
+
+  @Test
+  void aPictureOutsideTheScreenStaysWhateverTheMachineHas() {
+    colours(SOMEWHERE, 5, 5, 0, 0, 0, 0, 0, 0);
+    Planes planes = Planes.of(file);
+
+    planes.takeWhatTheMachineShows(ramWith(SOMEWHERE, 0b00000001), 0);
+
+    assertEquals(5, planes.colourOf(SOMEWHERE, 0));
+  }
 }

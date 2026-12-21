@@ -80,7 +80,7 @@ Umbral propuesto para F6: **fitNonZero ≥ 0,5**. Pasan las copias que son la mi
 `TheColoursOfAnotherCopyTest` (`devices/all`, todo real: biblioteca en `@TempDir` con `ChuckieEgg256.ezx`, `CHUCKIE.sna` cargado desde otra carpeta). Cargar y colorear con la otra copia (identificar el `.sna`, leer el `.ezx` y su gfx, calcular el ajuste) tarda **2,8 s en una JVM fría**, casi todo en leer el catálogo la primera vez. Con el catálogo ya leído (como en la aplicación, que identifica el archivo al abrirlo) son **32–40 ms**, y cargar el `.ezx` mismo, con sus colores adentro, 52 ms. Un juego sin colores en ningún lado no lee ningún gfx (38 ms en total en la prueba de `devices/spec256`). Sin precalentar: la migración única de `LocalGames.library()` (~6,8 s) la sigue pagando quien pregunte primero; en la aplicación es la identificación al abrir el archivo.
 
 ## Límite conocido de F6 (revisión)
-- Colores de otra copia hechos para otro momento del juego (p. ej. el menú) pintan pantalla vieja: el título queda sobre la sala y cerca de la mitad de los píxeles encendidos pierde color. Lo arregla la primera fase del plan siguiente (ajustar pantalla y bytes "sin dibujo" a la memoria). Si se atrasa, alternativa: ofrecer la copia en la ventana en vez de aplicarla.
-- No dar por hecha la prueba manual en el emulador hasta ese arreglo.
+- ✅ Resuelto (F1 de spec256-juegos-mal): colores de otra copia (o elegidos) hechos para otro momento del juego pintaban pantalla vieja. Ahora `Planes.takeWhatTheMachineShows` ajusta el tercio de pantalla y los bytes "sin dibujo" (salvo los todos en cero) a la memoria de la máquina, solo cuando los colores no vienen del snapshot cargado.
+- La prueba manual en el emulador queda para Fernando.
 - Partes descomprimidas de un .zip todavía se anotan en la biblioteca.
 - Menores para después: identificar sin guardar (hoy dos guardados por carga de un archivo desconocido), olvido atómico frente a un escaneo, Javadoc de ofAnotherCopy despegado.

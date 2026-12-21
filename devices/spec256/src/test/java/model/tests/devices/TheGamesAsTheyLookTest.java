@@ -18,7 +18,6 @@ package model.tests.devices;
 
 import model.tests.devices.AGameAsItLooks.Fingerprint;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,11 +53,17 @@ class TheGamesAsTheyLookTest {
   private static final String GAME_OVER = "60,+THREE,10,-THREE,120,+P,80,-P,+SPACE,20,-SPACE,40";
   private static final boolean RECORDING = Boolean.getBoolean("spec256.games.record");
 
+  private static final Path RECORDED = new File(AGameAsItLooks.TARGET, "games/fingerprints.txt").toPath();
+
   private static Map<String, Fingerprint> known;
 
   @BeforeAll
   static void theCollectionIsHere() throws IOException {
     assumeTrue(AGameAsItLooks.GAMES.isDirectory(), "needs " + AGameAsItLooks.GAMES);
+    if (RECORDING) {
+      Files.createDirectories(RECORDED.getParent());
+      Files.deleteIfExists(RECORDED); // a recording starts afresh, not after the last one
+    }
     known = new LinkedHashMap<>();
     try (InputStream in = TheGamesAsTheyLookTest.class.getResourceAsStream("/spec256-games/fingerprints.txt")) {
       if (in == null) return;
@@ -97,8 +102,7 @@ class TheGamesAsTheyLookTest {
     Fingerprint seen = game.looks(name);
 
     if (RECORDING) {
-      Path file = Path.of("target/games/fingerprints.txt");
-      Files.createDirectories(file.getParent());
+      Path file = RECORDED;
       Files.writeString(file, name + ": " + seen + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
       return;
     }
@@ -112,7 +116,6 @@ class TheGamesAsTheyLookTest {
    * machine lights has no colour (6300 of 13500 pixels in Dizzy 1). F1 of spec256-juegos-mal-plan fixes it.
    */
   @Test
-  @Disabled("F1 of spec256-juegos-mal-plan: colours laid mid-game do not take what the machine shows")
   void dizzyOneColouredMidGameColoursWhatItLights() throws IOException {
     assertMostOfWhatIsLitIsColoured(AGameAsItLooks.played("Dizzy 1/DIZZY1.sna",
         "plain," + DIZZY + ",recolour=Dizzy 1/DIZZY1.GFX,+Z,60,-Z,+SPACE,20,-SPACE,40").looks("dizzy-1-mid-game"));
@@ -120,7 +123,6 @@ class TheGamesAsTheyLookTest {
 
   /** Same as Dizzy 1: the menu of the .GFX stays over the game, and the score is never coloured. */
   @Test
-  @Disabled("F1 of spec256-juegos-mal-plan: colours laid mid-game do not take what the machine shows")
   void gameOverOneColouredMidGameColoursWhatItLights() throws IOException {
     assertMostOfWhatIsLitIsColoured(AGameAsItLooks.played("Game Over 1/GAMEOV1.SNA",
         "plain," + GAME_OVER + ",recolour=Game Over 1/GAMEOV1.GFX,+P,60,-P,+SPACE,20,-SPACE,40").looks("game-over-1-mid-game"));

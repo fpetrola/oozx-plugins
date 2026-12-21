@@ -17,7 +17,6 @@
 package model.tests.devices;
 
 import com.fpetrola.oozx.Speccy;
-import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
 import com.fpetrola.oozx.speccy.machine.Spec48;
 import com.fpetrola.oozx.speccy.modules.display.Picture;
@@ -29,7 +28,6 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.util.zip.CRC32;
 
 /**
@@ -41,6 +39,8 @@ import java.util.zip.CRC32;
  * processor, {@code recolour=FILE} lays those colours where the game is now.
  */
 final class AGameAsItLooks {
+  /** Where the build leaves what it makes, wherever the tests run from. */
+  static final File TARGET = new File(System.getProperty("basedir", "."), "target");
   static final File GAMES = new File(System.getenv("HOME"), "detodo/spectrum/Spec256-Games");
 
   /** What a picture is: pixels the machine lights, of them the ones with no colour, and the coloured picture's CRC. */
@@ -109,11 +109,10 @@ final class AGameAsItLooks {
         crc.update(rgb);
       }
     if (name != null) {
-      File png = new File("target/games/" + name + ".png");
+      File png = new File(TARGET, "games/" + name + ".png");
       png.getParentFile().mkdirs();
       ImageIO.write(image, "png", png);
     }
-    Planes planes = planes();
     byte[] shown = speccy.banks.shown().bytes;
     int bank = speccy.banks.shown().pageNum;
     int set = 0, lost = 0;
@@ -121,18 +120,8 @@ final class AGameAsItLooks {
       for (int pixel = 0; pixel < 8; pixel++)
         if ((shown[at] & (0x80 >> pixel)) != 0) {
           set++;
-          if (planes.colourIn(bank, at, pixel) == 0) lost++;
+          if (game.colourIn(bank, at, pixel) == 0) lost++;
         }
     return new Fingerprint(set, lost, crc.getValue());
-  }
-
-  private Planes planes() {
-    try {
-      Field field = Spec256Peripheral.class.getDeclaredField("planes");
-      field.setAccessible(true);
-      return (Planes) field.get(game);
-    } catch (ReflectiveOperationException e) {
-      throw new IllegalStateException(e);
-    }
   }
 }
