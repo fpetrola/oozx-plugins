@@ -114,6 +114,79 @@ class ARecordingOfAMachineReplaysTheSameTest {
     twin.release();
   }
 
+  /**
+   * Recorded on top of a recording being played, every frame keeps the fetches and port answers of
+   * the frame it copies: what the player ran, the recorder counts. Game Over and Saboteur 2 take their
+   * interrupt in IM 2 out of a HALT; skipped where the recording is not at hand.
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {
+      "www.rzxarchive.co.uk/g/gameover.zip/game-over1.rzx",
+      "www.rzxarchive.co.uk/s/saboteur2.zip/sabot2_8.rzx",
+      "www.rzxarchive.co.uk/b/bruce.rzx",
+      "www.rzxarchive.co.uk/a/avalon.rzx"})
+  @org.junit.jupiter.api.Timeout(value = 10, unit = java.util.concurrent.TimeUnit.MINUTES)
+  void recorded_on_top_of_a_replay_every_frame_keeps_its_fetches_and_answers(String download) throws Exception {
+    File original = new File(System.getenv("HOME"), ".oozx/downloads/" + download); // the tests run with a home of their own
+    org.junit.jupiter.api.Assumptions.assumeTrue(original.isFile(), "not at hand: " + original);
+    assertEachFrameKept(original, 0, 600);
+  }
+
+  @Test
+  @org.junit.jupiter.api.Timeout(value = 10, unit = java.util.concurrent.TimeUnit.MINUTES)
+  void recorded_on_top_of_jet_set_willy_every_frame_keeps_its_fetches_and_answers() throws Exception {
+    assertEachFrameKept(recording(), SKIPPED, 600);
+  }
+
+  /**
+   * Without recordings from outside: Jet Set Willy runs with interrupts off, so it is turned into a
+   * game that takes one every frame by setting IFF1. The player takes it with the line it raises
+   * itself, not through the machine's interrupt, and its acknowledge is still nobody's fetch.
+   * Only the fetches are held: the ROM's handler reads the keyboard, which the recording never did.
+   */
+  @Test
+  @org.junit.jupiter.api.Timeout(value = 10, unit = java.util.concurrent.TimeUnit.MINUTES)
+  void a_replayed_frame_that_takes_its_interrupt_is_recorded_with_the_fetches_it_ran() throws Exception {
+    played = RzxSession.open(recording()).quiet();
+    for (int frame = 0; frame < SKIPPED; frame++) played.playFrame();
+    played.getSpeccy().cpu.getOoz80().getState().setIff1(true);
+    RzxRecorder recorder = new RzxRecorder(played.getSpeccy());
+    for (int frame = 0; frame < 50; frame++) played.playFrame();
+    var was = played.getRecording().getInputRecordingBlock().frames;
+    var kept = recorder.recordedSoFar().getInputRecordingBlock().frames;
+    played.release();
+    StringBuilder differing = new StringBuilder();
+    for (int at = 0; at < kept.size(); at++)
+      if (was.get(SKIPPED + 1 + at).fetchCounter != kept.get(at).fetchCounter)
+        differing.append(String.format(" [%d: %d/%d]", SKIPPED + 1 + at, was.get(SKIPPED + 1 + at).fetchCounter, kept.get(at).fetchCounter));
+    assertEquals("", differing.toString(), "frames whose fetches the recorder counted otherwise");
+  }
+
+  /** Plays {@code skipped} frames, records the next {@code count} and holds each recorded frame against the original one it copies. */
+  private void assertEachFrameKept(File original, int skipped, int count) throws Exception {
+    played = RzxSession.open(original).quiet();
+    for (int frame = 0; frame < skipped; frame++) played.playFrame();
+    RzxRecorder recorder = new RzxRecorder(played.getSpeccy());
+    for (int frame = 0; frame < count && played.playFrame(); frame++) ;
+    java.util.List<com.fpetrola.z80.ide.rzx.InputRecordingBlock.Frame> was = played.getRecording().getInputRecordingBlock().frames;
+    java.util.List<com.fpetrola.z80.ide.rzx.InputRecordingBlock.Frame> kept = recorder.recordedSoFar().getInputRecordingBlock().frames;
+    played.release();
+    // The recorder starts at the first frame that begins after it was made: the one after the skipped ones.
+    int first = skipped + 1, fetches = 0, answers = 0;
+    StringBuilder differing = new StringBuilder();
+    for (int at = 0; at < kept.size(); at++) {
+      var a = was.get(first + at);
+      var b = kept.get(at);
+      boolean f = a.fetchCounter == b.fetchCounter, v = java.util.Arrays.equals(a.returnValues, b.returnValues);
+      if (f) fetches++;
+      if (v) answers++;
+      if ((!f || !v) && differing.length() < 400)
+        differing.append(String.format(" [%d: fetches %d/%d, reads %d/%d]", first + at, a.fetchCounter, b.fetchCounter, a.returnValues.length, b.returnValues.length));
+    }
+    assertEquals(count - 1, kept.size(), "frames kept");
+    assertEquals(kept.size() + "/" + kept.size(), fetches + "/" + answers, "frames with the original's fetches/answers:" + differing);
+  }
+
   /** Stops the recorder, plays its recording on another machine and holds the screens of every frame it begins against the ones seen. */
   private static void assertReplaysTheSame(RzxRecorder recorder, java.util.List<byte[]> seen) throws Exception {
     recorder.stop();

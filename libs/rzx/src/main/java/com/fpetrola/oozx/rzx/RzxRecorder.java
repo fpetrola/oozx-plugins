@@ -76,10 +76,19 @@ public final class RzxRecorder {
     this.executed = speccy.cpu.afterInstruction().watch(0x0000, 0xffff, this::executed);
   }
 
-  /** The first fetch of a frame: the one before is over, or, the first time, this is where the recording starts. */
+  /** Before every fetch: a frame may begin here, and an interrupt may be taken in the step that follows. */
   private void aboutToFetch(int pc) {
     long now = speccy.machine.current.frameCount();
-    if (now == frameSeen) return;
+    if (now != frameSeen) frameBegins(now);
+    // A player raises the line itself and the processor takes the interrupt inside this step, not
+    // through the machine's interrupt, which is all the listener hears: without this, every frame
+    // recorded on top of a replay that takes its interrupt came out one fetch long.
+    var state = speccy.cpu.getOoz80().getState();
+    if (started && state.isIntLine() && state.acceptsInterrupt()) acknowledged = true;
+  }
+
+  /** The first fetch of a frame: the one before is over, or, the first time, this is where the recording starts. */
+  private void frameBegins(long now) {
     frameSeen = now;
     if (started) {
       InputRecordingBlock.Frame frame = new InputRecordingBlock.Frame();
