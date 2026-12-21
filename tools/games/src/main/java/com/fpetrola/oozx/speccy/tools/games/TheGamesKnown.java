@@ -78,6 +78,8 @@ public class TheGamesKnown implements WhatGameThisIs {
         Desk.Game known = gameIn(snapshot.toString());
         return known == null ? null : new Desk.Game(recording, known.machine(), known.id(), known.title());
       } finally {
+        // Unpacked for a moment: written down, it would be a copy whose file is already gone.
+        LocalGames.forget(snapshot);
         java.nio.file.Files.deleteIfExists(snapshot);
       }
     } catch (java.io.IOException | RuntimeException notRead) {

@@ -16,6 +16,7 @@
  */
 package com.fpetrola.oozx.api;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -23,7 +24,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -47,6 +52,8 @@ public class GameLibrary {
   private static final int FORMAT = 3;
 
   private final Map<String, Copy> byPath = new LinkedHashMap<>();
+  /** The paths of the copies of each game, kept along with byPath so that asking for them is not a walk of the library. */
+  private final Map<String, Set<String>> byGame = new HashMap<>();
   private final GameFingerprint.Index catalogue;
   private final Emulator emulator;
 
@@ -63,6 +70,22 @@ public class GameLibrary {
     default byte[] inSight(Path file) throws IOException {
       return payload(file);
     }
+
+    /**
+     * The endings, in lower case, of the files of the same name beside it, as they are now. Asked
+     * again on every scan: they come and go without the game itself changing.
+     */
+    default List<String> beside(Path file) {
+      return List.of();
+    }
+
+    /**
+     * What the file carries inside that a game otherwise keeps beside it, under the same endings.
+     * It depends on the file's bytes, so it is asked only when the file changes.
+     */
+    default List<String> carried(Path file) {
+      return List.of();
+    }
   }
 
   public GameLibrary(GameFingerprint.Index catalogue, Emulator emulator) {
@@ -73,9 +96,14 @@ public class GameLibrary {
   /**
    * One game as it sits on this machine. A null game is one the catalogue did not recognise, and
    * the stamp says which catalogue said so.
+   * <p>
+   * {@code beside} is what was found with the game, raw rather than a verdict: the endings of the
+   * files of the same name beside it plus what it {@code carried} inside, in lower case. Null is
+   * "not looked at yet", which is how a library written before this reads.
    */
+  @JsonIgnoreProperties(ignoreUnknown = true)
   public record Copy(String path, long size, long modified, GameSummary game, double score,
-                     int stamp) {
+                     int stamp, List<String> beside, List<String> carried) {
 
     public boolean identified() {
       return game != null;
@@ -83,6 +111,12 @@ public class GameLibrary {
 
     public String title() {
       return identified() ? game.title : Path.of(path).getFileName().toString();
+    }
+
+    Copy besideIs(List<String> nowBeside, List<String> nowCarried) {
+      Set<String> both = new TreeSet<>(nowBeside);
+      both.addAll(nowCarried);
+      return new Copy(path, size, modified, game, score, stamp, List.copyOf(both), List.copyOf(nowCarried));
     }
 
     @Override
@@ -103,6 +137,8 @@ public class GameLibrary {
 
   /** The same, saying how far it went: what it is doing, and the percent done or -1 while it cannot tell yet. */
   public int scan(Path directory, double certainty, java.util.function.ObjIntConsumer<String> going) throws IOException {
+    // Not synchronized as a whole: whoever loads a game asks about one file meanwhile, and each
+    // file is its own step.
     going.accept("Listing " + directory.getFileName(), -1);
     List<Path> files;
     try (Stream<Path> walk = Files.walk(directory)) {
@@ -111,6 +147,7 @@ public class GameLibrary {
     for (int done = 0; done < files.size(); done++) {
       going.accept(directory.getFileName() + ": " + done + " of " + files.size(), done * 100 / files.size());
       identify(files.get(done), certainty);
+      lookBeside(files.get(done));
     }
     return files.size();
   }
@@ -120,7 +157,7 @@ public class GameLibrary {
    * size and date is answered from what was written, which is what makes asking cheap enough to do
    * every time a game is loaded.
    */
-  public Copy identify(Path file, double certainty) throws IOException {
+  public synchronized Copy identify(Path file, double certainty) throws IOException {
     long size = Files.size(file);
     long modified = Files.getLastModifiedTime(file).toMillis();
     Copy known = byPath.get(file.toString());
@@ -133,9 +170,55 @@ public class GameLibrary {
     GameFingerprint.Match match = catalogue.identify(GameFingerprint.of(emulator.payload(file)), GameFingerprint.of(emulator.inSight(file)));
     boolean sure = match != null && match.score() >= certainty;
     Copy copy = new Copy(file.toString(), size, modified, sure ? match.game() : null,
-        match == null ? 0 : match.score(), stamp());
-    byPath.put(file.toString(), copy);
+        match == null ? 0 : match.score(), stamp(), null, null)
+        .besideIs(emulator.beside(file), emulator.carried(file));
+    put(copy);
     return copy;
+  }
+
+  /**
+   * Looks again at what is beside a copy already written down, without identifying it: a listing
+   * of its folder, and what it carries only if that was never asked. Answers whether it changed.
+   */
+  private synchronized boolean lookBeside(Path file) {
+    Copy known = byPath.get(file.toString());
+    if (known == null) {
+      return false;
+    }
+    List<String> carried = known.carried() != null ? known.carried() : emulator.carried(file);
+    Copy now = known.besideIs(emulator.beside(file), carried);
+    if (now.equals(known)) {
+      return false;
+    }
+    put(now);
+    return true;
+  }
+
+  private void put(Copy copy) {
+    Copy before = byPath.put(copy.path(), copy);
+    if (before != null && before.identified()) {
+      unindex(before);
+    }
+    if (copy.identified()) {
+      byGame.computeIfAbsent(copy.game().id, id -> new LinkedHashSet<>()).add(copy.path());
+    }
+  }
+
+  private void unindex(Copy copy) {
+    Set<String> paths = byGame.get(copy.game().id);
+    if (paths != null) {
+      paths.remove(copy.path());
+      if (paths.isEmpty()) {
+        byGame.remove(copy.game().id);
+      }
+    }
+  }
+
+  private void remove(String path) {
+    Copy gone = byPath.remove(path);
+    if (gone != null && gone.identified()) {
+      unindex(gone);
+    }
   }
 
   /**
@@ -153,27 +236,32 @@ public class GameLibrary {
     return catalogue;
   }
 
-  public List<Copy> games() {
+  public synchronized List<Copy> games() {
     return byPath.values().stream().sorted(Comparator.comparing(Copy::title, String.CASE_INSENSITIVE_ORDER)).toList();
   }
 
-  public Copy of(Path file) {
+  public synchronized Copy of(Path file) {
     return byPath.get(file.toString());
   }
 
-  public List<Copy> unknown() {
+  /** The identified copies of one game on this machine, wherever they are and whatever they are called. */
+  public synchronized List<Copy> copiesOf(String id) {
+    return byGame.getOrDefault(id, Set.of()).stream().map(byPath::get).toList();
+  }
+
+  public synchronized List<Copy> unknown() {
     return byPath.values().stream().filter(copy -> !copy.identified()).toList();
   }
 
-  public void forget(Path file) {
-    byPath.remove(file.toString());
+  public synchronized void forget(Path file) {
+    remove(file.toString());
   }
 
   /** Drops what is no longer on disk, which is what makes a moved or deleted game disappear. */
-  public int forgetMissing() {
+  public synchronized int forgetMissing() {
     List<String> gone = new ArrayList<>(byPath.keySet()).stream()
         .filter(path -> !Files.exists(Path.of(path))).toList();
-    gone.forEach(byPath::remove);
+    gone.forEach(this::remove);
     return gone.size();
   }
 
@@ -183,17 +271,26 @@ public class GameLibrary {
    * the asking: the gallery lists what was written down, so a library went on saying "unknown"
    * about Atic Atac long after the catalogue that knows it had shipped. Only the ones whose stamp
    * moved cost a fingerprint - 1.3 s for 1191 copies of which 10 changed their mind.
+   * <p>
+   * A copy that was never looked beside - a library written before copies said so - is looked
+   * beside here without being identified again: that would be 38 to 54 s for a library of 6332.
    */
   public int askAgain(double certainty) {
     int asked = 0;
-    for (Copy copy : new ArrayList<>(byPath.values())) {
+    List<Copy> copies;
+    synchronized (this) {
+      copies = new ArrayList<>(byPath.values());
+    }
+    for (Copy copy : copies) {
       Path file = Path.of(copy.path());
       if (!Files.exists(file)) {
         continue;
       }
       try {
         // Not equals: identify hands back the very copy it was given when nothing has moved.
-        asked += identify(file, certainty) != copy ? 1 : 0;
+        boolean answered = identify(file, certainty) != copy;
+        boolean looked = !answered && copy.beside() == null && lookBeside(file);
+        asked += answered || looked ? 1 : 0;
       } catch (IOException unreadable) {
         // One file that cannot be read now keeps the answer it had; forgetMissing drops the gone.
       }
@@ -201,17 +298,17 @@ public class GameLibrary {
     return asked;
   }
 
-  public void save(Path file) throws IOException {
+  public synchronized void save(Path file) throws IOException {
     Files.createDirectories(file.getParent());
     JSON.writeValue(file.toFile(), byPath.values());
   }
 
-  public void load(Path file) throws IOException {
+  public synchronized void load(Path file) throws IOException {
     if (!Files.exists(file)) {
       return;
     }
     for (Copy copy : JSON.readValue(file.toFile(), Copy[].class)) {
-      byPath.put(copy.path(), copy);
+      put(copy);
     }
   }
 }

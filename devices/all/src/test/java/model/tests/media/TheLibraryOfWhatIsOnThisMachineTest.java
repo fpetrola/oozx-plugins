@@ -19,6 +19,7 @@ package model.tests.media;
 import com.fpetrola.emulation.helpers.snapshots.SnapshotFactory;
 import com.fpetrola.oozx.api.GameFingerprint;
 import com.fpetrola.oozx.api.GameLibrary;
+import com.fpetrola.oozx.speccy.media.LocalGames;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,6 +37,7 @@ class TheLibraryOfWhatIsOnThisMachineTest {
   private static final double CERTAINTY = 0.3;
   /** Beside the test rather than up the tree: the emulator's doc folder is another repository. */
   private static final Path MANIC_MINER = Path.of("src/test/resources/manicminer.z80");
+  private static final Path EXOLON = Path.of("../snapshots/src/test/resources/ezx/exolon.ezx");
 
   private static GameLibrary libraryOf() {
     return libraryOf(GameFingerprint.Index.shipped());
@@ -44,11 +46,19 @@ class TheLibraryOfWhatIsOnThisMachineTest {
   private static GameLibrary libraryOf(GameFingerprint.Index catalogue) {
     return new GameLibrary(catalogue, new GameLibrary.Emulator() {
       public boolean loadable(Path file) {
-        return file.toString().toLowerCase().matches(".*\\.(tap|tzx|z80|sna|szx)$");
+        return file.toString().toLowerCase().matches(".*\\.(tap|tzx|z80|sna|szx|ezx)$");
       }
 
       public byte[] payload(Path file) throws IOException {
         return com.fpetrola.oozx.speccy.media.SnapshotPayload.of(file.toFile());
+      }
+
+      public java.util.List<String> beside(Path file) {
+        return LocalGames.beside(file);
+      }
+
+      public java.util.List<String> carried(Path file) {
+        return LocalGames.carried(file);
       }
     });
   }
@@ -128,6 +138,140 @@ class TheLibraryOfWhatIsOnThisMachineTest {
 
     assertEquals(1, library.forgetMissing());
     assertEquals(0, library.games().size());
+  }
+
+  @Test
+  void whatIsBesideACopyIsWrittenDown(@TempDir Path directory) throws IOException {
+    Files.copy(MANIC_MINER, directory.resolve("game.z80"));
+    Files.write(directory.resolve("game.gfx"), new byte[10]);
+    Files.write(directory.resolve("GAME.CFG"), new byte[10]);
+    GameLibrary library = libraryOf();
+    library.scan(directory, CERTAINTY);
+
+    GameLibrary.Copy copy = library.of(directory.resolve("game.z80"));
+    assertTrue(copy.beside().containsAll(java.util.List.of("gfx", "cfg")), "" + copy.beside());
+    library.save(directory.resolve("library.json"));
+    GameLibrary reopened = libraryOf();
+    reopened.load(directory.resolve("library.json"));
+    assertEquals(copy.beside(), reopened.of(directory.resolve("game.z80")).beside());
+  }
+
+  @Test
+  void whatASnapshotCarriesIsWrittenDownToo(@TempDir Path directory) throws IOException {
+    Files.copy(EXOLON, directory.resolve("exolon.ezx"));
+    GameLibrary library = libraryOf();
+    library.scan(directory, CERTAINTY);
+
+    assertTrue(library.of(directory.resolve("exolon.ezx")).beside().contains("gfx"),
+        "" + library.of(directory.resolve("exolon.ezx")).beside());
+  }
+
+  @Test
+  void coloursThatArriveLaterAreSeenByTheNextScan(@TempDir Path directory) throws IOException {
+    Files.copy(MANIC_MINER, directory.resolve("game.z80"));
+    GameLibrary library = libraryOf();
+    library.scan(directory, CERTAINTY);
+    assertFalse(library.of(directory.resolve("game.z80")).beside().contains("gfx"));
+
+    Files.write(directory.resolve("game.gfx"), new byte[10]);
+    library.scan(directory, CERTAINTY);
+    assertTrue(library.of(directory.resolve("game.z80")).beside().contains("gfx"));
+  }
+
+  @Test
+  void coloursThatAreGoneAreForgottenByTheNextScan(@TempDir Path directory) throws IOException {
+    Files.copy(MANIC_MINER, directory.resolve("game.z80"));
+    Files.write(directory.resolve("game.gfx"), new byte[10]);
+    GameLibrary library = libraryOf();
+    library.scan(directory, CERTAINTY);
+    assertTrue(library.of(directory.resolve("game.z80")).beside().contains("gfx"));
+
+    Files.delete(directory.resolve("game.gfx"));
+    library.scan(directory, CERTAINTY);
+    assertFalse(library.of(directory.resolve("game.z80")).beside().contains("gfx"));
+  }
+
+  @Test
+  void allTheCopiesOfAGameAreFoundByTheGame(@TempDir Path directory) throws IOException {
+    Files.copy(MANIC_MINER, directory.resolve("one.z80"));
+    Files.createDirectories(directory.resolve("elsewhere"));
+    Files.copy(MANIC_MINER, directory.resolve("elsewhere/two.z80"));
+    GameLibrary library = libraryOf();
+    library.scan(directory, CERTAINTY);
+    String id = library.of(directory.resolve("one.z80")).game().id;
+
+    assertEquals(2, library.copiesOf(id).size());
+    Files.delete(directory.resolve("elsewhere/two.z80"));
+    library.forgetMissing();
+    assertEquals(java.util.List.of(library.of(directory.resolve("one.z80"))), library.copiesOf(id));
+    assertTrue(library.copiesOf("no such game").isEmpty());
+  }
+
+  @Test
+  void aLibraryFromBeforeIsLookedBesideWithoutBeingIdentifiedAgain(@TempDir Path directory) throws IOException {
+    Files.copy(MANIC_MINER, directory.resolve("game.z80"));
+    Files.write(directory.resolve("game.gfx"), new byte[10]);
+    GameLibrary before = libraryOf();
+    before.scan(directory, CERTAINTY);
+    // What a library written before copies said what was beside them looks like.
+    String json = Files.readString(save(before, directory)).replaceAll(",\"(beside|carried)\":(null|\\[[^\\]]*\\])", "");
+    assertFalse(json.contains("beside"));
+    Files.writeString(directory.resolve("library.json"), json);
+
+    int[] fingerprinted = {0};
+    GameLibrary reopened = new GameLibrary(GameFingerprint.Index.shipped(), new GameLibrary.Emulator() {
+      public boolean loadable(Path file) {
+        return true;
+      }
+
+      public byte[] payload(Path file) throws IOException {
+        fingerprinted[0]++;
+        return com.fpetrola.oozx.speccy.media.SnapshotPayload.of(file.toFile());
+      }
+
+      public java.util.List<String> beside(Path file) {
+        return LocalGames.beside(file);
+      }
+    });
+    reopened.load(directory.resolve("library.json"));
+    assertEquals(null, reopened.of(directory.resolve("game.z80")).beside());
+
+    assertEquals(1, reopened.askAgain(CERTAINTY));
+    assertEquals(0, fingerprinted[0], "identified again");
+    assertTrue(reopened.of(directory.resolve("game.z80")).beside().contains("gfx"));
+    assertEquals("Manic Miner", reopened.of(directory.resolve("game.z80")).game().title);
+    assertEquals(0, reopened.askAgain(CERTAINTY));
+  }
+
+  @Test
+  void aFileThatIsKnownIsNotWrittenDownAgain(@TempDir Path directory) throws IOException {
+    Files.copy(MANIC_MINER, directory.resolve("game.z80"));
+    GameLibrary library = libraryOf();
+    Path written = directory.resolve("library.json");
+    assertEquals("Manic Miner", LocalGames.whoIs(directory.resolve("game.z80"), library, written).title);
+    assertTrue(Files.exists(written));
+    Files.delete(written);
+
+    assertEquals("Manic Miner", LocalGames.whoIs(directory.resolve("game.z80"), library, written).title);
+    assertFalse(Files.exists(written), "written down again with nothing new");
+  }
+
+  @Test
+  void aLibraryWrittenByANewerVersionIsStillRead(@TempDir Path directory) throws IOException {
+    Files.copy(MANIC_MINER, directory.resolve("game.z80"));
+    GameLibrary before = libraryOf();
+    before.scan(directory, CERTAINTY);
+    Path written = save(before, directory);
+    Files.writeString(written, Files.readString(written).replace("{\"path\"", "{\"somethingNew\":7,\"path\""));
+
+    GameLibrary reopened = libraryOf();
+    reopened.load(written);
+    assertEquals("Manic Miner", reopened.of(directory.resolve("game.z80")).game().title);
+  }
+
+  private static Path save(GameLibrary library, Path directory) throws IOException {
+    library.save(directory.resolve("library.json"));
+    return directory.resolve("library.json");
   }
 
   /** Over a real collection, to see how much of it the shipped catalogue actually names. */

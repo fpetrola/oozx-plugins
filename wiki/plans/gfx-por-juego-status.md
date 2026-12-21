@@ -14,7 +14,7 @@
 | F0 | Medir: el `.ezx` se identifica, ajuste de colores a otra copia, costos de biblioteca, EZX de 128K | ✅ Hecha |
 | F1 | Elegir un `.ezx` (o snapshot que lleve colores) en la ventana de Spec256 | ✅ Aprobada y commiteada |
 | F2 | La biblioteca identifica el juego de un `.ezx` (y huecos de EZX 128K si se confirman) | 🔄 En curso |
-| F3 | La biblioteca anota qué hay al lado de cada copia; copias por juego; migración; `whoIs` barato | 🔄 En curso |
+| F3 | La biblioteca anota qué hay al lado de cada copia; copias por juego; migración; `whoIs` barato | ✅ Aprobada y commiteada |
 | F4 | Núcleo: rol `TheSameGameElsewhere` y `FilesOfItsOwn.bySomeoneReplayingIt`; instalar | 🔄 En curso |
 | F5 | `tools/games` responde el rol con las copias seguras del mismo juego | ⬜ Pendiente |
 | F6 | Spec256 usa los colores de otra copia (precedencia, ajuste a la memoria) y la ventana dice de dónde salieron | ⬜ Pendiente |
@@ -66,3 +66,8 @@ Umbral propuesto para F6: **fitNonZero ≥ 0,5**. Pasan las copias que son la mi
 - F2: sin trabajo de identificación; el arreglo de 128K de `EzxFormat.carried` queda sin confirmar (el corrimiento) salvo los `GFXM` de otros bancos (Head Over Heels) y el `GFXB` de 64006 (Bruce Lee), que sí tienen recurso en `Spec256-Games`.
 - F3: camino (b); `whoIs` sin `save` en acierto de caché.
 - F5: el falso id "Spectral Invaders" muestra que la candidata de mismo id puede ser otro juego: el ajuste de F6 es imprescindible.
+
+## Notas para F6 (revisión de F3)
+- La migración única (~6,8 s) corre dentro del candado estático de `LocalGames.library()`: precalentar la biblioteca fuera del hilo del emulador al arrancar, o publicarla tras `load` y completar `beside == null` en segundo plano.
+- `carried` no se vuelve a preguntar mientras tamaño, fecha y sello no cambien: un cambio en lo que lleva un formato (p. ej. F2 en `EzxFormat`) necesita subir `FORMAT` o una migración. Commitear F2 antes de que se migre el `library.json` real.
+- `Copy.carried` es un campo extra respecto del plan (desvío aceptado): evita descomprimir otra vez y dice si el gfx va adentro o al lado.

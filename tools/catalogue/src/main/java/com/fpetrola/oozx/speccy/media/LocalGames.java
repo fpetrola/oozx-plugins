@@ -65,6 +65,14 @@ public class LocalGames {
         public byte[] inSight(Path file) throws IOException {
           return SnapshotPayload.inSight(file.toFile());
         }
+
+        public java.util.List<String> beside(Path file) {
+          return LocalGames.beside(file);
+        }
+
+        public java.util.List<String> carried(Path file) {
+          return LocalGames.carried(file);
+        }
       });
       try {
         library.load(file());
@@ -86,10 +94,46 @@ public class LocalGames {
    * out of here is written down, so the next thing that asks about the same file - its pokes, its
    * details, its map - gets the same answer without paying for it again.
    */
+  /** The endings of the files of the same name beside a game, as the emulator itself sees them. */
+  public static java.util.List<String> beside(Path file) {
+    return com.fpetrola.oozx.plugins.BesideTheGame.kindsBeside(file.toFile());
+  }
+
+  /** What a snapshot carries inside that a game otherwise keeps beside it, under the same endings. */
+  public static java.util.List<String> carried(Path file) {
+    return com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(file.toFile()).keySet().stream()
+        .map(String::toLowerCase).sorted().toList();
+  }
+
   public static GameSummary whoIs(Path file) {
+    return whoIs(file, library(), file());
+  }
+
+  /** Forgets a file that was only looked at, such as the snapshot a recording carries, unpacked for a moment. */
+  public static void forget(Path file) {
+    GameLibrary library = library();
+    if (library.of(file) == null) {
+      return;
+    }
+    library.forget(file);
     try {
-      GameLibrary.Copy copy = library().identify(file, CERTAINTY);
-      library().save(file());
+      library.save(file());
+    } catch (IOException unwritable) {
+      System.err.println("the library could not be written: " + unwritable.getMessage());
+    }
+  }
+
+  /**
+   * The same over a given library and where it is kept. It is written down only when something
+   * was learnt: writing the library is some 140 times the cost of finding a file already in it.
+   */
+  public static GameSummary whoIs(Path file, GameLibrary library, Path where) {
+    try {
+      GameLibrary.Copy before = library.of(file);
+      GameLibrary.Copy copy = library.identify(file, CERTAINTY);
+      if (copy != before) {
+        library.save(where);
+      }
       return copy.game();
     } catch (IOException unreadable) {
       System.err.println("could not identify " + file + ": " + unreadable.getMessage());
