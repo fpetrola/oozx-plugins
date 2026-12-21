@@ -1,0 +1,26 @@
+# Estado: juegos que se ven mal con Spec256
+- **Current Phase**: Planning (plan escrito, aprobado por Dodo; Fernando duerme)
+- **Plan Phases**: 0 de 8 (F0, F1, F2, F3a–F3e)
+- **Last Action**: plan escrito en `wiki/plans/spec256-juegos-mal-plan.md` a partir de `spec256-juegos-mal-pedido.md` y `HALLAZGOS.md`.
+- **Next Action**: F0 (arnés de regresión con huellas del conjunto fijo); F2 puede empezar en paralelo.
+
+## Tabla de estado
+
+| Fase | Objetivo | Estado |
+|---|---|---|
+| F0 | Arnés de regresión: la sonda pasa a pruebas del repo con huellas del par propio | 🔄 En curso |
+| F1 | Reconciliar colores ajenos (elegidos, otra copia) con pantalla y bytes sin dibujo de la máquina | ⬜ Pendiente |
+| F2 | Gun Runner: EzxFormat lee bien el `.ezx` | 🔄 En curso |
+| F3a | Letra T en Alignment (o sacarla del tooltip) | ⬜ Pendiente |
+| F3b | BkOverFF por defecto, solo si la medida lo justifica | ⬜ Pendiente |
+| F3c | UpMixChgBright y otras claves cfg usadas | ⬜ Pendiente |
+| F3d | IN en seguidores con el valor leído | ⬜ Pendiente |
+| F3e | Inmediatos desde el byte de la máquina | ⬜ Pendiente |
+
+## Notas
+- Fuera de alcance: Game Over 1 en núcleo Generated diverge desde el cuadro 190.
+- No tocar libs/rzx, tools/rzx, libs/zx-trace, TheGamesKnown (otra sesión).
+- JVM pesada solo bajo `flock /tmp/claude-1000/jvm-pesado.lock nice -n 19`, ≥ 2 GB libres.
+
+## Aprobación
+Aprobado por Dodo (2026-12-21) por encargo de Fernando, que pidió ejecutar este plan de forma autónoma. Se arranca con F0 y F2 en paralelo.
