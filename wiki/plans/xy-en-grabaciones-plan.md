@@ -17,7 +17,7 @@ Estado: `xy-en-grabaciones-status.md`.
 
 ## La respuesta, anotada antes (regla de S5)
 - **Game Over**: X B762, Y B764. Sala BEB4/BEB2 (sale probada con el reloj forzado; sin confirmar contra el desensamblado). AE19/AE86 son, casi seguro, copias de la tabla de dibujo.
-- **Saboteur 2**: X 96D3, Y 96D4, con signo, en celdas de carácter. 96D5/96D6 = 32·Y + X (palabra). AB37 es copia de la X. 664E es un señuelo de Y (cambia sobre todo en los redibujos).
+- **Saboteur 2**: X 96D3, Y 96D4, con signo, en celdas de carácter: X de -3 a 38 o más (más ancha que la fila; al salir por 29 vuelve en -3 en la misma fila), Y de -6 a 11, medido en los primeros 8000 cuadros de `sabot2_8.rzx`. 96D5/96D6 = 32·Y + X (palabra). AB37 es copia de la X. 664E es un señuelo de Y (cambia sobre todo en los redibujos).
 - **Avalon**: X EB00, Y EAFF.
 - Falta el visto de Fernando sobre estas direcciones (pregunta abierta 1).
 
@@ -72,7 +72,8 @@ Orden por valor sobre riesgo. Cada fase: prueba roja → arreglo → pruebas del
 
 ### G3. `rowWidth` con signo — `libs/zx-map-techniques` (`MovedByKeys`)
 - **Rojo**: en `libs/zx-trace/src/test/java/com/fpetrola/z80/analysis/MovedByKeysTest.java`, un caso con X e Y de un byte que pasan por 255↔0 (negativos) y una palabra = 32·Y + X: `packed` debe probar la palabra como empaquetado de las dos. Hoy `rowWidth` devuelve 0.
-- **Arreglo**: leer las diferencias de las partes dando la vuelta como bytes, igual que `OnScreenPairs.place` y `ScreenAxis.going` (reusar esa lectura, no escribir otra). Cuidar también `xs.last() - xs.first() < width`, que hoy compara sin signo. Donde no hay vuelta el resultado es el mismo que ahora.
+- **Arreglo**: leer las diferencias de las partes dando la vuelta como bytes, igual que `OnScreenPairs.place` y `ScreenAxis.going` (reusar esa lectura, no escribir otra). Cuidar también `xs.last() - xs.first() < width`: además de comparar sin signo, rechaza a Saboteur 2, cuya X recorre más que la fila (-3..38). Se cambia por: rechazar solo si algún paso mueve la X más que el ancho con la Y quieta (una fila que la palabra no muestra). Donde no hay vuelta el resultado es el mismo que ahora.
+- **Hallado al implementar**: con la lectura con signo y la regla del paso, Saboteur 2 seguía sin salir por dos causas más. (1) `follows` pide un valor de la parte por cada valor de la palabra, y con una X más ancha que la fila una palabra son dos lugares (0106 es 38,7 y 6,8): se relaja solo cuando hace falta leer dando la vuelta o la X es más ancha que la fila (`wide`), y entonces la prueba es la suma exacta en cada cuadro quieto más la regla del paso. (2) Los cuadros "quietos" se calculaban sobre las ~150 celdas juntas; en Saboteur 2 alguna cambia en cada cuadro y no quedaba ninguno: ahora se calculan con las celdas propias de cada par (la dibujada y sus partes).
 - **Hecho cuando**: Saboteur 2 por las teclas da 96D3/96D4 (no 91CE/96D6) en `sabot2_8.rzx` con 8000 cuadros; `teclas.sh` en los 34 sigue en 32 de 34 con las mismas celdas.
 - Riesgo: bajo a medio (puede probar empaquetados que antes no; mirar en los 34 cuáles aparecen nuevos).
 - Depende de G2 solo para verse en vivo; en la medición por grabación original no.

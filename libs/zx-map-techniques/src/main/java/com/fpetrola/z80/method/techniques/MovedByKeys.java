@@ -33,6 +33,7 @@ import com.fpetrola.z80.method.Trace.ScreenReach;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IntSummaryStatistics;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -246,17 +247,22 @@ public final class MovedByKeys implements Technique {
     List<Integer> both = List.copyOf(drawn);
     int[] cells = IntStream.concat(moved.stream().mapToInt(Integer::intValue), both.stream().flatMapToInt(c -> IntStream.of(c, c + 1 & 0xffff))).toArray();
     List<int[]> held = t.heldBy(cells);
-    // found changed again on the next frame: they may have been halfway
-    List<int[]> still = IntStream.range(0, held.size()).filter(i -> i + 1 == held.size() || held.get(i + 1)[0] > held.get(i)[0] + 1).mapToObj(held::get).toList();
     for (int d = 0; d < both.size(); d++) {
       Map<String, Map<Integer, String>> found = new TreeMap<>();
       int low = moved.size() + 1 + 2 * d, cell = both.get(d);
+      Map<Integer, List<int[]>> alone = new HashMap<>(), paired = new HashMap<>();
+      IntStream.rangeClosed(1, moved.size()).filter(i -> cells[i - 1] != cell && cells[i - 1] != (cell + 1 & 0xffff)).forEach(i -> alone.put(i, still(held, low, low + 1, i)));
       for (boolean word : new boolean[]{true, false}) {
-        // the same sum is the same row and column: what is not the same whenever the drawn one is, is neither
-        int[] parts = IntStream.rangeClosed(1, moved.size()).filter(i -> cells[i - 1] != cell && cells[i - 1] != (cell + 1 & 0xffff) && follows(still, low, word, i)).toArray();
+        // the same sum is the same row and column: what is not the same whenever the drawn one is, is neither -but for an X
+        // wider than the row, where one sum is two places: then each change of it must at least change the drawn one (see wide)
+        int[] parts = alone.keySet().stream().mapToInt(Integer::intValue).sorted()
+            .filter(i -> varies(alone.get(i), i) && (follows(alone.get(i), low, word, i) || changesWith(alone.get(i), low, word, i))).toArray();
         for (int y : parts)
           for (int x : parts) {
-            int width = x == y ? 0 : rowWidth(still, low, word, y, x);
+            if (x == y)
+              continue;
+            List<int[]> still = paired.computeIfAbsent(Math.min(x, y) * 0x10000 + Math.max(x, y), k -> still(held, low, low + 1, y, x));
+            int width = follows(still, low, word, y) && follows(still, low, word, x) ? rowWidth(still, low, word, y, x) : wide(still, low, word, y, x);
             if (width == 0)
               continue;
             String said = String.format("%04X = %d*%04X + %04X and a constant, every time they were still", cell, width, cells[y - 1], cells[x - 1]);
@@ -279,6 +285,43 @@ public final class MovedByKeys implements Technique {
     }
   }
 
+  /**
+   * what the cells at {@code of} held each time they were still: a change of theirs found changed again on the next frame may
+   * have been halfway. Only their own changes count: a cell of another thing changing every frame does not keep them moving.
+   */
+  private static List<int[]> still(List<int[]> held, int... of) {
+    List<int[]> changes = new ArrayList<>();
+    for (int[] now : held)
+      if (changes.isEmpty() || java.util.Arrays.stream(of).anyMatch(c -> changes.get(changes.size() - 1)[c] != now[c]))
+        changes.add(now);
+    return IntStream.range(0, changes.size()).filter(i -> i + 1 == changes.size() || changes.get(i + 1)[0] > changes.get(i)[0] + 1).mapToObj(changes::get).toList();
+  }
+
+  /** whether the drawn one changed every time the cell did. */
+  private static boolean changesWith(List<int[]> held, int low, boolean word, int cell) {
+    return IntStream.range(1, held.size()).allMatch(i -> held.get(i)[cell] == held.get(i - 1)[cell]
+        || held.get(i)[low] != held.get(i - 1)[low] || word && held.get(i)[low + 1] != held.get(i - 1)[low + 1]);
+  }
+
+  /** whether the cell held more than two values. */
+  private static boolean varies(List<int[]> held, int cell) {
+    return held.stream().map(now -> now[cell]).distinct().limit(3).count() > 2;
+  }
+
+  /**
+   * the width of the row when the parts do not each follow the drawn one because the X is wider than the row -one sum is
+   * two places, as Saboteur 2's 0106 is 38,7 and 6,8- or because they had to be read going round; 0 otherwise. The sum
+   * holding every time and no step crossing a row alone ({@link #rowWidth}) is then what proves them.
+   */
+  private static int wide(List<int[]> held, int low, boolean word, int y, int x) {
+    int width = rowWidth(held, low, word, y, x, false);
+    if (width != 0) {
+      IntSummaryStatistics xs = held.stream().mapToInt(now -> now[x]).summaryStatistics();
+      return xs.getMax() - xs.getMin() >= width ? width : 0;
+    }
+    return rowWidth(held, low, word, y, x, true);
+  }
+
   /** whether the cell held one value, and more than two in all, for each value of the drawn one. */
   private static boolean follows(List<int[]> held, int low, boolean word, int cell) {
     Map<Integer, Integer> of = new HashMap<>();
@@ -290,13 +333,30 @@ public final class MovedByKeys implements Technique {
     return new TreeSet<>(of.values()).size() > 2;
   }
 
-  /** the width of the row for which the word or byte at {@code low} is {@code width*y + x} and a constant in all of {@code held}, 0 when there is none. */
+  /**
+   * the width of the row for which the word or byte at {@code low} is {@code width*y + x} and a constant in all of {@code held}, 0 when there is none.
+   * As {@link ScreenAxis#going} and {@link OnScreenPairs} read a place, the parts are read as they are and, when that does not add
+   * up, going round as bytes do: Saboteur 2's X of -1 is 255 and its word 32*Y + X goes below zero with it. Where nothing goes
+   * round both readings are the same. The X may go wider than the row -Saboteur 2's goes -3..38 in rows of 32- but no step of
+   * it may cross more than a row with the Y still: that would be a row the word does not show, an X that is no column of it.
+   * Leaving the screen on one side and coming back on the other is a row exactly, and is a column.
+   */
   private static int rowWidth(List<int[]> held, int low, boolean word, int y, int x) {
+    int width = rowWidth(held, low, word, y, x, false);
+    return width != 0 ? width : rowWidth(held, low, word, y, x, true);
+  }
+
+  private static int rowWidth(List<int[]> held, int low, boolean word, int y, int x, boolean round) {
     TreeSet<Integer> xs = new TreeSet<>(), ys = new TreeSet<>();
-    int width = 0;
+    int width = 0, across = 0;
+    int[] first = held.get(0), before = first;
     for (int[] now : held) {
-      int[] first = held.get(0);
-      int rows = now[y] - first[y], rest = now[low] - first[low] + (word ? now[low + 1] - first[low + 1] << 8 : 0) - (now[x] - first[x]);
+      if (now[y] == before[y])
+        across = Math.max(across, Math.abs(read(now[x], round, 0x100) - read(before[x], round, 0x100)));
+      before = now;
+      int rows = read(now[y], round, 0x100) - read(first[y], round, 0x100);
+      int sum = word ? now[low] + (now[low + 1] << 8) : now[low], sum0 = word ? first[low] + (first[low + 1] << 8) : first[low], span = word ? 0x10000 : 0x100;
+      int rest = read(sum, round, span) - read(sum0, round, span) - (read(now[x], round, 0x100) - read(first[x], round, 0x100));
       if (width == 0 && rows != 0) {
         if (rest % rows != 0 || rest / rows < 2)
           return 0;
@@ -304,10 +364,15 @@ public final class MovedByKeys implements Technique {
       }
       if (rest != width * rows)
         return 0;
-      ys.add(now[y]);
-      xs.add(now[x]);
+      ys.add(read(now[y], round, 0x100));
+      xs.add(read(now[x], round, 0x100));
     }
-    return ys.size() > 2 && xs.size() > 2 && xs.last() - xs.first() < width ? width : 0;
+    return ys.size() > 2 && xs.size() > 2 && across <= width ? width : 0;
+  }
+
+  /** the value as kept, or going round below zero past the middle of its {@code span}. */
+  private static int read(int value, boolean round, int span) {
+    return round && value >= span / 2 ? value - span : value;
   }
 
   /**

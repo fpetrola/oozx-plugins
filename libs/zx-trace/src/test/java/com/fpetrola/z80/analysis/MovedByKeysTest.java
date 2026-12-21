@@ -1842,6 +1842,73 @@ class MovedByKeysTest {
     assertEquals(ONLY_THE_DRAWN, named(keptTwice(KEPT_TWICE, new int[][]{{0, 1, 5}, {10, 2, 5}, {20, 3, 5}, {30, 3, 6}, {40, 4, 6}})));
   }
 
+  /** as Saboteur 2: X and Y are bytes that go below zero (255 is -1), the word 32*Y + X going below zero with them. */
+  @Test
+  void aPositionWhosePartsGoBelowZeroAsBytesStillAddsUp() {
+    int[][] places = {{0, 254, 250}, {10, 255, 250}, {20, 255, 251}, {30, 0, 252}, {40, 1, 255}, {50, 2, 0}, {60, 29, 3}, {70, 28, 11}};
+    int[][] held = Arrays.stream(places).map(p -> new int[]{p[0], 32 * (byte) p[2] + (byte) p[1] & 0xffff, p[2], p[1]}).toArray(int[][]::new);
+    List<Fact> found = heldAs(KEPT_TWICE, held);
+    assertEquals(ALL_THREE, named(found));
+    assertTrue(found.get(1).proof().toString().contains("9000 = 32*9010 + 9011"), found.toString());
+  }
+
+  /**
+   * as Saboteur 2 seen whole: the X goes -3..38, wider than the row of 32, stepping one at a time, and leaving the screen at
+   * 29 it comes back at -3 on the same row, a whole row over that the word shows. No step goes more than a row with the Y still.
+   */
+  @Test
+  void anXWiderThanTheRowThatNeverCrossesARowAloneIsStillTheColumn() {
+    int[][] places = {{0, 36, 7}, {10, 37, 7}, {20, 38, 7}, {30, 37, 8}, {40, 36, 9}, {50, 35, 11}, {60, 34, 250}, {70, 33, 0},
+        {80, 29, 8}, {90, 253, 8}, {100, 254, 8}, {110, 255, 9}, {120, 0, 10}, {130, 1, 255}};
+    int[][] held = Arrays.stream(places).map(p -> new int[]{p[0], 32 * (byte) p[2] + (byte) p[1] & 0xffff, p[2], p[1]}).toArray(int[][]::new);
+    List<Fact> found = heldAs(KEPT_TWICE, held);
+    assertEquals(ALL_THREE, named(found));
+    assertTrue(found.get(1).proof().toString().contains("9000 = 32*9010 + 9011"), found.toString());
+  }
+
+  /**
+   * Saboteur 2 whole: X wider than the row, so one word is two places (0106 is 38,7 and 6,8) and the word does not tell the X
+   * alone. The sum, read going round, holds every time and no step crosses a row alone: they are still the X and the Y.
+   */
+  @Test
+  void anXWiderThanTheRowIsTheColumnEvenWhereOneWordIsTwoPlaces() {
+    int[][] places = {{0, 38, 7}, {10, 37, 7}, {20, 36, 7}, {30, 6, 8}, {40, 7, 8}, {50, 6, 9}, {60, 5, 250}, {70, 29, 8},
+        {80, 253, 8}, {90, 254, 255}, {100, 255, 0}, {110, 1, 11}};
+    int[][] held = Arrays.stream(places).map(p -> new int[]{p[0], 32 * (byte) p[2] + (byte) p[1] & 0xffff, p[2], p[1]}).toArray(int[][]::new);
+    List<Fact> found = heldAs(KEPT_TWICE, held);
+    assertEquals(ALL_THREE, named(found));
+    assertTrue(found.get(1).proof().toString().contains("9000 = 32*9010 + 9011"), found.toString());
+  }
+
+  /** the same words, two places each, but the X once crosses more than a row with the Y still: the sum is a coincidence. */
+  @Test
+  void anXWhereOneWordIsTwoPlacesThatCrossesARowAloneIsNoColumn() {
+    int[][] places = {{0, 38, 7}, {10, 37, 7}, {20, 36, 7}, {30, 6, 8}, {40, 7, 8}, {50, 6, 9}, {60, 5, 250}, {70, 29, 8},
+        {80, 252, 8}, {90, 254, 255}, {100, 255, 0}, {110, 1, 11}};
+    int[][] held = Arrays.stream(places).map(p -> new int[]{p[0], 32 * (byte) p[2] + (byte) p[1] & 0xffff, p[2], p[1]}).toArray(int[][]::new);
+    assertEquals(ONLY_THE_DRAWN, named(heldAs(KEPT_TWICE, held)));
+  }
+
+  /**
+   * as Saboteur 2 among all it keeps: another cell the keys move changes every frame, so the cells all together are never
+   * still; the position is still whenever its own cells are.
+   */
+  @Test
+  void aPositionIsStillWhenItsOwnCellsAreThoughAnotherChangesEveryFrame() {
+    List<KeyWrite> writes = new ArrayList<>(KEPT_TWICE);
+    writes.add(step(0x9020, 11, 70, 71));
+    int[][] walk = {{1, 5}, {2, 5}, {2, 6}, {3, 6}, {3, 7}, {4, 7}, {4, 9}, {5, 9}};
+    int[][] held = IntStream.range(0, 10 * walk.length).mapToObj(f -> {
+      int[] p = walk[f / 10];
+      return new int[]{f, 30 * p[1] + p[0] + 1, p[1], p[0], f & 0xff};
+    }).toArray(int[][]::new);
+    KeyedTrace trace = new KeyedTrace(new AnalysisDB(), writes, List.of(reach(0x9100, List.of(0x9000), List.of(0x9000))), cells -> Arrays.stream(held)
+        .map(h -> IntStream.concat(IntStream.of(h[0]), Arrays.stream(cells).map(c -> c == 0x9000 ? h[1] & 0xff : c == 0x9001 ? h[1] >> 8 : c == 0x9010 ? h[2] : c == 0x9011 ? h[3] : h[4])).toArray()).toList());
+    List<Fact> found = new MovedByKeys().run(Capture.onlyTrace(trace), Blackboard.EMPTY).facts().stream().filter(f -> f.type().startsWith("position_"))
+        .sorted(java.util.Comparator.comparingInt(Fact::lo)).toList();
+    assertTrue(named(found).containsAll(ALL_THREE), found.toString());
+  }
+
   @Test
   void anXAsWideAsTheRowIsNoColumnOfIt() {
     assertEquals(ONLY_THE_DRAWN, named(keptTwice(KEPT_TWICE, new int[][]{{0, 1, 5}, {10, 40, 5}, {20, 40, 6}, {30, 3, 7}})));
