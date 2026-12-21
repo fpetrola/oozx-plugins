@@ -83,8 +83,13 @@ public final class RzxRecorder {
     // A player raises the line itself and the processor takes the interrupt inside this step, not
     // through the machine's interrupt, which is all the listener hears: without this, every frame
     // recorded on top of a replay that takes its interrupt came out one fetch long.
+    if (started && interruptTakenInThisStep()) acknowledged = true;
+  }
+
+  /** The line is down and the processor will take it in the step about to run: not if an NMI goes first, which it does. */
+  private boolean interruptTakenInThisStep() {
     var state = speccy.cpu.getOoz80().getState();
-    if (started && state.isIntLine() && state.acceptsInterrupt()) acknowledged = true;
+    return state.isIntLine() && state.acceptsInterrupt() && !state.isActiveNMI();
   }
 
   /** The first fetch of a frame: the one before is over, or, the first time, this is where the recording starts. */
@@ -97,6 +102,11 @@ public final class RzxRecorder {
       frame.inCounter = frame.returnValues.length;
       frames.add(frame);
     } else {
+      // A player takes the frame's interrupt in this step: taken before the picture, as a machine
+      // running free has it, so the copy begins in the handler and not before it, where no frame
+      // of the recording would ever take it.
+      // interruption() lowers the line again, so the step that follows does not take it a second time.
+      if (interruptTakenInThisStep()) speccy.cpu.getOoz80().interruption();
       snapshot = snapshotNow();
       started = true;
     }
