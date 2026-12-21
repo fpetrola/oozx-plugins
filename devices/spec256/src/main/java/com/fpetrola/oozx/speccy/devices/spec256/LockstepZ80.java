@@ -45,10 +45,13 @@ public final class LockstepZ80 extends OOZ80 {
   private final Alignment.Aligned[] aligned;
   /** What the followers start from over the copy of the machine, asked each time they start. */
   private final Supplier<byte[]> startingFrom;
+  /** What the eight read their memories through is brought up to the machine's paging, once before each instruction. */
+  private final Runnable paging;
   private boolean following;
 
-  public LockstepZ80(OOZ80 one, OOZ80[] followers, Alignment alignment, Supplier<byte[]> startingFrom) {
+  public LockstepZ80(OOZ80 one, OOZ80[] followers, Alignment alignment, Supplier<byte[]> startingFrom, Runnable paging) {
     super(one);
+    this.paging = paging;
     this.followers = followers;
     this.startingFrom = startingFrom;
     aligned = new Alignment.Aligned[followers.length];
@@ -64,6 +67,7 @@ public final class LockstepZ80 extends OOZ80 {
   @Override
   public void execute() {
     if (!following) startFollowing();
+    paging.run();
     if (state.takeNMI()) {
       nmi();
       return;

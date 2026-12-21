@@ -53,6 +53,11 @@ public final class Permutations {
     answered[(address >> 8) & 0xff] = 0;
   }
 
+  /** Another bank is read at the top quarter now, and every answer about a page there was about the one before. */
+  public void anotherBankAtTheTop() {
+    java.util.Arrays.fill(answered, 0xc0, PAGE, (byte) 0);
+  }
+
   /**
    * Which bit of the index each bit of an entry comes from, taken from the entries for zero and
    * for each single bit, and then checked against all 256: what passes is of that shape and no

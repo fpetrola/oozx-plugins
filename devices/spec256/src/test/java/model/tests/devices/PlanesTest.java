@@ -144,4 +144,106 @@ class PlanesTest {
     assertEquals(0, planes.colourOf(SOMEWHERE, 1), "and the pixels beside it were not written at all");
   }
 
+
+  private static final int PAGED = 0xC000;
+
+  /** A bank's colours as a file has them: every byte painted in one colour. */
+  private static byte[] bankOf(int colour) {
+    byte[] bank = new byte[Planes.BANK_LENGTH];
+    java.util.Arrays.fill(bank, (byte) colour);
+    return bank;
+  }
+
+  @Test
+  void whatIsAtTheTopQuarterIsTheBankPagedThere() {
+    Planes planes = Planes.of(file);
+    Memory plane = planes.plane(0, machineWith());
+    plane.write(PAGED, 0x11);
+
+    planes.page(6);
+    assertEquals(0, plane.peek(PAGED), "bank 6 was never written");
+    plane.write(PAGED, 0x66);
+    planes.page(0);
+    assertEquals(0x11, plane.peek(PAGED), "and bank 0 kept its own");
+    planes.page(6);
+    assertEquals(0x66, plane.peek(PAGED));
+  }
+
+  @Test
+  void theThirdThirdOfAGamesColoursIsTheBankItSaysWasPaged() {
+    colours(PAGED, 9, 9, 9, 9, 9, 9, 9, 9);
+    Planes planes = new Planes();
+    planes.take(file, 6);
+
+    planes.page(6);
+    assertEquals(9, planes.colourOf(PAGED, 0));
+    planes.page(0);
+    assertEquals(0, planes.colourOf(PAGED, 0), "bank 0 got nothing from that file");
+    assertEquals(9, planes.colourIn(6, 0, 3), "asked by bank it is there too");
+  }
+
+  @Test
+  void aBanksOwnFileWinsOverTheGamesAndHasOneSize() {
+    colours(PAGED, 9, 9, 9, 9, 9, 9, 9, 9);
+    Planes planes = Planes.of(file);
+    planes.takeTheBank(0, bankOf(42));
+
+    assertEquals(42, planes.colourOf(PAGED, 0), "the bank's own file says last");
+    assertTrue(planes.coloured(0));
+    assertFalse(planes.coloured(3));
+    assertThrows(IllegalArgumentException.class, () -> planes.takeTheBank(1, new byte[Planes.BANK_LENGTH - 1]));
+    assertArrayEquals(bankOf(42), planes.bankFile(0), "and it comes back as it came");
+  }
+
+  @Test
+  void aBankWithNoColoursIsEightPlanesAsTheMachineHasIt() {
+    Planes planes = Planes.of(file);
+    byte[] ram = new byte[0x4000];
+    ram[5] = (byte) 0x81;
+    planes.takeTheBank(4, bankOf(42));
+
+    planes.theRestAsTheMachineHasIt(bank -> bank == 4 ? new byte[0x4000] : ram);
+
+    assertEquals(255, planes.colourIn(3, 5, 0), "a set pixel is the last colour");
+    assertEquals(0, planes.colourIn(3, 5, 1));
+    assertEquals(42, planes.colourIn(4, 0, 0), "a bank that had its own file keeps it");
+    assertEquals(0, planes.colourIn(5, 5, 0), "and so do the three the game's file brought");
+  }
+
+  @Test
+  void theBankPagedIsAskedOfWhoeverPagesIt() {
+    Planes planes = Planes.of(file);
+    Memory plane = planes.plane(0, machineWith());
+    int[] paged = {0};
+    planes.pagedBy(() -> paged[0]);
+    plane.write(PAGED, 0x11);
+
+    paged[0] = 3;
+    planes.followThePaging();
+    assertEquals(0, plane.peek(PAGED));
+    paged[0] = 0;
+    planes.followThePaging();
+    assertEquals(0x11, plane.peek(PAGED));
+  }
+
+  @Test
+  void followingThePagingSaysWhetherTheTopChanged() {
+    Planes planes = Planes.of(file);
+    int[] paged = {0};
+    planes.pagedBy(() -> paged[0]);
+    assertFalse(planes.followThePaging());
+    paged[0] = 4;
+    assertTrue(planes.followThePaging());
+    assertFalse(planes.followThePaging());
+  }
+
+  @Test
+  void aGameWhoseTopBankIsOneOfTheFirstTwoHasItOnce() {
+    colours(0x4000, 9, 9, 9, 9, 9, 9, 9, 9);
+    colours(PAGED, 3, 3, 3, 3, 3, 3, 3, 3);
+    Planes planes = new Planes();
+    planes.take(file, 5);
+
+    assertEquals(9, planes.colourIn(5, 0, 0), "bank 5 is the first third, not that and the last mixed");
+  }
 }

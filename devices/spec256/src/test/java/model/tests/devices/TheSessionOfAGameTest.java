@@ -231,4 +231,189 @@ class TheSessionOfAGameTest extends MachineTest {
     assertEquals("Spec256", speccy.processors.current());
     assertTrue(said.stream().noneMatch(s -> s.contains("ROM colours")), "nothing to tell about an empty file: " + said);
   }
+
+  /**
+   * A 128K snapshot as it is laid out: banks 5, 2 and the one at the top, the PC, the paging, and the other five in
+   * order. Every byte of bank n is 0x10 + n, so where each came from shows.
+   */
+  private String snapshot128(String name, int paging) throws IOException {
+    int top = paging & 7;
+    java.io.ByteArrayOutputStream sna = new java.io.ByteArrayOutputStream();
+    byte[] header = new byte[27];
+    header[24] = 0x40;
+    sna.write(header);
+    for (int bank : new int[]{5, 2, top}) sna.write(bank128(bank));
+    sna.write(new byte[]{0, 0x40, (byte) paging, 0});
+    for (int bank = 0; bank < 8; bank++) if (bank != 5 && bank != 2 && bank != top) sna.write(bank128(bank));
+    Path file = where.resolve(name + ".sna");
+    Files.write(file, sna.toByteArray());
+    return file.toString();
+  }
+
+  private static byte[] bank128(int bank) {
+    byte[] bytes = new byte[0x4000];
+    java.util.Arrays.fill(bytes, (byte) (0x10 + bank));
+    return bytes;
+  }
+
+  /** A game's colours, the three thirds each all of one colour. */
+  private void coloursFor128(String name, int second, int third, int top) throws IOException {
+    byte[] gfx = new byte[Planes.LENGTH];
+    java.util.Arrays.fill(gfx, 0, Planes.BANK_LENGTH, (byte) second);
+    java.util.Arrays.fill(gfx, Planes.BANK_LENGTH, 2 * Planes.BANK_LENGTH, (byte) third);
+    java.util.Arrays.fill(gfx, 2 * Planes.BANK_LENGTH, 3 * Planes.BANK_LENGTH, (byte) top);
+    Files.write(where.resolve(name + ".gfx"), gfx);
+  }
+
+  private void bankColours(String name, int bank, int colour) throws IOException {
+    byte[] file = new byte[Planes.BANK_LENGTH];
+    java.util.Arrays.fill(file, (byte) colour);
+    Files.write(where.resolve(name + ".GF" + bank), file);
+  }
+
+  /** The colour of the first pixel of the first byte of a bank's colours, as the session would keep them. */
+  private int firstColourOf(java.util.Map<String, byte[]> files, String key, int third) {
+    return files.get(key)[third * Planes.BANK_LENGTH + 7] & 0xff;
+  }
+
+  /** What eight planes equal to a byte 0x10 + n say of the leftmost pixel: nothing, as bit 7 is clear. And of pixel 3: everything. */
+  private int pixel3Of(java.util.Map<String, byte[]> files, String key) {
+    return files.get(key)[7 - 3] & 0xff;
+  }
+
+  @Test
+  void aGameFor128KHasItsColoursBankByBank() throws IOException {
+    machine();
+    coloursFor128("game", 50, 20, 60);
+    bankColours("game", 3, 33);
+
+    load(snapshot128("game", 0x16));
+
+    java.util.Map<String, byte[]> files = session().files();
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals(java.util.List.of(50, 20, 60), java.util.List.of(firstColourOf(files, "gfx", 0), firstColourOf(files, "gfx", 1),
+        firstColourOf(files, "gfx", 2)), "the game's file is banks 5, 2 and the one the snapshot had at the top, which is 6");
+    assertEquals(60, firstColourOf(files, "gf6", 0), "and kept as its own bank too, so it comes back there whatever is at the top");
+    assertEquals(33, firstColourOf(files, "gf3", 0), "a bank's own file is that bank");
+    assertEquals(0, firstColourOf(files, "gf1", 0), "a bank with no file is the machine's byte, 0x11");
+    assertEquals(255, pixel3Of(files, "gf1"), "eight planes of 0x11");
+  }
+
+  @Test
+  void aBanksOwnFileWinsOverTheGamesFile() throws IOException {
+    machine();
+    coloursFor128("game", 50, 20, 60);
+    bankColours("game", 6, 66);
+
+    load(snapshot128("game", 0x16));
+
+    assertEquals(66, firstColourOf(session().files(), "gfx", 2));
+  }
+
+  /**
+   * Colours chosen for a machine that has another bank at the top now - a recording that starts later than the
+   * snapshot the colours were made from: the game's file says which bank its last third is through the snapshot of
+   * the same name, not through the machine.
+   */
+  @Test
+  void theLastThirdIsTheBankTheSnapshotOfTheSameNameHadAtTheTop() throws IOException {
+    machine();
+    load(snapshot128("playing", 0x16));
+    coloursFor128("colours", 50, 20, 60);
+    snapshot128("colours", 0x10);
+
+    session().beside(where.resolve("colours.rzx").toString());
+
+    java.util.Map<String, byte[]> files = session().files();
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals(60, firstColourOf(files, "gf0", 0), "bank 0 was at the top in the snapshot the colours came with");
+    assertEquals(255, files.get("gfx")[2 * Planes.BANK_LENGTH + 7 - 3] & 0xff,
+        "bank 6, at the top now, brought no colours of its own and is eight planes of the machine's 0x16");
+  }
+
+  @Test
+  void whatA128KGameKeepsBesideItBringsTheSameColoursBack() throws IOException {
+    machine();
+    coloursFor128("game", 50, 20, 60);
+    bankColours("game", 3, 33);
+    load(snapshot128("game", 0x16));
+    java.util.Map<String, byte[]> kept = session().files();
+    Files.copy(where.resolve("game.sna"), where.resolve("again.sna"));
+    for (var file : kept.entrySet()) Files.write(where.resolve("again." + file.getKey()), file.getValue());
+
+    load(where.resolve("again.sna").toString());
+
+    java.util.Map<String, byte[]> back = session().files();
+    assertEquals(kept.keySet(), back.keySet());
+    for (String key : kept.keySet()) assertArrayEquals(kept.get(key), back.get(key), key);
+  }
+
+  /** Saved with bank 6 at the top and loaded beside a snapshot with bank 0 there: every bank comes back where it was. */
+  @Test
+  void savedColoursComeBackInTheirBanksWhateverIsAtTheTop() throws IOException {
+    machine();
+    coloursFor128("game", 50, 20, 60);
+    bankColours("game", 3, 33);
+    bankColours("game", 0, 70);
+    load(snapshot128("game", 0x16));
+    java.util.Map<String, byte[]> kept = session().files();
+    snapshot128("again", 0x10);
+    for (var file : kept.entrySet()) Files.write(where.resolve("again." + file.getKey()), file.getValue());
+
+    load(where.resolve("again.sna").toString());
+
+    java.util.Map<String, byte[]> back = session().files();
+    for (int bank : new int[]{0, 1, 3, 4, 6, 7}) assertArrayEquals(kept.get("gf" + bank), back.get("gf" + bank), "bank " + bank);
+    assertEquals(70, firstColourOf(back, "gf0", 0));
+    assertEquals(60, firstColourOf(back, "gf6", 0));
+  }
+
+  @Test
+  void anEmptyBankFileIsSkippedWithoutAWord() throws IOException {
+    machine();
+    coloursFor128("game", 50, 20, 60);
+    Files.write(where.resolve("game.GF3"), new byte[0]);
+    java.util.List<String> said = new java.util.ArrayList<>();
+    dev.plugdesk.app.TellsThePerson.Listening listening = said::add;
+    dev.plugdesk.app.TellsThePerson.listens(listening);
+    try {
+      load(snapshot128("game", 0x16));
+    } finally {
+      dev.plugdesk.app.TellsThePerson.stops(listening);
+    }
+    assertEquals("Spec256", speccy.processors.current());
+    assertTrue(said.isEmpty(), "nothing to tell about an empty file: " + said);
+  }
+
+  /** The +3's all-RAM paging is not something the planes follow: the game is not started on the nine, and it says why. */
+  @Test
+  void aMachineInAllRamPagingIsNotPutOnTheNine() throws IOException {
+    machine();
+    load(snapshot128("plain", 0x10));
+    String was = speccy.processors.current();
+    coloursFor128("game", 50, 20, 60);
+    speccy.machine.current.paging().write1ffd((byte) 1);
+    java.util.List<String> said = new java.util.ArrayList<>();
+    dev.plugdesk.app.TellsThePerson.Listening listening = said::add;
+    dev.plugdesk.app.TellsThePerson.listens(listening);
+    try {
+      session().beside(where.resolve("game.sna").toString());
+    } finally {
+      dev.plugdesk.app.TellsThePerson.stops(listening);
+    }
+    assertEquals(was, speccy.processors.current());
+    assertFalse(said.isEmpty(), "it says why");
+  }
+
+  @Test
+  void aLonger128KSnapshotSaysWhichBankIsAtTheTopToo() throws IOException {
+    machine();
+    load(snapshot128("playing", 0x16));
+    coloursFor128("colours", 50, 20, 60);
+    Files.write(where.resolve("colours.sna"), java.util.Arrays.copyOf(Files.readAllBytes(Path.of(snapshot128("x", 0x10))), 147487));
+
+    session().beside(where.resolve("colours.rzx").toString());
+
+    assertEquals(60, firstColourOf(session().files(), "gf0", 0));
+  }
 }

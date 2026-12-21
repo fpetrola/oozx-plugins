@@ -476,6 +476,7 @@ public class RzxFrame extends MachineFrame implements Opens {
 
   private void stopThread() {
     alive = false;
+    forTheMachine.clear(); // what was asked of the session this thread drove is not asked of the next
     Thread running = thread;
     thread = null;
     if (running != null && running != Thread.currentThread()) {
@@ -505,7 +506,8 @@ public class RzxFrame extends MachineFrame implements Opens {
       switch (mode) {
         case PLAYING -> {
           if (!current.playFrame()) {
-            if (loopButton.isSelected()) current.rewind(); else mode = Mode.FINISHED;
+            if (loopButton.isSelected()) current.rewind();
+            else if (mode == Mode.PLAYING) mode = Mode.FINISHED; // not over a Stop or a choice of colours made meanwhile
           } else {
             pace(current);
           }

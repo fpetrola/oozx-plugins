@@ -113,7 +113,9 @@ public class Spec256Core implements Core {
       State own = new State(DEAF, ordinary.bank(null, DEAF), planes.plane(plane, state.getMemory()));
       followers[plane] = ordinary.cpu(own, null, new LevelledInstructions(own, rules, state, alignment));
     }
-    nine = new LockstepZ80(ordinary.cpu(state, contention), followers, alignment, this::startingFromOnce);
+    nine = new LockstepZ80(ordinary.cpu(state, contention), followers, alignment, this::startingFromOnce, () -> {
+      if (planes.followThePaging()) permutations.anotherBankAtTheTop();
+    });
     return nine;
   }
 

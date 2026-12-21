@@ -147,3 +147,15 @@ F1 → F3 (sin F1 los planos de la pila se ensucian en cada cuadro bajo RZX). F2
 4. ¿Las capturas de aceptación quedan en el repo (`wiki/`) o solo en el informe?
 
 **Respuestas de Fernando (2026-12-20):** (1) alcanza con el botón "Asociar colores…"; (2) gana `.GFn` sobre `.gfx`, y el paso 6 se decide con capturas; (3) el botón va en `RzxFrame`; (4) las capturas solo en el informe, no en el repo.
+
+## 8. Notas de F3 (2026-12-20)
+
+- **F3.0** (snapshot de la grabación, 7FFD=0x16, contra los planos con las reglas nuevas): direcciones "planos iguales ≠ byte de la máquina" por banco: 0 (GF0) 3045 en todo el banco; 1 (GF1) 0; 2 (gfx) 0; 3 (GF3) 0; 4 (GF4) 0; 5 (gfx) 5832 en 0000–2CAD (pantalla y algo más); 6 (GF6) 18 en 11FE–211F; 7 (GF7) 5663 en 0017–3D72 (segunda pantalla). Contra el SNA la grabación difiere en los bancos 1 (889), 3 (186), 5 (6190) y 7 (5467). El juego se ve desde ~cuadro 2000 (título 500, menú 1500).
+- **Paso 6 (igualar a la máquina lo que no es dibujo): no hizo falta.** La diferencia está casi toda en las dos pantallas, que el juego redibuja; las capturas de los cuadros 2000/2250/2500/3000 salen coloreadas y sin basura (62–71 colores que no son de Sinclair, 55 celdas sin colores: las letras del panel), y la RAM de los 8 bancos es igual con y sin colores en cada uno.
+- **48K igual que antes:** Cybernoid, 600 cuadros, el `gfx` de los planos idéntico a HEAD en 150/300/450/600 (la imagen también, aunque no cambiaba entre cuadros en ninguno de los dos).
+- **SpeedProbe** (Cybernoid, mejor de 5×300, ms/cuadro, nuevo / HEAD): nueve sin imagen 3,29 y 3,87 / 3,47 y 3,90; nueve con 256 colores 3,75 y 3,82 / 4,28 y 3,75. Dentro del margen (ruido mayor que la diferencia).
+- **Guardado 128K:** `gfx` (5, 2 y el de arriba según la máquina) más `gfN` de todos los bancos salvo 5 y 2, el de arriba incluido: como `gfN` gana, vuelve a su banco aunque el `.sna` de al lado diga otra cosa.
+- **Pendiente / fuera:** un solo juego de planos de ROM para las dos ROM del 128K (`.gfa`/`.gfb`); la paginación especial de +2A/+3 (1FFD, todo RAM) no entra: con ella puesta los colores no se toman y se avisa. `RzxSession.loadTheStart` relee los archivos de colores en cada rebobinado (sin caché).
+
+- Paginado especial del +3 que el juego activa después de cargar: no se detecta; los nueve siguen con las ranuras 1 y 2 fijas en los bancos 5 y 2. Fuera de alcance.
+- `banksBeside` llama a `followThePaging()` sin avisar a `Permutations`; inofensivo si `cpu()` se rehace en cada `processors.use` (sin verificar en el jar del núcleo).

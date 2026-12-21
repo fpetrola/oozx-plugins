@@ -501,4 +501,25 @@ class NineInStepTest {
       code(page + index, reversed);
     }
   }
+
+  /**
+   * The machine pages another bank in, and the next instruction the eight run reads their planes
+   * of that bank: nobody tells them, they ask before each.
+   */
+  @Test
+  void aBankPagedInByTheMachineIsWhatTheFollowersReadNext() {
+    code(CODE, 0x3a, 0x00, 0xc0, 0x32, 0x00, 0x90);   // LD A,(C000) ; LD (9000),A
+    colours(0xc000, 7, 7, 7, 7, 7, 7, 7, 7);          // bank 0's colours
+    OOZ80 cpu = nine();
+    int[] paged = {0};
+    planes.pagedBy(() -> paged[0]);
+    byte[] six = new byte[Planes.BANK_LENGTH];
+    java.util.Arrays.fill(six, (byte) 66);
+    planes.takeTheBank(6, six);
+
+    paged[0] = 6;                                    // as an OUT to 7FFD would have left it
+    run(cpu, 2);
+
+    assertEquals(66, colourOf(0x9000, 0), "they read bank 6, not the bank 0 they had before");
+  }
 }

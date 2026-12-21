@@ -91,4 +91,18 @@ class TablesThatMoveBitsTest {
     tables.written(TABLE + 3);
     assertFalse(tables.moveTheBitsAt(TABLE), "and then it answers about what is there now");
   }
+
+  @Test
+  void anotherBankAtTheTopIsLookedAtAgain() {
+    int top = 0xc100;
+    mirroring(top);
+    Permutations tables = new Permutations(machine);
+    assertTrue(tables.moveTheBitsAt(top));
+    assertFalse(tables.moveTheBitsAt(TABLE));
+    java.util.Arrays.fill(ram, top, top + 0x100, (byte) 0);      // as another bank paged in would read
+    mirroring(TABLE);
+    tables.anotherBankAtTheTop();
+    assertFalse(tables.moveTheBitsAt(top), "the top quarter is asked about again");
+    assertFalse(tables.moveTheBitsAt(TABLE), "and nothing below it is");
+  }
 }

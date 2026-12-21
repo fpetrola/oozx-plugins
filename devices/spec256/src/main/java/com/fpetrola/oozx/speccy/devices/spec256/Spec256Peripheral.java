@@ -58,6 +58,11 @@ import java.util.List;
 public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsOwn, Painting.Line {
   private static final String COLOURS = "gfx";
   private static final String SAYS = "cfg";
+  /** The colours of one bank of RAM of a 128K, numbered: {@code .gf0} to {@code .gf7}. They win over the game's file. */
+  private static final String BANK = "gf%d";
+  /** The 128K snapshot the colours were made with, whose paging says which bank the last third of them is. */
+  private static final String SNAPSHOT = "sna";
+  private static final int SNA_128K = 131103, SNA_128K_LONGER = 147487, SNA_PAGING = 27 + 0xc000 + 2;
   /**
    * Where a game keeps the colours of the letters and shapes the machine itself draws with.
    * <p>
@@ -91,8 +96,11 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private String playing;
   private String wasOn;
   private int bitmap, ink, paper;
+  /** The bank whose screen is being painted. */
+  private int screen;
   private boolean flashedAway;
   private boolean inItsColours = true;
+  private SpectrumMachine machine;
 
   @Inject
   public Spec256Peripheral(Planes planes, Processors processors, Spec256Core nine, Display display, SpectrumMemory banks,
@@ -127,8 +135,12 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     byte[] colours = beside.apply(COLOURS);
     over();
     if (colours == null) return;
+    if (machine != null && machine.paging().special()) {
+      TellsThePerson.that("%s has colours, but the machine is in the +3's all-RAM paging, which they cannot follow: it plays without them".formatted(url));
+      return;
+    }
     try {
-      planes.take(colours);
+      planes.take(colours, theBankAtTheTopFor(beside.apply(SNAPSHOT)));
     } catch (IllegalArgumentException notColoursAfterAll) {
       TellsThePerson.that("%s has something called its colours that are not a game's colours: %s".formatted(url, notColoursAfterAll.getMessage()));
       return;
@@ -136,6 +148,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     File apart = withTheSameName(url, "." + COLOURS);
     byte[] name = beside.apply(NAME);
     playing = name != null ? new String(name, StandardCharsets.UTF_8) : (apart != null ? apart : new File(url)).getName();
+    banksBeside(beside, url);
     romBeside(beside, url);
     backgroundsBeside(beside);
     rules.read(beside.apply(SAYS));
@@ -144,6 +157,35 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     wasOn = processors.current();
     processors.use(Spec256Core.NAME);
     paintFromThePlanes(inItsColours);
+  }
+
+  /**
+   * Which bank the last third of a game's colours is: the one at the top in the 128K snapshot they were made with,
+   * where there is one beside them, or else the one at the top of the machine now.
+   */
+  private int theBankAtTheTopFor(byte[] snapshot) {
+    if (snapshot != null && (snapshot.length == SNA_128K || snapshot.length == SNA_128K_LONGER)) return snapshot[SNA_PAGING] & 0x07;
+    return machine == null ? 0 : machine.paging().page(3);
+  }
+
+  /**
+   * The colours of each bank that has a file of its own, over what the game's file said of it, and the machine's own
+   * bytes in every bank that has none. From here on the planes page as the machine does.
+   */
+  private void banksBeside(Function<String, byte[]> beside, String url) {
+    for (int bank = 0; bank < Planes.BANKS; bank++) {
+      byte[] colours = beside.apply(BANK.formatted(bank));
+      if (colours == null || colours.length == 0) continue; // an empty one is a placeholder, as for the ROM
+      try {
+        planes.takeTheBank(bank, colours);
+      } catch (IllegalArgumentException notThatBanksColours) {
+        TellsThePerson.that("%s has colours for bank %d that are not a bank's: %s".formatted(url, bank, notThatBanksColours.getMessage()));
+      }
+    }
+    planes.theRestAsTheMachineHasIt(bank -> banks.ram(bank).bytes);
+    SpectrumMachine pagingThis = machine;
+    planes.pagedBy(pagingThis == null ? () -> 0 : () -> pagingThis.paging().page(3));
+    planes.followThePaging();
   }
 
   /**
@@ -156,7 +198,14 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     if (playing == null) return Map.of();
     Map<String, byte[]> files = new LinkedHashMap<>();
     files.put(NAME, playing.getBytes(StandardCharsets.UTF_8));
-    files.put(COLOURS, planes.file());
+    // the machine's top bank, not the planes', which only catch up at the next instruction
+    files.put(COLOURS, planes.file(machine == null ? 0 : machine.paging().page(3)));
+    if (machine != null && machine.pagesThrough7ffd()) {
+      // the one at the top too: a bank's own file wins, so it comes back there whatever a snapshot beside says is at the top
+      for (int bank = 0; bank < Planes.BANKS; bank++) {
+        if (bank != 5 && bank != 2) files.put(BANK.formatted(bank), planes.bankFile(bank));
+      }
+    }
     if (planes.romColoured()) files.put(ROM_COLOURS[0], planes.romFile());
     files.put(SAYS, rules.said());
     for (int number = 0; number < backgrounds.size(); number++) files.put(BACKGROUND.formatted(number), backgrounds.get(number));
@@ -192,6 +241,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    */
   public void paint(int y, int bits) {
     byte[] shown = banks.shown().bytes;
+    screen = banks.shown().pageNum;
     boolean reversed = display.colouring.reversed();
     Picture canvas = display.picture();
     int row = (y + Display.BORDER_HEIGHT) * Picture.STRIDE;
@@ -203,10 +253,9 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
       ink = attributeColour(attribute, attribute & 0x07);
       paper = attributeColour(attribute, (attribute >> 3) & 0x07);
       flashedAway = rules.pictureThroughTheFlash && Colouring.flashes(attribute) && reversed;
-      int address = Planes.RAM + at;
       int pixel = row + (x + Display.BORDER_WIDTH_COLS) * 8;
       for (int i = 0; i < 8; i++) {
-        canvas.pixels[pixel + i] = rgbOf(address, x, y, i);
+        canvas.pixels[pixel + i] = rgbOf(at, x, y, i);
       }
     }
   }
@@ -228,11 +277,11 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * screen through, and which ones are mixed half and half with what the machine would have
    * painted there.
    */
-  private int rgbOf(int address, int x, int y, int pixel) {
-    int colour = planes.colourOf(address, pixel);
+  private int rgbOf(int at, int x, int y, int pixel) {
+    int colour = planes.colourIn(screen, at, pixel);
     int rgb = display.picture().palette[colour];
     boolean underneath = !backgrounds.isEmpty();
-    boolean covered = rules.hiddenWhereInkIsPaper && ink == paper && planes.noColoursOfItsOwn(address);
+    boolean covered = rules.hiddenWhereInkIsPaper && ink == paper && planes.noColoursOfItsOwnIn(screen, at);
     boolean draw = true;
     if (!underneath) {
       if (covered) {
@@ -284,10 +333,11 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
 
   private boolean noColoursAnywhereIn(int line, int column) {
     boolean anything = false;
+    int screen = banks.shown().pageNum;
     for (int within = 0; within < 8; within++) {
-      int address = Planes.RAM + display.layout.pixelsAt(line + within, column);
-      if (!planes.noColoursOfItsOwn(address)) {
-        if (planes.colourOf(address, 0) != 0 || banks.shown().bytes[address - Planes.RAM] != 0) return false;
+      int at = display.layout.pixelsAt(line + within, column);
+      if (!planes.noColoursOfItsOwnIn(screen, at)) {
+        if (planes.colourIn(screen, at, 0) != 0 || banks.shown().bytes[at] != 0) return false;
       } else {
         anything = true;
       }
@@ -420,6 +470,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
 
   @Override
   public void activate(SpectrumMachine machine) {
+    this.machine = machine;
     over();
   }
 

@@ -198,4 +198,35 @@ class TheScreenOfAGameTest extends MachineTest {
 
     assertEquals(Picture.SINCLAIR[7], pixel(COLUMN, LINE, 0), "the byte and its attribute, the way they always were");
   }
+
+  /**
+   * A 128K showing its second screen, which is bank 7: what is painted is bank 7's colours, and not those of bank 5
+   * where the first screen is.
+   */
+  @Test
+  void theScreenShownIsPaintedInItsOwnBanksColours() throws IOException {
+    colours(addressOf(LINE, COLUMN), 1, 1, 1, 1, 1, 1, 1, 1);     // bank 5's
+    byte[] seven = new byte[Planes.BANK_LENGTH];
+    int at = addressOf(LINE, COLUMN) - Planes.RAM;
+    for (int pixel = 0; pixel < 8; pixel++) seven[at * 8 + (7 - pixel)] = (byte) 120;
+    speccy = silentMachine();
+    select(speccy, speccy.machine.model(Spec48.class));
+    speccy.picture.active = true;
+    Files.write(where.resolve("game.GFX"), colours);
+    Files.write(where.resolve("game.GF7"), seven);
+    byte[] sna = new byte[131103];
+    sna[24] = 0x40;
+    sna[27 + 0xc000 + 1] = 0x40;
+    sna[27 + 0xc000 + 2] = 0x08;                                     // bank 0 at the top, bank 7 shown
+    int bank7 = 27 + 0xc000 + 4 + 4 * 0x4000;                       // after 1, 3, 4 and 6
+    sna[bank7 + 0x1800 + (LINE / 8) * 32 + COLUMN] = 0x07;
+    Path snapshot = where.resolve("game.sna");
+    Files.write(snapshot, sna);
+    Snapshots.of(speccy).load(snapshot.toString());
+    speccy.loop.applyWhatWasDeferred();
+    paint();
+
+    assertEquals(7, speccy.banks.shown().pageNum, "the second screen is the one shown");
+    assertEquals(rgbOf(120), pixel(COLUMN, LINE, 0), "and it is painted in bank 7's colours");
+  }
 }

@@ -1,8 +1,8 @@
 # Estado: una grabación RZX con sus colores de Spec256
-- **Current Phase**: Implementation — F2 commiteada
-- **Plan Phases**: 2 de 3
-- **Last Action**: F2 aprobada en segunda revisión y commiteada. Menores anotados en la phase-2-complete.
-- **Next Action**: F3 (planos 128K por banco).
+- **Current Phase**: Complete
+- **Plan Phases**: 3 de 3
+- **Last Action**: F3 aprobada en segunda revisión y commiteada; plan cerrado.
+- **Next Action**: prueba manual de la ventana de RZX (Fernando).
 
 ## Cómo retomar
 `claude --agent dodo` y pedir: "ejecutá el plan wiki/plans/rzx-spec256-plan.md desde wiki/plans/rzx-spec256-status.md".
@@ -13,7 +13,7 @@
 |---|---|---|
 | F1 | La interrupción bajo RZX la toman los nueve procesadores (`LockstepZ80`) | ✅ Aprobada y commiteada |
 | F2 | La grabación encuentra sus colores: al lado del `.rzx` (A) o elegidos a mano (B), también tras `rewind()` | ✅ Aprobada y commiteada |
-| F3 | Spec256 en 128K: planos por banco, `.GF0`–`.GF7`, pantalla mostrada; Three Weeks coloreado desde la grabación | ⬜ Pendiente |
+| F3 | Spec256 en 128K: planos por banco, `.GF0`–`.GF7`, pantalla mostrada; Three Weeks coloreado desde la grabación | ✅ Aprobada y commiteada |
 
 ## Notas
 - En este archivo, una sola tabla: el monitor toma como fila toda línea que empiece con una barra vertical.
