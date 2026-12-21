@@ -109,3 +109,24 @@ Nota: el plan se escribió sin leer el código; cada fase verifica nombres y ubi
 Hoy los 9 procesadores de Spec256 corren en el mismo hilo, por instrucción (LockstepZ80); paralelizar por instrucción no conviene.
 - **Fase 4:** correr en paralelo las tandas independientes (8 zonas por corrida) en hilos de una misma JVM, respetando la regla de memoria.
 - **Fase 7:** la máquina graba por cuadro registros y accesos por instrucción; los 8 seguidores repiten el cuadro cada uno en su hilo leyendo esa grabación (se combina con los seguidores en CPU generada).
+
+## Correcciones de la fase 0 (verificado contra el código, HEAD 37d990a)
+
+- **`colourIn`**: está en `Planes.colourIn(bank, offset, pixel)`; `Spec256Peripheral.colourIn` solo delega (`planes.colourIn`). Cualquiera de los dos sirve; el prototipo `Taint.java` usa el del periférico.
+- **`Landed` no existe**: es solo `LandedLine` (`libs/zx-map-techniques/.../techniques/LandedLine.java`).
+- **KeyFlow no está en `zx-map-techniques`**: vive en `libs/zx-trace` (`com.fpetrola.z80.analysis.KeyFlow`), y `zx-trace` depende de `zx-map-techniques`, no al revés. La lógica pura de la fase 3 (desempate "la que escriben las teclas") no puede llamar a KeyFlow: tiene que recibir su resultado como hechos del `Blackboard` (como hoy `MovedByKeys`/`PlayerByKeys` con `KeyedTrace`) o resolverse en `tools/map`.
+- **`HeldAnswer` está en `tools/map`** (`com.fpetrola.oozx.speccy.tools.map.HeldAnswer`, package-private, junto con `KeysFollowed` y `LiveMap`), no en la lib. La regla "preferir lo que eligen las teclas" se reusa desde ahí (fase 5) o se baja a la lib si la fase 3 la necesita.
+- **Escalas del puente**: están en `Screen.Line.SLOPES` (`libs/zx-map-techniques/.../Screen.java`), solo potencias de 2 (±1, 1/2, 2, 1/4, 4, 1/8, 8) y empaquetado; `ScreenAxis` y `OnScreenPairs` las usan. Las columnas están en **unidades de 8 px** (bytes) y las filas en píxeles: la X de Switchblade (3 px por unidad de 5D2A, 1,5 por unidad de 5D01) en columnas es 3/8 y 3/16, no 3 y 3/2. La fase 2 tiene que decidir si la caja por color se mide en píxeles (con escalas 3 y 3/2) o en columnas (con 3/8 y 3/16).
+- Existen tal cual: `LockstepZ80`, `Planes`, `Rules`, `Alignment`, `Spec256Peripheral` (`devices/spec256/.../spec256/`); `ScreenAxis`, `OnScreenPairs`, `LandedLine`, `PlayerAndRoom`, `PlayerPosition`, `MovedByKeys`, `GovernedByKeys`, `PlayerByKeys`, `RoomCell`, `WaysOut` (`libs/zx-map-techniques/.../techniques/`); `LiveMap` (`tools/map`). `tools/map` ya depende de `zx-map-techniques`; no depende de `devices/spec256`.
+- **Sexto juego problema**: el plan nombra cinco (Three Weeks, Draconus, Renegade, Saboteur 2, Switchblade). Se tomó **Saboteur** (posiciones empaquetadas, de la tabla de `taint-por-pasadas.md`).
+- **Arnés**: no se agregó columna a `xy-dadas.tsv` (unos 20 scripts lo leen con `read s x y r` y la quinta columna se pegaría a la ruta). La "fuente" y la nota de Switchblade van en `xy-dadas-notas.tsv`; la lista de la línea base es `cajas-color.tsv` (mismo formato, sirve como `LISTA=` de los scripts viejos); el arnés es `linea-base.sh` + `resumen-base.py`, todo en `investigacion/tools/mapas/sala/`.
+- **Switchblade**: se dejó 5D01/5D00 como verdad, con la escala anotada (1,5 px por unidad; equivalente 5D2A a 3 px).
+
+## Opcional: un solo procesador de 64 bits (bit slicing) en vez de 8 seguidores (idea de Fernando, 2026-12-21)
+Registros y memoria con 8 bytes (uno por plano) en un `long`; cada instrucción opera los 8 planos a la vez:
+cargas/guardados/bloques = mover 64 bits; AND/OR/XOR/CPL directos; rotaciones con máscara y acarreo de 8 bits (uno por plano);
+sumas/restas por carriles (SWAR); saltos y direcciones de la máquina como hoy; lecturas de tablas con valor propio = 8 lecturas sueltas;
+DAA y banderas por plano caso por caso. Las reglas de alineación (letra T, IN, F después de IN) se mantienen.
+Podría generarse con el generador del procesador generado (variante de 64 bits del `switch`).
+Verificación: comparar instrucción por instrucción contra los 8 seguidores actuales sobre varias grabaciones.
+Alternativa a la fase 7; antes de elegir, una investigación corta que estime la ganancia de cada una.
