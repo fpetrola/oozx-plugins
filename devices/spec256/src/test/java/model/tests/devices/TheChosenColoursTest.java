@@ -279,7 +279,7 @@ class TheChosenColoursTest extends MachineTest {
   }
 
   @Test
-  void duringARecordingTheChoiceWaitsForWhereTheRecordingStarts() throws IOException {
+  void duringARecordingTheChoiceIsTakenThereAndFromWhereItStarts() throws IOException {
     machine();
     colours("rec.gfx", 0x11);
     String recording = where.resolve("rec.rzx").toString();
@@ -288,12 +288,11 @@ class TheChosenColoursTest extends MachineTest {
     List<String> said = saying(() -> session().colouredBy(new File(where.resolve("other.gfx").toString())));
     assertFalse(said.isEmpty(), "missing file told");
     colours("other.gfx", 0x22);
-    said = saying(() -> session().colouredBy(where.resolve("other.gfx").toFile()));
+    session().colouredBy(where.resolve("other.gfx").toFile());
 
-    assertEquals(0x11, firstByte(), "not in the middle of the recording");
-    assertTrue(said.stream().anyMatch(s -> s.contains("recording")), "and it says why: " + said);
+    assertEquals("other.gfx", session().playing(), "halfway, as turning them on is: the machine goes on as it would");
     session().beside(recording);
-    assertEquals(0x22, firstByte(), "from where the recording starts");
+    assertEquals(0x22, firstByte(), "and from where the recording starts");
   }
 
   private Path exolonEzx() throws IOException {

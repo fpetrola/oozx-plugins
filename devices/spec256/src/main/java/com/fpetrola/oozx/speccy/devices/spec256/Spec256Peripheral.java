@@ -34,7 +34,6 @@ import dev.plugdesk.app.Configuration;
 import com.google.inject.Singleton;
 
 import com.fpetrola.oozx.formats.SnapshotFormat;
-import com.fpetrola.oozx.plugins.TheSameGameElsewhere;
 import dev.plugdesk.app.Plugins;
 import java.io.File;
 import java.util.LinkedHashMap;
@@ -86,13 +85,6 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private static final int BACKGROUND_SIZE = BACKGROUND_WIDTH * BACKGROUND_HEIGHT;
   private static final int LEFT_OF_THE_SCREEN = Display.BORDER_WIDTH_COLS * 8;
   private static final int ABOVE_THE_SCREEN = Display.BORDER_HEIGHT - (Display.SCREEN_HEIGHT - BACKGROUND_HEIGHT) / 2;
-  /** How many other copies of the game are worth reading the colours of, each a file of 384K. */
-  private static final int COPIES_AT_MOST = 5;
-  /**
-   * How well colours of another copy have to fit the memory of this one to be taken (see {@link Planes#fitNonZero}):
-   * measured over the games of Spec256, the same memory fits above 0.79 and another game or edition below 0.37.
-   */
-  private static final double FITS = 0.5;
   private static final String BY_NAME = "colours by the game's name", NONE = "no colours for this game";
   /** Where the window's choices are kept between sessions. */
   public static final String SETTINGS = "spec256";
@@ -115,14 +107,20 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private boolean inItsColours = true;
   private SpectrumMachine machine;
   /** Colours the person chose from the window, which win over the file beside the snapshot; none lets the name decide. */
-  private File chosen;
+  private volatile File chosen;
   /** The last snapshot that came by, so colours chosen while it plays are laid on it at once. */
-  private String loaded;
+  private volatile String loaded;
   /** Where the colours of the game playing came from, said for the window, and the file they came from where one did. */
-  private String cameFromSaid = NONE;
-  private File cameFrom;
-  /** Each game and copy whose colours did not fit, told once for as long as this lasts rather than at every load. */
-  private final java.util.Set<String> toldTheyDoNotFit = new java.util.HashSet<>();
+  private volatile String cameFromSaid = NONE;
+  private volatile File cameFrom;
+  /** Who knows which sets of colours there are for a game. */
+  private final ColoursOfAGame coloursOfAGame = new ColoursOfAGame();
+  /**
+   * The sets there are for the game loaded, looked for the first time they are asked for after it or the chosen file
+   * changed, and not again until either does; nothing while they have not been looked for.
+   */
+  private volatile List<ColoursOfAGame.ColoursSet> available;
+  private volatile int changes;
   /** Colours turned off from the window: every game plays as a plain Spectrum, on the machine's own processor. */
   private boolean colourless;
 
@@ -151,12 +149,13 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * what the file is called.
    */
   public static boolean hasColours(String url) {
-    return withTheSameName(url, "." + COLOURS) != null || SnapshotFormat.carriedBy(new File(url)).containsKey(COLOURS);
+    return ColoursOfAGame.hasItsOwn(url);
   }
 
   public void beside(String url) {
     loaded = url;
     take(url, chosen == null ? null : stillTheChosenOnes(), false, false);
+    lookForTheSets();
   }
 
   /**
@@ -170,8 +169,8 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     cameFrom(null, NONE);
     if (colourless) return;
     Map<String, byte[]> carried = SnapshotFormat.carriedBy(new File(url));
-    Function<String, byte[]> own = besideOf(url, carried);
-    File byName = withTheSameName(url, "." + COLOURS);
+    Function<String, byte[]> own = ColoursOfAGame.besideOf(url, carried);
+    File byName = ColoursOfAGame.byName(url);
     Found found;
     if (chosenOnes != null) {
       found = new Found(over(chosenOnes, own), chosen, "colours from " + chosen.getName(), true);
@@ -183,6 +182,8 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
       found = ofAnotherCopy(url, own);
     }
     if (found == null) return;
+    // a recording taken again has gone on from where its colours were made: the planes catch up with the machine
+    if (again && aRecording(url) && !found.ofAnotherMoment()) found = new Found(found.beside(), found.from(), found.said(), true);
     Function<String, byte[]> beside = found.beside();
     byte[] colours = beside.apply(COLOURS);
     if (colours == null) return;
@@ -290,11 +291,11 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     // another file that says how its colours are to be painted says it over what the window had
     boolean itsOwnRules = file != null && !colours.equals(chosen) && file.apply(SAYS) != null;
     chosen = colours;
+    // choosing colours is asking for them: off, they come back on
+    colourless = false;
+    lookForTheSets();
     if (loaded == null) return;
-    if (aRecording(loaded)) {
-      TellsThePerson.that("A recording is playing: the colours change where the recording starts, not in the middle of it");
-      return;
-    }
+    // halfway through a recording too: the nine only follow the machine, which goes on as it would (see ARecordingGoesOnWithoutItsColoursTest)
     take(loaded, file, true, itsOwnRules);
   }
 
@@ -316,11 +317,38 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     if (off) {
       over();
       cameFrom(null, NONE);
-    } else if (aRecording(loaded)) {
-      TellsThePerson.that("A recording is playing: the colours come back where the recording starts, not in the middle of it");
     } else {
       take(loaded, chosen == null ? null : stillTheChosenOnes(), true, false);
     }
+  }
+
+  /** Every set of colours there is for the game loaded, as {@link ColoursOfAGame} finds them. */
+  public List<ColoursOfAGame.ColoursSet> coloursAvailable() {
+    List<ColoursOfAGame.ColoursSet> sets = available;
+    if (sets == null) {
+      synchronized (this) {
+        int asked = changes;
+        sets = coloursOfAGame.of(loaded, chosen);
+        // a change while they were being looked for makes these old: they are given, not kept
+        if (asked == changes) available = sets;
+      }
+    }
+    return sets;
+  }
+
+  /** The sets as last looked for, or nothing where they have to be looked for again: for a window that must not wait. */
+  public List<ColoursOfAGame.ColoursSet> coloursAvailableIfKnown() {
+    return available;
+  }
+
+  private void lookForTheSets() {
+    changes++;
+    available = null;
+  }
+
+  /** A set picked from {@link #coloursAvailable()}, taken as a chosen file is; the game's own lets nothing chosen decide. */
+  public void colouredWith(ColoursOfAGame.ColoursSet set) {
+    colouredBy(set.kind().itsOwn() ? null : set.file());
   }
 
   /** Keeps colours off or on for the machines made after this, in the settings file, as their settings read it. */
@@ -334,7 +362,10 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private Function<String, byte[]> stillTheChosenOnes() {
     Function<String, byte[]> file = coloursIn(chosen, "%s, the colours chosen, cannot be read any more (%s): the ones by the game's name instead",
         "%s, the colours chosen, is not a game's colours any more: they are %d bytes, and it is %d. The ones by the game's name instead");
-    if (file == null) chosen = null;
+    if (file == null) {
+      chosen = null;
+      lookForTheSets();
+    }
     return file;
   }
 
@@ -363,7 +394,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
       return null;
     }
     byte[] theColours = file;
-    Function<String, byte[]> beside = besideOf(colours.getPath(), carried);
+    Function<String, byte[]> beside = ColoursOfAGame.besideOf(colours.getPath(), carried);
     return ending -> switch (ending) {
       case COLOURS -> theColours;
       case NAME, REGISTERS -> null; // which game and where its followers were belong to that snapshot, not the one loaded
@@ -396,45 +427,13 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   }
 
   private Found ofAnotherCopy(String url, Function<String, byte[]> own) {
-    List<String> copies = new ArrayList<>();
-    for (TheSameGameElsewhere who : Plugins.found(TheSameGameElsewhere.class)) {
-      try {
-        for (String copy : who.with(url, COLOURS)) {
-          if (copy != null && !copies.contains(copy)) copies.add(copy);
-        }
-      } catch (RuntimeException notAnswered) {
-        System.err.println("Spec256: no other copies of " + url + ": " + notAnswered);
-      }
-    }
-    if (copies.isEmpty()) return null;
-    String best = null;
-    Function<String, byte[]> theirs = null;
-    byte[] theirColours = null;
-    double fit = -1;
-    for (String copy : copies.subList(0, Math.min(COPIES_AT_MOST, copies.size()))) {
-      Function<String, byte[]> beside = besideOf(copy, SnapshotFormat.carriedBy(new File(copy)));
-      byte[] colours = beside.apply(COLOURS);
-      if (colours == null || colours.length != Planes.LENGTH) continue;
-      double fits = Planes.fitNonZero(colours, theMemoryOfTheGame(theBankAtTheTopFor(beside.apply(SNAPSHOT))));
-      if (fits > fit) {
-        fit = fits;
-        best = copy;
-        theirs = beside;
-        theirColours = colours;
-      }
-    }
-    if (best == null) return null;
-    if (fit < FITS) {
-      if (toldTheyDoNotFit.add(url + "\n" + best)) TellsThePerson.that("%s is the same game, but its colours fit only %d%% of this one's memory - another edition, perhaps: it plays without them"
-          .formatted(best, Math.round(fit * 100)));
-      return null;
-    }
-    File from = new File(best);
+    ColoursOfAGame.Copy copy = coloursOfAGame.bestCopyOf(url,
+        (colours, beside) -> Planes.fitNonZero(colours, theMemoryOfTheGame(theBankAtTheTopFor(beside.apply(SNAPSHOT)))));
+    if (copy == null) return null;
+    File from = copy.from();
     File folder = from.getAbsoluteFile().getParentFile();
-    Function<String, byte[]> those = theirs;
-    byte[] coloursOfThose = theirColours;
+    Function<String, byte[]> those = copy.beside();
     return new Found(over(ending -> switch (ending) {
-      case COLOURS -> coloursOfThose;
       case NAME, REGISTERS -> null; // which game and where its followers were belong to that copy, not the one loaded
       default -> those.apply(ending);
     }, own), from, "colours of the same game, from " + (folder == null ? "" : folder.getName() + File.separator) + from.getName(), true);
@@ -653,7 +652,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     File[] there = folder == null ? null : folder.listFiles();
     if (there == null) return false;
     for (File file : there) {
-      if (file.getName().equalsIgnoreCase(ANY_ROM) && takeTheRomFrom(read(file), url)) return true;
+      if (file.getName().equalsIgnoreCase(ANY_ROM) && takeTheRomFrom(ColoursOfAGame.read(file), url)) return true;
     }
     return false;
   }
@@ -696,11 +695,6 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     } catch (IOException | NullPointerException itIsNotThere) {
       TellsThePerson.thisBuildCannot("the 256 colours of a Spec256 game are not in this build: %s".formatted(itIsNotThere));
     }
-  }
-
-  private static String withoutItsEnding(String name) {
-    int dot = name.lastIndexOf('.');
-    return dot < 0 ? name : name.substring(0, dot);
   }
 
   /** Which game's colours are loaded, or nothing, for whoever is showing what is going on. */
@@ -749,6 +743,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   @Override
   public void machineWasReset(boolean hard) {
     loaded = null;
+    lookForTheSets();
     over();
   }
 
@@ -756,6 +751,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   public void activate(SpectrumMachine machine) {
     this.machine = machine;
     loaded = null;
+    lookForTheSets();
     over();
   }
 
@@ -779,38 +775,4 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     display.refreshAll();
   }
 
-  /**
-   * What a game keeps beside it, asked for by the ending such a file has: what the snapshot itself
-   * carries, or else a file of the same name next to it.
-   */
-  private static Function<String, byte[]> besideOf(String url, Map<String, byte[]> carried) {
-    return ending -> carried.containsKey(ending) ? carried.get(ending) : read(withTheSameName(url, "." + ending));
-  }
-
-  private static byte[] read(File file) {
-    if (file == null) return null;
-    try {
-      return Files.readAllBytes(file.toPath());
-    } catch (IOException unreadable) {
-      TellsThePerson.that("%s is beside the game but cannot be read: %s".formatted(file, unreadable.getMessage()));
-      return null;
-    }
-  }
-
-  /**
-   * The colours of this game: the same name as the snapshot with another ending. Which letters
-   * they are written in is the operating system's business and not the game's.
-   */
-  private static File withTheSameName(String url, String ending) {
-    File snapshot = new File(url);
-    File where = snapshot.getParentFile();
-    if (where == null) return null;
-    String wanted = withoutItsEnding(snapshot.getName()) + ending;
-    File[] beside = where.listFiles();
-    if (beside == null) return null;
-    for (File file : beside) {
-      if (file.getName().equalsIgnoreCase(wanted)) return file;
-    }
-    return null;
-  }
 }

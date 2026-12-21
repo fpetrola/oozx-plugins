@@ -103,4 +103,32 @@ class ARecordingGoesOnWithoutItsColoursTest {
     }
     assertEquals(without.getSpeccy().processors.current(), withColours.getSpeccy().processors.current());
   }
+
+  @Test
+  void turnedOnHalfWayTheRecordingGoesOnAsIfPlayedWithoutThem() throws Exception {
+    File coloured = recordingIn(where.resolve("coloured"));
+    Files.write(where.resolve("coloured").resolve("rick.gfx"), new byte[Planes.LENGTH]);
+    File plain = recordingIn(where.resolve("plain"));
+    Configuration.shared().setValue(Spec256Peripheral.SETTINGS, "colourless", true);
+    Configuration.shared().save();
+
+    RzxSession withColours = RzxSession.open(coloured).quiet();
+    RzxSession without = RzxSession.open(plain).quiet();
+    spec256(withColours).setColourless(true);
+    spec256(without).setColourless(true);
+    for (int frame = 0; frame < 300; frame++) {
+      assertTrue(withColours.playFrame());
+      assertTrue(without.playFrame());
+    }
+    assertNotEquals("Spec256", withColours.getSpeccy().processors.current());
+    assertEquals(whereItIs(without), whereItIs(withColours));
+
+    spec256(withColours).setColourless(false);
+    assertEquals("Spec256", withColours.getSpeccy().processors.current(), "the nine take over halfway");
+    for (int frame = 0; frame < 300; frame++) {
+      assertTrue(withColours.playFrame(), "frame " + frame + " after");
+      assertTrue(without.playFrame());
+      assertEquals(whereItIs(without), whereItIs(withColours), "frame " + frame + " after turning them on");
+    }
+  }
 }
