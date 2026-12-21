@@ -101,8 +101,9 @@ public class Spec256Frame extends MachineFrame {
     choose.addActionListener(e -> choose());
     byName.setToolTipText("Back to the .gfx with the game's name beside the snapshot");
     byName.addActionListener(e -> {
-      Spec256Peripheral game = game();
-      if (game != null) machine().loop.later(() -> game.colouredBy(null));
+      Speccy on = machine();
+      Spec256Peripheral game = gameOn(on);
+      if (game != null) on.loop.later(() -> game.colouredBy(null));
     });
     previous.addActionListener(e -> show(-1));
     next.addActionListener(e -> show(1));
@@ -149,7 +150,10 @@ public class Spec256Frame extends MachineFrame {
   }
 
   private Spec256Peripheral game() {
-    Speccy machine = machine();
+    return gameOn(machine());
+  }
+
+  private static Spec256Peripheral gameOn(Speccy machine) {
     return machine == null ? null : (Spec256Peripheral) machine.peripheralRegistry.find(Spec256Peripheral.class);
   }
 
@@ -160,14 +164,17 @@ public class Spec256Frame extends MachineFrame {
   }
 
   private void choose() {
-    Spec256Peripheral game = game();
+    // the machine as it was when asked: the window may be unclipped or moved while the dialog is open
+    Speccy on = machine();
+    Spec256Peripheral game = gameOn(on);
     if (game == null) return;
     JFileChooser chooser = new JFileChooser(game.colouredBy() != null ? game.colouredBy() : game.loadedFrom());
     chooser.setFileFilter(new FileNameExtensionFilter("Spec256 colours (*.gfx)", "gfx"));
     if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
     java.io.File picked = chooser.getSelectedFile();
     // on the machine's own thread, between frames: the timer shows it once it is done
-    machine().loop.later(() -> game.colouredBy(picked));
+    if (machine() != on) return;
+    on.loop.later(() -> game.colouredBy(picked));
   }
 
   private void show(int by) {
@@ -186,7 +193,10 @@ public class Spec256Frame extends MachineFrame {
     Spec256Peripheral game = game();
     choose.setEnabled(game != null);
     byName.setEnabled(game != null && game.colouredBy() != null);
-    say(from, game == null || game.colouredBy() == null ? "colours by the game's name" : "colours from " + game.colouredBy().getName());
+    String colours = game == null || game.colouredBy() == null ? "colours by the game's name" : "colours from " + game.colouredBy().getName();
+    // a change of colours is made between frames, so while paused it waits for the machine to run again
+    boolean paused = machine() != null && machine().loop.isPaused();
+    say(from, paused ? colours + " (paused: a change applies when it runs again)" : colours);
     if (game == null || game.playing() == null) {
       say(playing, machine() == null
           ? "Clip this onto a machine to watch a game in 256 colours"
