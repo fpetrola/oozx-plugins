@@ -201,6 +201,29 @@ class NineInStepTest {
   }
 
   @Test
+  void whatTheMachineReadsFromAPortIsWhatEveryFollowerReads() {
+    code(CODE, 0xdb, 0xfe, 0x12);                    // IN A,(0xfe) ; LD (DE),A
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.DE).write(TO);
+
+    run(cpu, 2);
+
+    eachPlaneHas(TO, 0x5a, "each follower got the byte the machine read");
+    assertEquals(1, portsRead, "and only the machine talked to the port");
+  }
+
+  @Test
+  void whatTheMachineReadsThroughCIsWhatEveryFollowerReads() {
+    code(CODE, 0x0e, 0xfe, 0xed, 0x58, 0x7b, 0x21, TO & 0xff, TO >> 8, 0x77); // LD C,0xfe ; IN E,(C) ; LD A,E ; LD HL,TO ; LD (HL),A
+    OOZ80 cpu = nine();
+
+    run(cpu, 5);
+
+    eachPlaneHas(TO, 0x5a, "each follower got the byte the machine read, in the register it named");
+    assertEquals(1, portsRead);
+  }
+
+  @Test
   void anInterruptIsTakenByAllNine() {
     code(CODE, 0x00);
     colours(0xbffe, 1, 1, 1, 1, 1, 1, 1, 1);

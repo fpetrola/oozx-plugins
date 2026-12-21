@@ -73,8 +73,33 @@ public final class LockstepZ80 extends OOZ80 {
       return;
     }
     if (state.isIntLine() && state.acceptsInterrupt()) interruption();
+    RegisterName reading = readingAPortInto();
     takenByAll(OOZ80::execute);
     super.execute();
+    if (reading != null) toldToAll(reading);
+  }
+
+  /**
+   * The register an IN about to run puts what a port said into, or none: IN A,(n) and IN r,(C).
+   * A follower answers no port, so what the machine read is handed to the eight once it has read
+   * it, as every processor of ZX-Poly gets the byte the machine's port gave.
+   */
+  private RegisterName readingAPortInto() {
+    int pc = state.getPc().read();
+    int opcode = state.getMemory().peek(pc) & 0xff;
+    if (opcode == 0xdb) return RegisterName.A;
+    if (opcode != 0xed) return null;
+    int next = state.getMemory().peek((pc + 1) & 0xffff) & 0xff;
+    if ((next & 0xc7) != 0x40 || next == 0x70) return null;
+    return INTO[(next >> 3) & 7];
+  }
+
+  private static final RegisterName[] INTO = {RegisterName.B, RegisterName.C, RegisterName.D, RegisterName.E,
+      RegisterName.H, RegisterName.L, null, RegisterName.A};
+
+  private void toldToAll(RegisterName register) {
+    int value = state.getRegister(register).read();
+    for (OOZ80 follower : followers) follower.getState().getRegister(register).write(value);
   }
 
   @Override
