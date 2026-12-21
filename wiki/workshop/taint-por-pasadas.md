@@ -159,3 +159,8 @@ con un `.gfx` sintético donde cada zona de memoria tiene un número de color.
 
 - Saboteur 2: el color aísla al ninja pero la caja casi no se mueve con Kempston; elegir el color cuya caja ajusta con una celda que mueven las teclas (KeyFlow), no por el desplazamiento de la caja.
 - Switchblade: el dibujo sale de zonas que también pintan el fondo; X tiene 82 valores (¿coordenada del mundo con scroll?). Falta: etiquetas de un bit o seguir la copia desde el búfer.
+
+### Corrección del orden por teclas y etiquetas de un bit
+- **El orden por teclas estaba mal medido:** el juego lee el joystick cada pocos cuadros (Saboteur 2 cada 8) y la grabación solo tiene el valor en esos cuadros. Arreglo: un cuadro sin lectura conserva el último valor leído (la misma idea que la fase T1 de KeyFlow). Jugador 1º en los cinco juegos: Saboteur 2 0,12→0,77, Three Weeks 0,71→0,93, Draconus 0,58→0,83, Renegade 0,82, Switchblade 0,80.
+- **Etiquetas de un bit** (8 zonas por corrida, cada una en su plano; lo no etiquetado igual que la máquina en los 8 planos para que la máscara deje pasar las etiquetas): en Switchblade el jugador queda aislado a 1 KB (zona 0xEF00–0xF2FF, caja 10×24, 0,87 por teclas). ~2 min con tramos de 3500 cuadros.
+- **Switchblade sigue sin ajustar con 5D01/5D00** (≤0,38): la caja avanza 3 px por paso, 5D01 sube 2 y salta al cambiar de pantalla; no se encontró una celda de cámara en 5D00–5D3F. ¿5D01 es coordenada del mundo, o la verdad anotada no es la buena?
