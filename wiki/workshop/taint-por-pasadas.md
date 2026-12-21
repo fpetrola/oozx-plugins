@@ -149,3 +149,13 @@ con un `.gfx` sintético donde cada zona de memoria tiene un número de color.
 - **Refinar con números enteros por zona empeora** (los bits de varios números se mezclan): quedarse en 1 KB/256 B o usar etiquetas de un bit (8 zonas por corrida).
 - **Costo:** ~3,5 veces una corrida normal; Three Weeks 6000 cuadros en ~25 s.
 - **Pendientes:** no etiquetar zonas de variables; etiquetas de un bit para refinar; correr los 34 juegos.
+
+### Tres juegos con problemas (zonas de 1 KB, 6000 cuadros, ~30 s cada uno)
+| Juego | Color propio | Teclas | X | Y | Falsas | Hoy |
+|---|---|---|---|---|---|---|
+| Renegade | sí | 1º (0,80) | BF0F 0,94 | BF10 0,99 (±2 px) | enemigos ≤0,40 | la mira saltaba a enemigos |
+| Saboteur 2 | sí | último (0,12) | 96D3 0,95 (±2 bytes) | 96D4 0,93 (±1 fila) | 664E ≤0,42, descartada | Y caía en 664E |
+| Switchblade | no (mezclado con fondo) | — | ninguna >0,22 | ninguna >0,52 | — | ejes cruzados |
+
+- Saboteur 2: el color aísla al ninja pero la caja casi no se mueve con Kempston; elegir el color cuya caja ajusta con una celda que mueven las teclas (KeyFlow), no por el desplazamiento de la caja.
+- Switchblade: el dibujo sale de zonas que también pintan el fondo; X tiene 82 valores (¿coordenada del mundo con scroll?). Falta: etiquetas de un bit o seguir la copia desde el búfer.
