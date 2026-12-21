@@ -1,0 +1,14 @@
+# Fingerprints of the fixed set of spec256-juegos-mal-plan, own snapshot + own colours, 48K, plugins off (TheGamesAsTheyLookTest).
+# Taken 2026-12-21 at 13dbb63. Retake with -Dspec256.games.record=true only when a change is meant to alter one, and say why.
+exolon: set=4953 lost=0 crc=9f1a959b
+knight-lore: set=9359 lost=0 crc=03fd7bb0
+bruce-lee: set=4587 lost=0 crc=45750a7c
+renegade: set=2092 lost=0 crc=44c78e9f
+chuckie-egg: set=6885 lost=339 crc=1b75a8d4
+dizzy-1: set=13561 lost=334 crc=c880326f
+dizzy-2: set=14519 lost=47 crc=2d85cba9
+game-over-1: set=12080 lost=18 crc=79844ddf
+game-over-2: set=1504 lost=0 crc=879d0726
+phantis: set=8521 lost=0 crc=26817e25
+jetpac: set=2146 lost=644 crc=17aab810
+cybernoid-2: set=8391 lost=254 crc=5731d9e0

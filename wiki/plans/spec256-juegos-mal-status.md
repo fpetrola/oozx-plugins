@@ -8,8 +8,8 @@
 
 | Fase | Objetivo | Estado |
 |---|---|---|
-| F0 | Arnés de regresión: la sonda pasa a pruebas del repo con huellas del par propio | 🔄 En curso |
-| F1 | Reconciliar colores ajenos (elegidos, otra copia) con pantalla y bytes sin dibujo de la máquina | ⬜ Pendiente |
+| F0 | Arnés de regresión: la sonda pasa a pruebas del repo con huellas del par propio | ✅ Aprobada y commiteada |
+| F1 | Reconciliar colores ajenos (elegidos, otra copia) con pantalla y bytes sin dibujo de la máquina | 🔄 En curso |
 | F2 | Gun Runner: EzxFormat lee bien el `.ezx` | 🔄 En curso |
 | F3a | Letra T en Alignment (o sacarla del tooltip) | ⬜ Pendiente |
 | F3b | BkOverFF por defecto, solo si la medida lo justifica | ⬜ Pendiente |
