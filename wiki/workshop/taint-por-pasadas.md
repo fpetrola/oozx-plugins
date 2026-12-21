@@ -164,3 +164,9 @@ con un `.gfx` sintético donde cada zona de memoria tiene un número de color.
 - **El orden por teclas estaba mal medido:** el juego lee el joystick cada pocos cuadros (Saboteur 2 cada 8) y la grabación solo tiene el valor en esos cuadros. Arreglo: un cuadro sin lectura conserva el último valor leído (la misma idea que la fase T1 de KeyFlow). Jugador 1º en los cinco juegos: Saboteur 2 0,12→0,77, Three Weeks 0,71→0,93, Draconus 0,58→0,83, Renegade 0,82, Switchblade 0,80.
 - **Etiquetas de un bit** (8 zonas por corrida, cada una en su plano; lo no etiquetado igual que la máquina en los 8 planos para que la máscara deje pasar las etiquetas): en Switchblade el jugador queda aislado a 1 KB (zona 0xEF00–0xF2FF, caja 10×24, 0,87 por teclas). ~2 min con tramos de 3500 cuadros.
 - **Switchblade sigue sin ajustar con 5D01/5D00** (≤0,38): la caja avanza 3 px por paso, 5D01 sube 2 y salta al cambiar de pantalla; no se encontró una celda de cámara en 5D00–5D3F. ¿5D01 es coordenada del mundo, o la verdad anotada no es la buena?
+
+### Switchblade resuelto (barrido de toda la RAM contra la caja exacta)
+Sin scroll ni cámara: 5D01/5D00 son coordenadas de pantalla. Fallaba la **escala** de la X: el sprite avanza 3 px por unidad
+de 5D2A (1,5 px por unidad de 5D01, y 5D01 = 2·5D2A el 94 % del tiempo). Con ±2 px: izquierda = 3·5D2A + 8 → 0,88–0,98
+(misma b en las 4 pantallas); 5D01 con 1,5·v + 8 → 0,81–0,94; arriba = 5D00 + 15 → 0,95–1,00.
+**Lección para el ajuste de valor (ScreenAxis):** aceptar escalas 3 y 3/2, no solo 1, 2 y 8.
