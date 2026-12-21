@@ -15,9 +15,9 @@
 | F1 | Elegir un `.ezx` (o snapshot que lleve colores) en la ventana de Spec256 | ✅ Aprobada y commiteada |
 | F2 | La biblioteca identifica el juego de un `.ezx` (y huecos de EZX 128K si se confirman) | ✅ Aprobada y commiteada |
 | F3 | La biblioteca anota qué hay al lado de cada copia; copias por juego; migración; `whoIs` barato | ✅ Aprobada y commiteada |
-| F4 | Núcleo: rol `TheSameGameElsewhere` y `FilesOfItsOwn.bySomeoneReplayingIt`; instalar | 🔄 En curso |
-| F5 | `tools/games` responde el rol con las copias seguras del mismo juego | ⬜ Pendiente |
-| F6 | Spec256 usa los colores de otra copia (precedencia, ajuste a la memoria) y la ventana dice de dónde salieron | ⬜ Pendiente |
+| F4 | Núcleo: rol `TheSameGameElsewhere` y `FilesOfItsOwn.bySomeoneReplayingIt`; instalar | ✅ Commiteada en oozx |
+| F5 | `tools/games` responde el rol con las copias seguras del mismo juego | ✅ Aprobada y commiteada |
+| F6 | Spec256 usa los colores de otra copia (precedencia, ajuste a la memoria) y la ventana dice de dónde salieron | 🔄 En curso |
 | F7 | Opcional: Spec256 sabe que alguien reproduce una grabación (guarda de RZX) | ⬜ Pendiente |
 
 ## Notas
@@ -72,3 +72,6 @@ Umbral propuesto para F6: **fitNonZero ≥ 0,5**. Pasan las copias que son la mi
 - `carried` no se vuelve a preguntar mientras tamaño, fecha y sello no cambien: un cambio en lo que lleva un formato (p. ej. F2 en `EzxFormat`) necesita subir `FORMAT` o una migración. Commitear F2 antes de que se migre el `library.json` real.
 - `Copy.carried` es un campo extra respecto del plan (desvío aceptado): evita descomprimir otra vez y dice si el gfx va adentro o al lado.
 - Nota abierta (F2): el banco de arriba para la tercera parte del gfx sale de LOCK+38 y Port7ffd usa +37; ningún .ezx lo decide. Con gfN emitido también para el de arriba ya no se pierden colores.
+
+## Nota de F5
+- `aRecordingOfTheGameFindsThem` queda escrita pero se salta: el catálogo no identifica el snapshot que lleva `devices/all/src/test/resources/rzx/rick1.rzx` (con `CERTAINTY` 0,2), así que no hay una copia identificable para armar el caso. El camino `.rzx` → `gameRecorded` no tiene prueba verde.
