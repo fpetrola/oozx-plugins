@@ -78,8 +78,11 @@ public final class OnScreenPairs implements Technique {
     return DECL;
   }
 
-  /** a pair that stood the test: the two cells, how each is read, and the numbers. */
-  private record Pair(Fact x, Fact y, int hits, int samples, double far, double waited, int undrawn, int hidden) {
+  /**
+   * a pair that stood the test: the two cells, how each is read, and the numbers; and, for each cell, whether most of its
+   * changes come while a room or a screen is drawn.
+   */
+  private record Pair(Fact x, Fact y, int hits, int samples, double far, double waited, int undrawn, int hidden, boolean xInRedraws, boolean yInRedraws) {
     double margin() {
       return (double) hits / samples - far;
     }
@@ -87,13 +90,25 @@ public final class OnScreenPairs implements Technique {
     /**
      * Of two pairs that share a cell, the one the screen follows in every one of its changes is the
      * place: a copy made as the thing is drawn is followed sooner, and holds other words at times
-     * (Chuckie Egg pushes its player's place on the stack). Alike in that, the one the screen follows
-     * sooner: the other cell of the later one is where the thing means to go, or where it was. Alike
-     * in that too, the clearer.
+     * (Chuckie Egg pushes its player's place on the stack). Alike in that, the one whose other cell
+     * moves with the thing, against one whose other cell changes mostly while a room is drawn: Saboteur 2
+     * keeps a cell, 664E, that changes in 83 of its 111 changes as a room is drawn and reads as a band 61
+     * rows tall where the ninja always is, followed a little sooner than his row. Alike in that too, the one
+     * the screen follows sooner: the other cell of the later one is where the thing means to go, or where
+     * it was. And then the clearer.
      */
     boolean wins(Pair other) {
-      return (hits == samples) != (other.hits == other.samples) ? hits == samples
-          : waited != other.waited ? waited < other.waited : margin() > other.margin();
+      if ((hits == samples) != (other.hits == other.samples))
+        return hits == samples;
+      boolean byRooms = unshared(other), itsByRooms = other.unshared(this);
+      if (byRooms != itsByRooms)
+        return itsByRooms;
+      return waited != other.waited ? waited < other.waited : margin() > other.margin();
+    }
+
+    /** whether the cell this pair does not share with the other changes mostly while a room is drawn. */
+    private boolean unshared(Pair other) {
+      return x.lo() == other.x.lo() ? yInRedraws : xInRedraws;
     }
   }
 
@@ -198,7 +213,19 @@ public final class OnScreenPairs implements Technique {
     if (samples < minimum || away > (samples + away) * DECL.knob("away.most").value() || far[0] < minimum || far[1] < minimum || hits < samples * DECL.knob("support.worth.keeping").value()
         || farHits[0] > far[0] * most || farHits[1] > far[1] * most)
       return null;
-    return new Pair(x, y, hits, samples, Math.max((double) farHits[0] / far[0], (double) farHits[1] / far[1]), (double) waited / hits, undrawn, hidden);
+    return new Pair(x, y, hits, samples, Math.max((double) farHits[0] / far[0], (double) farHits[1] / far[1]), (double) waited / hits, undrawn, hidden,
+        inRedraws(xs, redrawn), inRedraws(ys, redrawn));
+  }
+
+  /** whether more than half of the changes of a cell come while a room or a screen is drawn. */
+  private static boolean inRedraws(int[] values, boolean[] redrawn) {
+    int changes = 0, drawn = 0;
+    for (int tick = 1; tick < values.length; tick++)
+      if (values[tick] != values[tick - 1]) {
+        changes++;
+        drawn += redrawn[tick] || redrawn[tick + 1] ? 1 : 0;
+      }
+    return drawn * 2 > changes;
   }
 
   /** whether the box at far touches none of the boxes the cell puts the thing in from one tick to another, both included. */
