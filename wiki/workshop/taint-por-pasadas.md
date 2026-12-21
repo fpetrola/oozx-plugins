@@ -134,3 +134,18 @@ Detalle en `~/detodo/spectrum/investigacion/tools/sombra-zonas/RESULTADOS.md` (P
 - **Three Weeks falla:** dibujo con máscara (AND con fondo + OR con sprite en A) → la unión deja ganar al fondo restaurado. Falta una mezcla con prioridad por instrucción (OR/XOR: etiqueta del sprite; AND: la otra).
 - **Costo:** ~1–3 s por tanda de 64 zonas; Draconus entero < 2 min.
 - **Pendientes:** caja por copia completa (no por cuadro), mezcla con prioridad, elegir zonas por acuerdo con teclas desde 256 B, H/D/B como índices de tabla, correr los 34 de `xy-dadas.tsv`.
+
+## Resultados con Spec256 como taint (2026-12-21)
+
+Detalle en `~/detodo/spectrum/investigacion/tools/sombra-spec256/RESULTADOS.md` (PNG en `png/`).
+Corrección de Fernando: la sombra de etiquetas por unión **no** es lo mismo que Spec256; usar Spec256 tal cual,
+con un `.gfx` sintético donde cada zona de memoria tiene un número de color.
+- **Three Weeks se separa** con una sola corrida de zonas de 1 KB: el jugador llega con un color propio, distinto de las
+  matas y del otro personaje; primero por teclas (0,71). Caja: arriba = Y 0,98, abajo = Y+31 0,93; izquierda = X 0,92 con ±2 px.
+  Las copias 6CBF/6CC0 empatan con 6CB6/6CB7 (se separan por teclas, como ya hacemos).
+- **Por qué funciona:** el bit a bit real resuelve la máscara píxel a píxel ((fondo AND máscara) OR sprite = sprite).
+  Con OR/AND/XOR por niveles prendidos vuelve a fallar.
+- **Draconus:** jugador limpio con color propio; X 0,89–0,91, Y 0,82 (0,90 con ±1). Por teclas queda tercero (la gravedad lo mueve sin teclas).
+- **Refinar con números enteros por zona empeora** (los bits de varios números se mezclan): quedarse en 1 KB/256 B o usar etiquetas de un bit (8 zonas por corrida).
+- **Costo:** ~3,5 veces una corrida normal; Three Weeks 6000 cuadros en ~25 s.
+- **Pendientes:** no etiquetar zonas de variables; etiquetas de un bit para refinar; correr los 34 juegos.
