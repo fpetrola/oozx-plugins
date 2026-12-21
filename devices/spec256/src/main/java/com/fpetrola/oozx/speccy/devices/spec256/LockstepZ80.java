@@ -55,9 +55,20 @@ public final class LockstepZ80 extends OOZ80 {
     for (int i = 0; i < followers.length; i++) aligned[i] = alignment.between(state, followers[i].getState());
   }
 
+  /**
+   * An interrupt is taken here, by the nine, before any of them runs an instruction: the eight's
+   * own lines are kept down (cleared as they start), so their execute never answers one by itself
+   * and would otherwise run the interrupted instruction once more. Taken here, the machine's NMI
+   * latch is spent; an INT line still up is masked by then, as the answer reset IFF1.
+   */
   @Override
   public void execute() {
     if (!following) startFollowing();
+    if (state.takeNMI()) {
+      nmi();
+      return;
+    }
+    if (state.isIntLine() && state.acceptsInterrupt()) interruption();
     takenByAll(OOZ80::execute);
     super.execute();
   }
@@ -104,11 +115,16 @@ public final class LockstepZ80 extends OOZ80 {
   /**
    * Followers start out as copies of the processor they follow, and do it here rather than when
    * they were built: a machine moved onto this processor is given the registers it had afterwards.
-   * What a snapshot said each had of its own goes over the copy.
+   * What a snapshot said each had of its own goes over the copy. The lines are not copied: only
+   * the machine's are ever looked at.
    */
   private void startFollowing() {
     following = true;
-    for (OOZ80 follower : followers) follower.getState().takeFrom(state);
+    for (OOZ80 follower : followers) {
+      follower.getState().takeFrom(state);
+      follower.getState().setActiveNMI(false);
+      follower.getState().setINTLine(false);
+    }
     byte[] said = startingFrom.get();
     if (said == null || said.length != followers.length * ITS_OWN.length * 2) return;
     int at = 0;

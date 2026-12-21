@@ -220,6 +220,142 @@ class NineInStepTest {
   }
 
   /**
+   * INC (HL) where the machine is interrupted, PUSH AF where it goes to answer, and the line put
+   * up after a first NOP, once the eight follow. Their own lines stay down: the nine answer
+   * from the machine's.
+   */
+  private OOZ80 interruptedOverAnInstructionThatWrites(int... atTheStart) {
+    code(CODE, 0x00);                                // NOP
+    code(CODE + 1, atTheStart);
+    code(CODE + 1 + atTheStart.length, 0x34, 0x34);  // INC (HL) ; INC (HL)
+    code(0x38, 0xf5);                                // PUSH AF
+    colours(FROM, 255, 255, 255, 255, 255, 255, 255, 255);  // every plane holds FF where the machine holds 0
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.HL).write(FROM);
+    state.getRegister(RegisterName.SP).write(0xc000);
+    state.getRegister(RegisterName.AF).write(0x1234);
+    state.setIntMode(State.InterruptionMode.IM1);
+    run(cpu, 1);
+    state.setINTLine(true);
+    return cpu;
+  }
+
+  private void eachPlaneHas(int address, int value, String why) {
+    for (int p = 0; p < 8; p++) assertEquals(value, planes.plane(p, memory).peek(address) & 0xff, why + " (plane " + p + ")");
+  }
+
+  private int wordInEachPlane(int p, int address) {
+    Memory plane = planes.plane(p, memory);
+    return (plane.peek(address) & 0xff) | (plane.peek(address + 1) & 0xff) << 8;
+  }
+
+  @Test
+  void aLineHeldUpIsAnsweredByAllNineBeforeAnyOfThemRunsAnotherInstruction() {
+    OOZ80 cpu = interruptedOverAnInstructionThatWrites();
+    state.setIff1(true);
+    run(cpu, 1);
+
+    assertEquals(0x39, state.getRegister(RegisterName.PC).read(), "the machine answered and ran PUSH AF");
+    assertEquals(0, ram[FROM], "the machine never ran the instruction it was interrupted at");
+    eachPlaneHas(FROM, 0xff, "nor did any follower");
+    for (int p = 0; p < 8; p++) {
+      assertEquals(CODE + 1, wordInEachPlane(p, 0xbffe), "the return address, in plane " + p);
+      assertEquals(0x1234, wordInEachPlane(p, 0xbffc), "and AF, pushed by the handler in plane " + p);
+    }
+  }
+
+  @Test
+  void theInstructionAfterAnEIIsRunByAllNineBeforeTheyAnswer() {
+    OOZ80 cpu = interruptedOverAnInstructionThatWrites(0xfb);  // EI
+
+    run(cpu, 2);
+    assertEquals(1, ram[FROM], "the one instruction an EI protects ran");
+    eachPlaneHas(FROM, 0, "in every plane, over its own FF");
+
+    run(cpu, 1);
+    assertEquals(0x39, state.getRegister(RegisterName.PC).read(), "and then the nine answered together");
+    assertEquals(1, ram[FROM]);
+    eachPlaneHas(FROM, 0, "without a stray instruction in any plane");
+    for (int p = 0; p < 8; p++) assertEquals(CODE + 3, wordInEachPlane(p, 0xbffe), "the return address, in plane " + p);
+  }
+
+  @Test
+  void aNonMaskableInterruptIsAnsweredByAllNine() {
+    OOZ80 cpu = interruptedOverAnInstructionThatWrites();
+    state.setINTLine(false);
+    state.setActiveNMI(true);
+
+    run(cpu, 1);
+
+    assertEquals(0x66, state.getRegister(RegisterName.PC).read(), "the machine went to 0066");
+    eachPlaneHas(FROM, 0xff, "and no follower ran the instruction it left");
+    for (int p = 0; p < 8; p++) assertEquals(CODE + 1, wordInEachPlane(p, 0xbffe), "the return address, in plane " + p);
+  }
+
+  @Test
+  void anNMILatchedAsTheFollowersStartIsAnsweredOnceByAllNine() {
+    code(CODE, 0x00);                                // NOP
+    code(0x66, 0xf5);                                // PUSH AF
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.SP).write(0xc000);
+    state.getRegister(RegisterName.AF).write(0x1234);
+    state.setActiveNMI(true);
+
+    run(cpu, 2);
+
+    assertEquals(0x67, state.getRegister(RegisterName.PC).read(), "the machine went to 0066 and ran PUSH AF");
+    for (int p = 0; p < 8; p++) {
+      assertEquals(CODE, wordInEachPlane(p, 0xbffe), "the return address, in plane " + p);
+      assertEquals(0x1234, wordInEachPlane(p, 0xbffc), "and AF from the handler, not a second 0066, in plane " + p);
+    }
+  }
+
+  @Test
+  void aLineUpUnderDIAsTheFollowersStartIsNotAnsweredAfterItWentDown() {
+    code(CODE, 0x00, 0xfb, 0x00, 0x00);              // NOP ; EI ; NOP ; NOP
+    code(0x38, 0xf5);                                // PUSH AF
+    colours(0xbffe, 255, 255, 255, 255, 255, 255, 255, 255);
+    colours(0xbfff, 255, 255, 255, 255, 255, 255, 255, 255);
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.SP).write(0xc000);
+    state.setIntMode(State.InterruptionMode.IM1);
+    state.setIff1(false);
+    state.setINTLine(true);
+    run(cpu, 1);
+    state.setINTLine(false);
+
+    run(cpu, 3);
+
+    assertEquals(CODE + 4, state.getRegister(RegisterName.PC).read(), "the machine was never interrupted");
+    eachPlaneHas(0xbffe, 0xff, "nor was any follower");
+    eachPlaneHas(0xbfff, 0xff, "nor was any follower");
+  }
+
+  @Test
+  void aHaltedMachineIsWokenWithAllNine() {
+    code(CODE, 0x76);                                // HALT
+    code(0x38, 0xf5);                                // PUSH AF
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.SP).write(0xc000);
+    state.getRegister(RegisterName.AF).write(0x1234);
+    state.setIntMode(State.InterruptionMode.IM1);
+    state.setIff1(true);
+    cpu.execute();
+    cpu.execute();
+    assertTrue(state.isHalted(), "the machine is halted, and stays so");
+
+    state.setINTLine(true);
+    run(cpu, 1);
+
+    assertFalse(state.isHalted(), "the interrupt woke it");
+    assertEquals(0x39, state.getRegister(RegisterName.PC).read(), "and it ran PUSH AF");
+    for (int p = 0; p < 8; p++) {
+      assertEquals(CODE + 1, wordInEachPlane(p, 0xbffe), "the return address past HALT, in plane " + p);
+      assertEquals(0x1234, wordInEachPlane(p, 0xbffc), "and AF, pushed by the handler in plane " + p);
+    }
+  }
+
+  /**
    * Two pixels of one byte, so that the planes hold bytes that differ as numbers and not only as
    * bits: with the rule off the two drawings merge, with it on the higher byte wins outright.
    */
