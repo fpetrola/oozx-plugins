@@ -208,4 +208,28 @@ class TheSameGameElsewhereTest {
   void aFileThatCannotBeAskedAboutGetsNothing() {
     assertEquals(List.of(), new TheSameGameOnThisMachine().with("bad\0path", "gfx"));
   }
+
+  /** A file asked about is not a copy of the shelf: a recording's snapshot, unpacked for a moment, would stay there with its file gone. */
+  @Test
+  void aFileOnlyAskedAboutIsNotWrittenDown(@TempDir Path directory) throws IOException {
+    Path[] files = shelf(directory);
+    GameLibrary library = library();
+    library.scan(directory.resolve("coloured"), LocalGames.CERTAINTY);
+    List<GameLibrary.Copy> before = new ArrayList<>(library.games());
+
+    assertEquals(List.of(files[0].toString()), new TheSameGameOnThisMachine(library).with(files[1].toString(), "gfx"));
+    assertEquals(before, library.games());
+  }
+
+  @Test
+  void aFileTheLibraryKnewStaysInIt(@TempDir Path directory) throws IOException {
+    Path[] files = shelf(directory);
+    GameLibrary library = library();
+    library.scan(directory, LocalGames.CERTAINTY);
+    List<GameLibrary.Copy> before = new ArrayList<>(library.games());
+
+    new TheSameGameOnThisMachine(library).with(files[1].toString(), "gfx");
+
+    assertEquals(before, library.games());
+  }
 }

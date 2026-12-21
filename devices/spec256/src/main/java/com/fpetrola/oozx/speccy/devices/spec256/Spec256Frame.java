@@ -99,7 +99,7 @@ public class Spec256Frame extends MachineFrame {
     choose.setToolTipText("<html><b>Colours from a file of your choosing</b><br>A .gfx, or a snapshot that carries colours (.ezx, .szx),<br>"
         + "for this game and the ones loaded after it, over the ones by the game's name.<br>What comes with them - a bank's, the ROM's, the .cfg and the pictures<br>under the screen - comes along; what it lacks still comes by name.</html>");
     choose.addActionListener(e -> choose());
-    byName.setToolTipText("Back to the .gfx with the game's name beside the snapshot");
+    byName.setToolTipText("Forget the chosen file: the colours the snapshot carries, the .gfx with its name beside it, or another copy of the same game");
     byName.addActionListener(e -> {
       Speccy on = machine();
       Spec256Peripheral game = gameOn(on);
@@ -168,7 +168,8 @@ public class Spec256Frame extends MachineFrame {
     Speccy on = machine();
     Spec256Peripheral game = gameOn(on);
     if (game == null) return;
-    JFileChooser chooser = new JFileChooser(game.colouredBy() != null ? game.colouredBy() : game.loadedFrom());
+    java.io.File source = game.coloursCameFrom();
+    JFileChooser chooser = new JFileChooser(source != null ? source.getAbsoluteFile().getParentFile() : game.loadedFrom());
     chooser.setFileFilter(new FileNameExtensionFilter("Spec256 colours or a snapshot carrying them (gfx, ezx, szx)", "gfx", "ezx", "szx"));
     if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
     java.io.File picked = chooser.getSelectedFile();
@@ -193,10 +194,12 @@ public class Spec256Frame extends MachineFrame {
     Spec256Peripheral game = game();
     choose.setEnabled(game != null);
     byName.setEnabled(game != null && game.colouredBy() != null);
-    String colours = game == null || game.colouredBy() == null ? "colours by the game's name" : "colours from " + game.colouredBy().getName();
+    String colours = game == null ? "colours by the game's name" : game.coloursSaid();
     // a change of colours is made between frames, so while paused it waits for the machine to run again
     boolean paused = machine() != null && machine().loop.isPaused();
     say(from, paused ? colours + " (paused: a change applies when it runs again)" : colours);
+    java.io.File source = game == null ? null : game.coloursCameFrom();
+    if (source != null) from.setToolTipText(from.getText() + " - " + source.getAbsolutePath());
     if (game == null || game.playing() == null) {
       say(playing, machine() == null
           ? "Clip this onto a machine to watch a game in 256 colours"

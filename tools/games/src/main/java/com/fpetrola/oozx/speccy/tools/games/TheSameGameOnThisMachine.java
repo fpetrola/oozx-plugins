@@ -50,7 +50,7 @@ public class TheSameGameOnThisMachine implements TheSameGameElsewhere {
     });
   }
 
-  /** Over a given library, which also says who the file is: it is added to that library in memory, and nothing is written to disk. */
+  /** Over a given library, which also says who the file is; a file it did not have is not left in it, and nothing is written to disk. */
   public TheSameGameOnThisMachine(GameLibrary library) {
     this(library, file -> {
       try {
@@ -73,6 +73,7 @@ public class TheSameGameOnThisMachine implements TheSameGameElsewhere {
     try {
       return copiesWith(game, kind);
     } catch (RuntimeException notAnswered) {
+      System.err.println("No other copies of " + game + " could be found: " + notAnswered);
       return List.of();
     }
   }
@@ -81,7 +82,7 @@ public class TheSameGameOnThisMachine implements TheSameGameElsewhere {
     if (game == null || kind == null || !Files.isRegularFile(Path.of(game))) {
       return List.of();
     }
-    String id = idOf.apply(game);
+    String id = withoutWritingItDown(Path.of(game));
     if (id == null) {
       return List.of();
     }
@@ -97,6 +98,23 @@ public class TheSameGameOnThisMachine implements TheSameGameElsewhere {
         .limit(AT_MOST)
         .map(GameLibrary.Copy::path)
         .toList();
+  }
+
+  /**
+   * Which game a file is, leaving the library as it found it: a file only asked about - the snapshot a recording
+   * carries, unpacked for a moment, or one opened from a folder never scanned - is not a copy on the shelf, and once
+   * its file is gone it would stay there. A file the library already had stays, answer and all.
+   */
+  private String withoutWritingItDown(Path file) {
+    boolean known = shelf().of(file) != null;
+    try {
+      return idOf.apply(file.toString());
+    } finally {
+      if (!known) {
+        if (library != null) library.forget(file);
+        else LocalGames.forget(file);
+      }
+    }
   }
 
   /** Asked for only when needed: the first time, it is read from disk and may be migrated, some seconds. */

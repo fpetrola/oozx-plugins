@@ -64,6 +64,32 @@ public final class Planes {
   private int paged;
   private IntSupplier pagedBy = () -> paged;
 
+  /**
+   * How well a game's file fits a memory, banks 5, 2 and the one at the top one after the other. An address whose
+   * eight pixels are all of colour 0 or all of colour 255 is not a picture: it says a byte, a bit for each pixel, which
+   * should be the machine's own. Of those
+   * that say something other than 0 - a memory with nothing in it says 0 everywhere and fits anything - this is the
+   * part that says the byte the memory has. Colours of the very same memory come out above 0.79; another game, or
+   * another edition of the same one, below 0.37.
+   */
+  public static double fitNonZero(byte[] file, byte[] memory) {
+    int saying = 0, right = 0;
+    int addresses = Math.min(file.length / PLANES, memory.length);
+    for (int at = 0; at < addresses; at++) {
+      int said = 0;
+      boolean plain = true;
+      for (int pixel = 0; pixel < PLANES && plain; pixel++) {
+        int colour = file[at * PLANES + pixel] & 0xff;
+        if (colour == 0xff) said |= 1 << pixel;
+        else plain = colour == 0;
+      }
+      if (!plain || said == 0) continue;
+      saying++;
+      if ((memory[at] & 0xff) == said) right++;
+    }
+    return saying == 0 ? 0 : right / (double) saying;
+  }
+
   /** The colours of a whole game, as a file has them. */
   public static Planes of(byte[] file) {
     Planes planes = new Planes();
