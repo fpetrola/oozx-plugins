@@ -29,9 +29,7 @@ import com.fpetrola.oozx.speccy.modules.memory.SpectrumMemory;
 import com.fpetrola.oozx.speccy.modules.z80.Processors;
 import com.fpetrola.oozx.speccy.peripherals.AbstractPeripheral;
 import com.fpetrola.oozx.speccy.peripherals.FilesOfItsOwn;
-import com.fpetrola.oozx.speccy.modules.z80.Cpu;
 import com.google.inject.Inject;
-import com.google.inject.Provider;
 import dev.plugdesk.app.Configuration;
 import com.google.inject.Singleton;
 
@@ -127,25 +125,11 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private final java.util.Set<String> toldTheyDoNotFit = new java.util.HashSet<>();
   /** Colours turned off from the window: every game plays as a plain Spectrum, on the machine's own processor. */
   private boolean colourless;
-  private final Provider<Cpu> cpu;
-  /** R as the nine had it when they hand the machine back, for the processor that takes it. */
-  private Integer refreshAtTheChange;
 
   @Inject
   public Spec256Peripheral(Planes planes, Processors processors, Spec256Core nine, Display display, SpectrumMemory banks,
-                           Alignment alignment, Rules rules, Provider<Cpu> cpu) {
+                           Alignment alignment, Rules rules) {
     super(List.of());
-    this.cpu = cpu;
-    // TEMPORARY WORKAROUND for a bug in the oozx core: Processors.runOn -> State.takeFrom -> setRegisters sets bit 7
-    // of R when the machine goes from the OOP core (the nine's) to Generated, so a game that reads R would go another
-    // way than on a machine that never had colours. R is put back as the nine left it. Remove this listener, the
-    // Provider<Cpu> and refreshAtTheChange once the core keeps R across a change of processor.
-    // Both this and over() run on the machine's loop thread: the change is made by a loop.later of Processors.use.
-    processors.onChanged(() -> {
-      Integer r = refreshAtTheChange;
-      refreshAtTheChange = null;
-      if (r != null) cpu.get().getOoz80().getState().getRegisterR().write(r);
-    });
     this.planes = planes;
     this.processors = processors;
     this.nine = nine;
@@ -783,9 +767,6 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   /** Back to the processor the machine was on, and the room the colours took given back. */
   private void over() {
     if (wasOn == null) return;
-    // only where the change will really happen, or it would be left for another change later (see the workaround above)
-    boolean aChange = Spec256Core.NAME.equals(processors.current()) && !Spec256Core.NAME.equals(wasOn) && cpu.get().getOoz80() != null;
-    refreshAtTheChange = aChange ? cpu.get().getOoz80().getState().getRegisterR().read() : null;
     processors.use(wasOn);
     wasOn = null;
     playing = null;
