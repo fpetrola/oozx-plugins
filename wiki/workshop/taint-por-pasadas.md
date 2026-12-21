@@ -11,6 +11,30 @@
 - Lo nuestro hoy (KeyFlow) infiere el eje desde **qué bit de la dirección** tocó una tecla (`reach`, KeyFlow l.1450). Cada buffer/layout distinto es un caso nuevo (punto 10 del análisis).
 - Cambio de pregunta: no "qué celda armó la dirección" sino "qué bytes de memoria terminaron en pantalla y dónde". Esa es una pregunta de valores, y la sombra la responde sin reglas por instrucción.
 
+
+## Idea general: experimentar con el emulador (Fernando, 2026-12-21)
+
+Aprovechar la velocidad del procesador para hacer una fuerza bruta ordenada: marcar o cambiar algo, correr, y mirar cómo repercute en la salida (pantalla, sonido, si el juego sigue, a qué rutina salta). En vez de deducir leyendo instrucciones, observar causa y efecto. El taint por pasadas es el primer caso.
+
+Tres herramientas:
+1. **Marcar**: etiquetas que viajan con los datos (como Spec256) → de dónde salió cada cosa.
+2. **Cambiar**: una copia de la máquina con un valor tocado, uno o pocos cuadros → qué controla cada celda.
+3. **Aproximar por zonas**: grupos grandes primero, refinar los que tienen efecto → de toda la memoria a pocos bytes en pocas pasadas.
+
+| Qué buscar | Qué se marca o cambia | Qué se mira |
+|---|---|---|
+| Sprites | memoria por zonas (etiquetas) | qué llega a pantalla |
+| Jugador / X-Y | valor de las candidatas | cómo se mueve su sprite |
+| Vidas | celdas que bajan al morir; cambiar su valor | marcador en pantalla; fin del juego en 0 |
+| Tiempo / energía | celdas que bajan con regularidad | barra o dígitos; se congela si se fija |
+| Puntaje | celdas que suben al juntar algo | dígitos del marcador |
+| Enemigos | etiquetas de sprites que no son el jugador | sus cajas; sus celdas como las del jugador |
+| Colisiones | mover un enemigo sobre el jugador / cambiar una comparación | pérdida de vida o rebote → qué rutina decide |
+| Menú / estados | celdas que solo cambian entre pantallas | qué pantalla aparece al cambiar el valor |
+| Sala | la celda candidata | si se dibuja otra sala (confirma `RoomCell`) |
+
+Cuidados: un cambio puede romper la lógica (jugador dentro de una pared) → cambiar poco y en copias de pocos cuadros; costo = una corrida por experimento, acotado por la aproximación por zonas; elegir el momento de la grabación que tenga el evento (una muerte para las vidas).
+
 ## Cadena de pasadas
 
 | # | Pasada | Entrada | Salida |
