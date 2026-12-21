@@ -104,3 +104,8 @@ Fernando pidió aprobarlo y empezarlo en su ausencia. Respuestas conservadoras a
 3. Si la fuente de color y KeyFlow no coinciden: solo se registra; la fase 6 mide y decide.
 4. Set corto: JSW, Exolon, Jack the Nipper II, King's Valley, Abu Simbel (medidos antes, rápidos).
 Nota: el plan se escribió sin leer el código; cada fase verifica nombres y ubicaciones antes de implementar.
+
+## Paralelismo (pregunta de Fernando, 2026-12-21)
+Hoy los 9 procesadores de Spec256 corren en el mismo hilo, por instrucción (LockstepZ80); paralelizar por instrucción no conviene.
+- **Fase 4:** correr en paralelo las tandas independientes (8 zonas por corrida) en hilos de una misma JVM, respetando la regla de memoria.
+- **Fase 7:** la máquina graba por cuadro registros y accesos por instrucción; los 8 seguidores repiten el cuadro cada uno en su hilo leyendo esa grabación (se combina con los seguidores en CPU generada).
