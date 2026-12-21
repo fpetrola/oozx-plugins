@@ -1,0 +1,104 @@
+# Taint por pasadas (la idea de Spec256 aplicada a encontrar al jugador)
+
+> **Estado**: Borrador | **Creado**: 2026-12-21 | **Actualizado**: 2026-12-21
+> Base: [taint-como-spec256-analisis.md](../plans/taint-como-spec256-analisis.md)
+
+## Idea central
+
+> **TL;DR**: Una sola sombra de etiquetas (no 8 CPUs) que viaja con los *valores*, con direcciones puestas por la máquina real, como Spec256 lleva el color. Se etiquetan zonas de memoria y se refina en varias pasadas hasta que las zonas = gráficos de sprites. Cada pasada usa lo que encontró la anterior: sprites → cuál es el jugador → celdas X/Y candidatas → confirmación por cambios.
+
+- Spec256 nunca pierde el dato porque no modela direcciones: la máquina dice dónde cae el byte, el seguidor solo lleva qué vino.
+- Lo nuestro hoy (KeyFlow) infiere el eje desde **qué bit de la dirección** tocó una tecla (`reach`, KeyFlow l.1450). Cada buffer/layout distinto es un caso nuevo (punto 10 del análisis).
+- Cambio de pregunta: no "qué celda armó la dirección" sino "qué bytes de memoria terminaron en pantalla y dónde". Esa es una pregunta de valores, y la sombra la responde sin reglas por instrucción.
+
+## Cadena de pasadas
+
+| # | Pasada | Entrada | Salida |
+|---|---|---|---|
+| 1 | Sprites por zonas | memoria completa | zonas que llegan a pantalla, caja por cuadro |
+| 2 | Cuál es el jugador | cajas + teclas del RZX | caja(s) del jugador |
+| 3 | Candidatas X/Y | caja del jugador | celdas candidatas (3 caminos que votan) |
+| 4 | Confirmar | finalistas | eje, escala, signo |
+| 5 | Aproximación sobre lo que varía | toda la memoria que cambia | X/Y, scroll, sala, posiciones empaquetadas |
+
+### 1. Sprites por zonas
+**Enfoque**: etiquetar la memoria por zonas (bisección), correr, ver qué etiquetas llegan a pantalla; partir solo las zonas que llegaron y repetir.
+- Converge en ~log2(64K) pasadas por zona viva; cada pasada es un replay del RZX.
+- Resultado: rangos de bytes = gráficos, y por cuadro la caja exacta donde aterrizó cada uno, pase por buffer, LDI desenrollado, máscaras o espejo.
+- Reemplaza la parte frágil: `reach`/`copyGap`/`copiedToTheBitmap` (puntos 1–3, 8 del análisis).
+
+### 2. Cuál es el jugador
+**Enfoque**: correlacionar el movimiento de cada caja con las teclas que ya trae el RZX.
+- La grabación tiene todas las variantes que importan y su correlación con el dibujo: no inyectamos teclas.
+- Se puede reusar la lógica de puntaje de `MovedByKeys` sobre cajas en vez de sobre pares.
+- Inyectar ayudaría solo si: la grabación es corta o no ejercita un eje; un enemigo copia los movimientos del jugador (la correlación no los separa). Ahí un fork con tecla distinta desempata.
+
+### 3. Candidatas X/Y (tres caminos que votan)
+**Enfoque**: tres fuentes independientes; una celda con 2–3 votos pasa a finalista.
+- **Teclas→celda**: la mitad de KeyFlow que lleva la tecla hasta la celda de coordenada. Funciona bien; se conserva.
+- **Ajuste de valor**: antes el puente celda→pantalla era el taint de dirección; ahora es "valor de la celda ↔ caja exacta" (lineal, con escala 1/8 px y offset). La caja exacta de la pasada 1 lo hace mucho más firme que con píxeles sueltos (`OnScreenPairs`, `ScreenAxis`).
+- **Dataflow hacia atrás**: desde las escrituras a pantalla (o buffer) del sprite del jugador hasta las celdas que formaron la dirección.
+
+### 4. Confirmar con cambios
+**Enfoque**: fork de 1 cuadro con la candidata alterada (X+1 en una copia), comparar el dibujo del sprite del jugador.
+- Se corre 1 px/1 celda en un eje → confirma celda, eje y escala. Nada → no posiciona. Caos → decide otra cosa (sala, estado).
+- Control de flujo: Z80 independiente (no lockstep con PC forzado), si no el clipping/pre-rotado da basura.
+- Barato: pocas finalistas × pocos cuadros.
+
+### 5. Aproximación sobre todo lo que varía
+**Enfoque**: mismo método de zonas que la pasada 1, pero etiquetando solo las celdas que varían en la grabación (o las candidatas seguras).
+- Converge sobre qué celdas influyen en dónde aterriza cada sprite: X/Y, scroll, número de sala, posiciones empaquetadas.
+- Ojo: esto ya pide dependencia de dirección, no de valor. Se hace por cambios (pasada 4) o por modo sin `T`, no con la sombra de valores.
+
+## Qué se reutiliza y qué se reemplaza
+
+| Se conserva | Se reemplaza |
+|---|---|
+| KeyFlow teclas→celda | `reach` (eje por bits de dirección) |
+| `RecordedTimeline` / `Z80Replay` para correr pasadas | `copyGap`, `sizeOfTheSquares`, cierre de caja en `copiedToTheBitmap` |
+| `MovedByKeys`, `ScreenAxis`, `RoomCell` como consumidores | la travesía celda→pantalla por taint de dirección |
+| `LandedLine` (consume cajas, ahora exactas) | |
+| Spec256 `LockstepZ80`, `Alignment` (T), `Rules` como modelo/código de la sombra | |
+
+## Casos pasados que resolvería
+
+| Juego | Problema de hoy | Pasada que lo arregla |
+|---|---|---|
+| Draconus | LDI desenrollado sin gap repetido (punto 2) | 1: el valor llega igual |
+| Switchblade | buffer de filas de 30 (punto 1) | 1: no mira layout de dirección |
+| Saboteur | posiciones empaquetadas | 3 ajuste de valor + 4/5 |
+| Three Weeks | (ver notas del caso) | 1+2 ❓ confirmar qué fallaba |
+| Renegade | (ver notas del caso) | 1+2 ❓ confirmar qué fallaba |
+| Borde de cuadro | caja partida (punto 8) | 1: caja por cuadro de pantalla, no por "pasada" de copia |
+
+## Lecciones de Spec256 sobre merge de fuentes
+- OR/AND/XOR "nivelados": un byte resultado se queda con **una** fuente (la del sprite), no la unión. Evita el sobre-teñido de `union` (punto 6).
+- Tablas se leen por valor (dirección de la máquina, `Rules#readingWhereTheMachineReads`): la etiqueta del índice no contamina el dato leído.
+- Máscaras AND que borran: la etiqueta sobrevive solo donde el sprite tiñe. Sirve igual para la caja.
+
+## Riesgos ❓
+- **Sprites comprimidos o generados**: si el gráfico se descomprime a un buffer al entrar a la sala, la zona que llega es el buffer, no el original. Probablemente alcanza (la caja es la misma), pero la pasada 1 debe correr después de la descompresión.
+- **Merges**: sprite sobre fondo con OR/XOR; ¿una etiqueta por byte alcanza o hace falta prioridad?
+- **Scroll/cámara**: la caja se mueve por scroll aunque el jugador quede quieto; el ajuste de valor tiene que admitir "X − cámara".
+- **Costo**: bisección × replays completos. ¿Cuántas pasadas por juego? ¿Se puede hacer multietiqueta (64 bits por byte, como `PLACES`) para bajar pasadas?
+- **Dataflow hacia atrás**: verificado qué hay. `Tracer` guarda un grafo **estático por sitio** (`edges`, `cfg`, `lastWriterMem`, `ioSites` "roots for backward slicing", Tracer l.241) y `TrackLog` un log rodante de 1M entradas solo para celdas vigiladas. **No hay traza dinámica por instancia**: un slice por cuadro (qué valor de qué celda en *esta* escritura) hay que agregarlo, o resolverlo por cambios (pasada 4).
+
+## Preguntas abiertas
+- Pasada 1: ¿bisección pura o etiquetas por página de 256 y luego bisección?
+- ¿El ajuste de valor usa la caja del sprite o su esquina de anclaje (sprites con frames de distinto ancho)?
+- Three Weeks / Renegade: falta anotar qué falló exactamente para saber si esta cadena lo cubre.
+- ¿Pasadas 1–2 reemplazan `OnScreenPairs` o lo alimentan?
+
+## Resultados del prototipo
+Prototipo corriendo en `~/detodo/spectrum/investigacion/tools/sombra-zonas/`. Resultados en `RESULTADOS.md` de esa carpeta cuando termine. Pendiente volcar acá.
+
+---
+
+## Decisiones
+- 2026-12-21 — No inyectar teclas: alcanzan las del RZX; inyectar solo si un caso concreto lo pide (grabación corta, enemigo espejo).
+- 2026-12-21 — Se conserva la mitad teclas→celda de KeyFlow; se reemplaza solo el puente celda→pantalla.
+- 2026-12-21 — Arreglar antes de cambiar: la sombra entra donde el taint actual está agotado (layout de direcciones), no lo tira entero.
+
+## Cementerio
+- 8 Z80 seguidores como Spec256 → no hace falta: una sola sombra de etiquetas da lo mismo para "qué llegó a pantalla".
+- Puente celda→pantalla por bits de dirección (`reach`) → cada layout es un caso nuevo; reemplazado por ajuste de valor sobre caja exacta.
