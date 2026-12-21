@@ -29,7 +29,10 @@ import com.fpetrola.oozx.speccy.modules.memory.SpectrumMemory;
 import com.fpetrola.oozx.speccy.modules.z80.Processors;
 import com.fpetrola.oozx.speccy.peripherals.AbstractPeripheral;
 import com.fpetrola.oozx.speccy.peripherals.FilesOfItsOwn;
+import com.fpetrola.oozx.speccy.modules.z80.Cpu;
 import com.google.inject.Inject;
+import com.google.inject.Provider;
+import dev.plugdesk.app.Configuration;
 import com.google.inject.Singleton;
 
 import com.fpetrola.oozx.formats.SnapshotFormat;
@@ -93,6 +96,8 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    */
   private static final double FITS = 0.5;
   private static final String BY_NAME = "colours by the game's name", NONE = "no colours for this game";
+  /** Where the window's choices are kept between sessions. */
+  public static final String SETTINGS = "spec256";
 
   private final Planes planes;
   private final Processors processors;
@@ -120,11 +125,27 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private File cameFrom;
   /** Each game and copy whose colours did not fit, told once for as long as this lasts rather than at every load. */
   private final java.util.Set<String> toldTheyDoNotFit = new java.util.HashSet<>();
+  /** Colours turned off from the window: every game plays as a plain Spectrum, on the machine's own processor. */
+  private boolean colourless;
+  private final Provider<Cpu> cpu;
+  /** R as the nine had it when they hand the machine back, for the processor that takes it. */
+  private Integer refreshAtTheChange;
 
   @Inject
   public Spec256Peripheral(Planes planes, Processors processors, Spec256Core nine, Display display, SpectrumMemory banks,
-                           Alignment alignment, Rules rules) {
+                           Alignment alignment, Rules rules, Provider<Cpu> cpu) {
     super(List.of());
+    this.cpu = cpu;
+    // TEMPORARY WORKAROUND for a bug in the oozx core: Processors.runOn -> State.takeFrom -> setRegisters sets bit 7
+    // of R when the machine goes from the OOP core (the nine's) to Generated, so a game that reads R would go another
+    // way than on a machine that never had colours. R is put back as the nine left it. Remove this listener, the
+    // Provider<Cpu> and refreshAtTheChange once the core keeps R across a change of processor.
+    // Both this and over() run on the machine's loop thread: the change is made by a loop.later of Processors.use.
+    processors.onChanged(() -> {
+      Integer r = refreshAtTheChange;
+      refreshAtTheChange = null;
+      if (r != null) cpu.get().getOoz80().getState().getRegisterR().write(r);
+    });
     this.planes = planes;
     this.processors = processors;
     this.nine = nine;
@@ -163,6 +184,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     byte[] asThePersonLeftThem = again && playing != null && !itsOwnRules ? rules.said() : null;
     over();
     cameFrom(null, NONE);
+    if (colourless) return;
     Map<String, byte[]> carried = SnapshotFormat.carriedBy(new File(url));
     Function<String, byte[]> own = besideOf(url, carried);
     File byName = withTheSameName(url, "." + COLOURS);
@@ -292,6 +314,38 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     take(loaded, file, true, itsOwnRules);
   }
 
+  /** Whether colours are off, which a new machine reads from the settings. */
+  public boolean isColourless() {
+    return colourless;
+  }
+
+  /**
+   * Colours off or on. Off, the game playing goes back to the machine's own processor at once - the eight followers
+   * stop, the machine stays where it is, a recording goes on in step - and none loaded after it takes any. On again,
+   * the game playing takes its colours as a chosen file is laid on it, from where the machine is; a recording takes
+   * them where it starts. What the settings put in when a machine is made too, with nothing loaded yet.
+   */
+  public void setColourless(boolean off) {
+    boolean was = colourless;
+    colourless = off;
+    if (was == off || loaded == null) return;
+    if (off) {
+      over();
+      cameFrom(null, NONE);
+    } else if (aRecording(loaded)) {
+      TellsThePerson.that("A recording is playing: the colours come back where the recording starts, not in the middle of it");
+    } else {
+      take(loaded, chosen == null ? null : stillTheChosenOnes(), true, false);
+    }
+  }
+
+  /** Keeps colours off or on for the machines made after this, in the settings file, as their settings read it. */
+  public void remember(boolean off) {
+    Configuration settings = Configuration.shared();
+    settings.setValue(SETTINGS, "colourless", off);
+    settings.save();
+  }
+
   /** The chosen file as it is now; gone or changed, the person is told and the game's name decides again. */
   private Function<String, byte[]> stillTheChosenOnes() {
     Function<String, byte[]> file = coloursIn(chosen, "%s, the colours chosen, cannot be read any more (%s): the ones by the game's name instead",
@@ -418,6 +472,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * copy of the same game, or none at all.
    */
   public String coloursSaid() {
+    if (colourless) return "colours off";
     if (chosen != null) return "colours from " + chosen.getName();
     return loaded == null ? BY_NAME : cameFromSaid;
   }
@@ -728,6 +783,9 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   /** Back to the processor the machine was on, and the room the colours took given back. */
   private void over() {
     if (wasOn == null) return;
+    // only where the change will really happen, or it would be left for another change later (see the workaround above)
+    boolean aChange = Spec256Core.NAME.equals(processors.current()) && !Spec256Core.NAME.equals(wasOn) && cpu.get().getOoz80() != null;
+    refreshAtTheChange = aChange ? cpu.get().getOoz80().getState().getRegisterR().read() : null;
     processors.use(wasOn);
     wasOn = null;
     playing = null;

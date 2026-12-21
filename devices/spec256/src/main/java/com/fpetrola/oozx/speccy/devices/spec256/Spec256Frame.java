@@ -48,6 +48,9 @@ public class Spec256Frame extends MachineFrame {
   private final JLabel from = new JLabel();
   private final JButton choose = new JButton("Colours file...");
   private final JButton byName = new JButton("By name");
+  private final JCheckBox colourless = new JCheckBox("No colours");
+  /** What the box asked for and the machine has not done yet - it waits while paused - so the box keeps showing it. */
+  private Boolean colourlessAsked;
   private final JLabel[] swatches = new JLabel[256];
   private final Timer refresh = new Timer(REFRESH_MILLIS, e -> refresh());
 
@@ -105,6 +108,23 @@ public class Spec256Frame extends MachineFrame {
       Spec256Peripheral game = gameOn(on);
       if (game != null) on.loop.later(() -> game.colouredBy(null));
     });
+    colourless.setToolTipText("<html><b>Plays as a plain Spectrum</b>, at full speed: the game playing drops its colours and the eight<br>"
+        + "processors that follow it, keeping where it is, and none loaded after takes any - kept for the next time.<br>"
+        + "Off again, the game playing takes its colours from where it is.</html>");
+    colourless.addActionListener(e -> {
+      Speccy on = machine();
+      Spec256Peripheral game = gameOn(on);
+      boolean off = colourless.isSelected();
+      if (game == null) return;
+      game.remember(off);
+      colourlessAsked = off;
+      on.loop.later(() -> {
+        game.setColourless(off);
+        SwingUtilities.invokeLater(() -> {
+          if (Boolean.valueOf(off).equals(colourlessAsked)) colourlessAsked = null;
+        });
+      });
+    });
     previous.addActionListener(e -> show(-1));
     next.addActionListener(e -> show(1));
 
@@ -113,7 +133,7 @@ public class Spec256Frame extends MachineFrame {
     top.add(said);
 
     JPanel bottom = new JPanel(new GridLayout(4, 1));
-    bottom.add(inARow(choose, byName, from));
+    bottom.add(inARow(colourless, choose, byName, from));
     bottom.add(inARow(colourful));
     bottom.add(inARow(reads));
     bottom.add(inARow(new JLabel("takes"), taken, under, previous, next));
@@ -194,6 +214,8 @@ public class Spec256Frame extends MachineFrame {
     Spec256Peripheral game = game();
     choose.setEnabled(game != null);
     byName.setEnabled(game != null && game.colouredBy() != null);
+    colourless.setEnabled(game != null);
+    if (game != null && colourlessAsked == null) colourless.setSelected(game.isColourless());
     String colours = game == null ? "colours by the game's name" : game.coloursSaid();
     // a change of colours is made between frames, so while paused it waits for the machine to run again
     boolean paused = machine() != null && machine().loop.isPaused();

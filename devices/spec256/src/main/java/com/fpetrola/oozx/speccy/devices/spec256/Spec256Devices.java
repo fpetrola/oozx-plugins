@@ -32,6 +32,7 @@ import com.google.inject.multibindings.Multibinder;
 public class Spec256Devices extends AbstractModule implements Extension {
   protected void configure() {
     Multibinder.newSetBinder(binder(), Core.class).addBinding().to(Spec256Core.class);
+    com.fpetrola.oozx.config.Settings.mirror(binder(), Spec256Peripheral.SETTINGS, Spec256Peripheral.class, "colourless");
   }
 
   @Override
