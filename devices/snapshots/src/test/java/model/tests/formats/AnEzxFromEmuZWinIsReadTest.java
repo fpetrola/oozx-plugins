@@ -107,4 +107,30 @@ class AnEzxFromEmuZWinIsReadTest {
     assertTrue(java.util.Arrays.equals(Files.readAllBytes(SPEC256_GAMES.resolve("Bruce Lee/brucelee256.B00")), carried.get("b00")),
         "the same picture the game keeps beside it");
   }
+
+  /**
+   * Gun Runner was saved locked to 48K with bank 7 at the top, not bank 0: what a 48K has from 0xc000 is bank 7, where it
+   * stopped (at 0xddbe), and bank 0 is empty. Read as bank 0 the game runs into nothing and the ROM starts again.
+   */
+  @Test
+  void aFortyEightLockedWithAnotherBankAtTheTopHasThatBank() throws Exception {
+    Path ezx = SPEC256_GAMES.resolve("Gun Runner/gunRUNNER.ezx");
+    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(ezx), "needs the Spec256 games");
+    byte[] ram = new EzxFormat().ram(Files.readAllBytes(ezx)).orElseThrow();
+    assertEquals(3 * 16384, ram.length);
+    for (int third = 0; third < 3; third++) {
+      int from = third * 16384;
+      assertTrue(java.util.stream.IntStream.range(from, from + 16384).anyMatch(k -> ram[k] != 0), "an empty bank among the three");
+    }
+  }
+
+  /** And its colours from 0xc000 are those of bank 7, the one it has there. */
+  @Test
+  void theColoursAtTheTopOfAFortyEightAreThoseOfItsBank() throws Exception {
+    Path ezx = SPEC256_GAMES.resolve("Gun Runner/gunRUNNER.ezx");
+    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(ezx), "needs the Spec256 games");
+    byte[] gfx = new EzxFormat().carried(Files.readAllBytes(ezx)).get("gfx");
+    byte[] top = java.util.Arrays.copyOfRange(gfx, 2 * 8 * 16384, 3 * 8 * 16384);
+    assertTrue(java.util.stream.IntStream.range(0, top.length).anyMatch(k -> top[k] != 0), "no colours from 0xc000");
+  }
 }

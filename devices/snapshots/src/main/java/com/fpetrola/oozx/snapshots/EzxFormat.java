@@ -84,9 +84,22 @@ public final class EzxFormat extends DeclaredFormat implements SnapshotFormat {
       .on(Paging128.class, PAGING).on(SpectrumMemory.class, RAM)
       .quiet(Quiet.PARTS);
 
-  /** Locked to 48K: the banks a 48K has are read, and the other five are passed over. */
-  static final Shape FORTY_EIGHT = Shape.of(MachineTypes.SPECTRUM48K, ROMS, Pages.of(0), Fixed.of("bank 1", BANK),
-      Pages.of(2), Fixed.of("banks 3 and 4", 2 * BANK), Pages.of(5), Fixed.of("banks 6 and 7", 2 * BANK), STATE);
+  /**
+   * Locked to 48K: the banks a 48K has are read, and the other five are passed over. Which is at 0xc000 is the one the
+   * port had at the top when it was locked, not always bank 0: Gun Runner and Cybernoid II were saved with bank 7 there.
+   */
+  static final Shape[] FORTY_EIGHT = new Shape[8];
+
+  static {
+    for (int top = 0; top < 8; top++) {
+      List<com.fpetrola.oozx.formats.Region> regions = new java.util.ArrayList<>(List.of(ROMS));
+      for (int bank = 0; bank < 8; bank++)
+        regions.add(bank == 5 || bank == 2 ? Pages.of(bank) : bank == top ? Pages.of(0) : Fixed.of("bank " + bank, BANK));
+      regions.add(STATE);
+      FORTY_EIGHT[top] = Shape.of(MachineTypes.SPECTRUM48K, regions.toArray(com.fpetrola.oozx.formats.Region[]::new));
+    }
+  }
+
   static final Shape ONE_TWENTY_EIGHT = Shape.of(MachineTypes.SPECTRUM128K, ROMS, Pages.of(0, 1, 2, 3, 4, 5, 6, 7), STATE);
 
   @Override
@@ -136,7 +149,7 @@ public final class EzxFormat extends DeclaredFormat implements SnapshotFormat {
       at += 8 + length;
     }
     if (banks.isEmpty()) return carried;
-    int top = whole[LOCK] != 0 ? 0 : whole[LOCK + 38] & 7;
+    int top = whole[LOCK] != 0 ? whole[LOCK + 37] & 7 : whole[LOCK + 38] & 7;
     ByteArrayOutputStream colours = new ByteArrayOutputStream();
     for (int bank : new int[]{5, 2, top}) colours.writeBytes(banks.getOrDefault(bank, new byte[COLOURS_OF_A_BANK]));
     carried.put("gfx", colours.toByteArray());
@@ -167,12 +180,12 @@ public final class EzxFormat extends DeclaredFormat implements SnapshotFormat {
   @Override
   protected Shape shapeOf(Cursor peek) {
     if (peek.length() < LOCK + STATE.length()) throw new Refused("an EZX of " + peek.length() + " bytes");
-    return peek.u8At(LOCK) != 0 ? FORTY_EIGHT : ONE_TWENTY_EIGHT;
+    return peek.u8At(LOCK) != 0 ? FORTY_EIGHT[peek.u8At(LOCK + 37) & 7] : ONE_TWENTY_EIGHT;
   }
 
   @Override
   protected Shape shapeFor(SpectrumMachine machine) {
-    return FORTY_EIGHT;
+    return FORTY_EIGHT[0];
   }
 
   @Override

@@ -10,7 +10,7 @@
 |---|---|---|
 | F0 | Arnés de regresión: la sonda pasa a pruebas del repo con huellas del par propio | ✅ Aprobada y commiteada |
 | F1 | Reconciliar colores ajenos (elegidos, otra copia) con pantalla y bytes sin dibujo de la máquina | 🔄 En curso |
-| F2 | Gun Runner: EzxFormat lee bien el `.ezx` | 🔄 En curso |
+| F2 | Gun Runner: EzxFormat lee bien el `.ezx` | ✅ Aprobada y commiteada |
 | F3a | Letra T en Alignment (o sacarla del tooltip) | ⬜ Pendiente |
 | F3b | BkOverFF por defecto, solo si la medida lo justifica | ⬜ Pendiente |
 | F3c | UpMixChgBright y otras claves cfg usadas | ⬜ Pendiente |
@@ -24,3 +24,7 @@
 
 ## Aprobación
 Aprobado por Dodo (2026-12-21) por encargo de Fernando, que pidió ejecutar este plan de forma autónoma. Se arranca con F0 y F2 en paralelo.
+
+## Seguimiento (revisión de F2)
+- 128K: carried() toma el banco de arriba de LOCK+38 (byte de pantalla); Port7ffd usa +37 como banco. Probablemente debería ser +37; ningún .ezx de 128K de la colección lo decide (los dos tienen 0). Para Fernando.
+- Ver a Gun Runner jugando con colores (no se vio en pantalla).
