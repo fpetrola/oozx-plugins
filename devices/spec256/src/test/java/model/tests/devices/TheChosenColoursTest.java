@@ -282,6 +282,73 @@ class TheChosenColoursTest extends MachineTest {
     assertEquals(0x22, firstByte(), "from where the recording starts");
   }
 
+  private Path exolonEzx() throws IOException {
+    Path exolon = where.resolve("chosen").resolve("exolon.ezx");
+    Files.createDirectories(exolon.getParent());
+    Files.copy(Path.of("../snapshots/src/test/resources/ezx/exolon.ezx"), exolon);
+    return exolon;
+  }
+
+  @Test
+  void aChosenEzxColoursTheGameWithWhatItCarries() throws IOException {
+    machine();
+    load(snapshot("plain"));
+    Path exolon = exolonEzx();
+
+    List<String> said = saying(() -> session().colouredBy(exolon.toFile()));
+
+    assertEquals(List.of(), said);
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals(exolon.toFile(), session().colouredBy());
+    assertArrayEquals(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), session().files().get("gfx"));
+  }
+
+  @Test
+  void aChosenSnapshotThatCarriesNoColoursIsToldAndThePreviousColoursStay() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    load(snapshot("game"));
+    String other = snapshot("other");
+
+    List<String> said = saying(() -> session().colouredBy(new File(other)));
+
+    assertEquals(1, said.size(), "told: " + said);
+    assertNull(session().colouredBy());
+    assertEquals(0x11, firstByte());
+  }
+
+  @Test
+  void whatTheChosenFileBringsComesAlong() throws IOException {
+    machine();
+    colours("other.gfx", 0x22);
+    Files.write(where.resolve("other.cfg"), "BkOverFF=1".getBytes());
+    Files.write(where.resolve("other.b00"), new byte[320 * 200]);
+    byte[] then = new byte[64];
+    java.util.Arrays.fill(then, (byte) 0x5a);
+    Files.write(where.resolve("other.regs"), then);
+    Files.write(where.resolve("game.cfg"), "BkOverFF=0".getBytes());
+    session().colouredBy(where.resolve("other.gfx").toFile());
+
+    load(snapshot("game"));
+
+    assertTrue(new String(session().files().get("cfg")).contains("BkOverFF=1"), "its cfg");
+    assertTrue(session().files().containsKey("b00"), "its backgrounds");
+    assertFalse(java.util.Arrays.equals(then, session().files().get("regs")), "never its registers");
+  }
+
+  @Test
+  void aChosenEzxStillColoursTheNextLoad() throws IOException {
+    machine();
+    Path exolon = exolonEzx();
+    session().colouredBy(exolon.toFile());
+
+    List<String> said = saying(() -> load(snapshotQuietly("plain")));
+
+    assertEquals(List.of(), said);
+    assertEquals("Spec256", speccy.processors.current());
+    assertEquals("exolon.ezx", session().playing());
+  }
+
   private String snapshotQuietly(String name) {
     try {
       return snapshot(name);

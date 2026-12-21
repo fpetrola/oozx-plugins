@@ -96,8 +96,8 @@ public class Spec256Frame extends MachineFrame {
       }
       refresh();
     });
-    choose.setToolTipText("<html><b>Colours from a file of your choosing</b><br>A .gfx for this game and the ones loaded after it,<br>"
-        + "over the one with the game's name beside the snapshot. A bank's, the ROM's<br>and the pictures under the screen still come by name.</html>");
+    choose.setToolTipText("<html><b>Colours from a file of your choosing</b><br>A .gfx, or a snapshot that carries colours (.ezx, .szx),<br>"
+        + "for this game and the ones loaded after it, over the ones by the game's name.<br>What comes with them - a bank's, the ROM's, the .cfg and the pictures<br>under the screen - comes along; what it lacks still comes by name.</html>");
     choose.addActionListener(e -> choose());
     byName.setToolTipText("Back to the .gfx with the game's name beside the snapshot");
     byName.addActionListener(e -> {
@@ -169,7 +169,7 @@ public class Spec256Frame extends MachineFrame {
     Spec256Peripheral game = gameOn(on);
     if (game == null) return;
     JFileChooser chooser = new JFileChooser(game.colouredBy() != null ? game.colouredBy() : game.loadedFrom());
-    chooser.setFileFilter(new FileNameExtensionFilter("Spec256 colours (*.gfx)", "gfx"));
+    chooser.setFileFilter(new FileNameExtensionFilter("Spec256 colours or a snapshot carrying them (gfx, ezx, szx)", "gfx", "ezx", "szx"));
     if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
     java.io.File picked = chooser.getSelectedFile();
     // on the machine's own thread, between frames: the timer shows it once it is done

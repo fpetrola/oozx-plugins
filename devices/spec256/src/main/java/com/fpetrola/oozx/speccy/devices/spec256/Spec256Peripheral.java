@@ -144,9 +144,9 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * as copies of the machine as it is now and whatever the person set in the window stays, rather than what the
    * snapshot and its file said when it came.
    */
-  private void take(String url, byte[] chosenColours, boolean again) {
-    Function<String, byte[]> beside = besideOf(url);
-    byte[] colours = chosenColours != null ? chosenColours : beside.apply(COLOURS);
+  private void take(String url, Function<String, byte[]> chosenOnes, boolean again) {
+    Function<String, byte[]> beside = chosenOnes == null ? besideOf(url) : over(chosenOnes, besideOf(url));
+    byte[] colours = beside.apply(COLOURS);
     byte[] asThePersonLeftThem = again && playing != null ? rules.said() : null;
     over();
     if (colours == null) return;
@@ -237,11 +237,13 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   /**
    * Colours for the game from a file the person picks, over whatever is beside the snapshot or carried in it, for
    * the game loaded now - laid on it at once - and every one after it, until nothing is chosen and the name decides
-   * again. Only the game's colours: a bank's, the ROM's and the pictures under the screen are still the ones named
-   * after the game. A file that cannot be read or is not a game's colours is told and changes nothing.
+   * again. The file is a game's colours or a snapshot that carries them, such as an {@code .ezx}, and what goes with
+   * them comes along - a bank's, the ROM's, what it says and the pictures under the screen - where it has them, the
+   * game's own where it has not. Never which game it is nor its followers' registers, which belong to that snapshot.
+   * A file that cannot be read or carries no game's colours is told and changes nothing.
    */
   public void colouredBy(File colours) {
-    byte[] file = null;
+    Function<String, byte[]> file = null;
     if (colours != null) {
       file = coloursIn(colours, "%s cannot be read for a game's colours: %s", "%s is not a game's colours: they are %d bytes, and it is %d");
       if (file == null) return;
@@ -256,26 +258,48 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   }
 
   /** The chosen file as it is now; gone or changed, the person is told and the game's name decides again. */
-  private byte[] stillTheChosenOnes() {
-    byte[] file = coloursIn(chosen, "%s, the colours chosen, cannot be read any more (%s): the ones by the game's name instead",
+  private Function<String, byte[]> stillTheChosenOnes() {
+    Function<String, byte[]> file = coloursIn(chosen, "%s, the colours chosen, cannot be read any more (%s): the ones by the game's name instead",
         "%s, the colours chosen, is not a game's colours any more: they are %d bytes, and it is %d. The ones by the game's name instead");
     if (file == null) chosen = null;
     return file;
   }
 
-  private static byte[] coloursIn(File colours, String unreadable, String wrongSize) {
-    byte[] file;
-    try {
-      file = Files.readAllBytes(colours.toPath());
-    } catch (IOException notThere) {
-      TellsThePerson.that(unreadable.formatted(colours, notThere.getMessage()));
-      return null;
+  /**
+   * What a chosen file brings, by the same endings as what is beside a game: a snapshot that carries colours brings
+   * what it carries, and a file of colours itself brings the files of its own name. Only the colours are checked
+   * here, the part that makes it a game's colours at all.
+   */
+  private static Function<String, byte[]> coloursIn(File colours, String unreadable, String wrongSize) {
+    Map<String, byte[]> carried = SnapshotFormat.carriedBy(colours);
+    byte[] file = carried.get(COLOURS);
+    if (file == null) {
+      try {
+        file = Files.readAllBytes(colours.toPath());
+      } catch (IOException notThere) {
+        TellsThePerson.that(unreadable.formatted(colours, notThere.getMessage()));
+        return null;
+      }
     }
     if (file.length != Planes.LENGTH) {
       TellsThePerson.that(wrongSize.formatted(colours, Planes.LENGTH, file.length));
       return null;
     }
-    return file;
+    byte[] theColours = file;
+    Function<String, byte[]> beside = besideOf(colours.getPath());
+    return ending -> switch (ending) {
+      case COLOURS -> theColours;
+      case NAME, REGISTERS -> null; // which game and where its followers were belong to that snapshot, not the one loaded
+      default -> beside.apply(ending);
+    };
+  }
+
+  /** What the first has, and what it has not from the second. */
+  private static Function<String, byte[]> over(Function<String, byte[]> first, Function<String, byte[]> second) {
+    return ending -> {
+      byte[] there = first.apply(ending);
+      return there != null ? there : second.apply(ending);
+    };
   }
 
   /** A recording is opened by its own name, and puts its colours on from where it starts every time it does. */

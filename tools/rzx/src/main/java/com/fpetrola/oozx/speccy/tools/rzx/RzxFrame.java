@@ -443,7 +443,7 @@ public class RzxFrame extends MachineFrame implements Opens {
   private void chooseColours() {
     if (session == null) return;
     Widgets.openFile(this, "Associate Colours",
-        new javax.swing.filechooser.FileNameExtensionFilter("Colours or snapshot (gfx, sna, z80, szx)", "gfx", "sna", "z80", "szx"),
+        new javax.swing.filechooser.FileNameExtensionFilter("Colours or snapshot (gfx, ezx, sna, z80, szx)", "gfx", "ezx", "sna", "z80", "szx"),
         chosen -> {
           RzxSession current = session;
           if (current == null) return;
