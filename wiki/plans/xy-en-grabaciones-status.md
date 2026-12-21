@@ -14,7 +14,7 @@
 | G0 | Base y herramientas: sondas a un lugar que dure, medir 34 + 3 con HEAD | ✅ Hecha: herramientas en `investigacion/tools/mapas/sala/grabaciones/`, base `g0-teclas` |
 | G1 | Abrir la grabación con la instantánea afuera (Saboteur 2, 8 de 9) | ✅ Commit 8237bda |
 | G2 | La regrabación de `RzxRecorder` repite exacto (fetch por cuadro) | ✅ Commits 15691e9 y 580c6a8; medida completa (34 + 3) igual a G0 |
-| G3 | `MovedByKeys.rowWidth` lee con signo (Saboteur 2 por las teclas) | 🔄 Saboteur 2 bien (96D3/96D4); midiendo, 30 de 34 iguales |
+| G3 | `MovedByKeys.rowWidth` lee con signo (Saboteur 2 por las teclas) | 🔄 En revisión: Saboteur 2 bien (96D3/96D4); 34 de 34 iguales a G0 |
 | G4 | Desempate de `OnScreenPairs.Pair.wins` (Saboteur 2, la Y no pasa a 664E) | 🔄 Regla: pierde la celda que cambia sobre todo en redibujados; volcando ~15 de 37 |
 | G5 | El reloj es el paso del juego, no la lectura de cada cuadro (Game Over) | ⬜ Pendiente |
 | G6 | Avalon: por qué da PROVEN falso al principio y tarda 10000 tics | ⬜ Pendiente |
