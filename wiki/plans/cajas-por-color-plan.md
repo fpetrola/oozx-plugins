@@ -92,6 +92,34 @@ Política: primero arreglar lo existente. KeyFlow no se saca: esto es una fuente
 ### Fase 6: medición
 - Primero los 6 juegos problema. Después un set corto (unos 10 a 15 juegos), no horas de corrida.
 - Tabla de aciertos y tiempos, comparada con la línea base.
+- **Medido (2026-12-22, sin Fernando).** Como lo pide LiveMap: RAM entera en 48 zonas de 1 KB, 1 hilo, cuadros 1500-2500 (`FIRST` y tramo de hoy); sin KeyFlow (keyWritten vacío) y con KeyFlow (las celdas `teclas:leidas` de cc0). Datos en `investigacion/tools/mapas/sala/resultados/cc6/` (`resumen.tsv`; `t` = sin KeyFlow, `k` = con KeyFlow, `d` = 3000-5000, `j0/j1/t05/m16` = perillas).
+
+| juego | verdad | color X/Y | empates x/y | seg | coincide con el mapa (Vivo) | contra hoy |
+|---|---|---|---|---|---|---|
+| Saboteur | 9C41/9C40 | 5C01!/7138! (etiqueta equivocada, 11 pasos) | 8/8 | 60 | no | peor |
+| Switchblade | 5D01/5D00 | 5D2A(=)/6071!; con KeyFlow 5D01/5D00 | 2/8 | 95 | no (Vivo 6646!/602C!) | mejor con KeyFlow |
+| Three Weeks | 6CB6/6CB7 | 6CB6/6CB7 | 2/8 | 108 | X sí, Y no (6CC0!) | mejor |
+| Draconus | ED80/ED81 | ED80/ED81 | 2/2 | 110 | no (Vivo 63BD/63BC, la copia) | mejor |
+| Renegade | BF0F/BF10 | -/BF00! (KeyFlow no dice) | 0/5 | 156 | no | peor; en 3000-5000 BF0F/BF10 (mejor) |
+| Saboteur 2 | 96D3/96D4 | ninguna | - | 57 | - | peor |
+| Abu Simbel | 976E/9786 | ninguna | - | 70 | - | peor |
+| Exolon | 82F5/82F6 | 82F5/82F7!; con KeyFlow 82F5/82F6 | 1/8 | 80 | sí con KeyFlow | igual |
+| Jack the Nipper II | 88E2/88E3 | 88E2/88E3 | 1/1 | 71 | Y sí, X no (BDED!) | mejor |
+| JSW | 85D3/85CF | ninguna | - | 53 | - | peor |
+| King's Valley | F275/F273 | F275/F243!; con KeyFlow F275/F273 | 3/3 | 92 | no (Vivo F181!/F180!) | mejor con KeyFlow |
+
+Con KeyFlow (como lo corre LiveMap): 6 de 11 bien en los dos ejes (Switchblade, Three Weeks, Draconus, Exolon, Jack, King's Valley), 5 mal o sin respuesta. Vivo acierta 3 (Saboteur, Exolon, JSW). Teclas (cc0) acierta 10 de 11; el color no le gana a Teclas en ninguno.
+
+- **Fallas y causas (no hay arreglo genérico chico; solo se documenta, el código no cambió):**
+  - Sin respuesta (Saboteur 2, Abu Simbel, JSW, también en 3000-5000): ninguna etiqueta sigue las teclas (Abu Simbel: la mejor, D400, 0,43 de 190 pasos; Saboteur 2 y JSW, ninguna ≥ 0,4). Lo más probable: etiquetas mezcladas (la zona de 1 KB tiene el dibujo del jugador y el de enemigos u otro objeto, la caja junta las dos). Lo resuelven la bisección (pendiente) o la etiqueta por momento de lectura (idea de Fernando).
+  - Etiqueta equivocada con pocos pasos (Saboteur 1500-2500: FC00, 0,91 de 11 pasos; el jugador casi no se mueve en ese tramo). `Agreement.beats` mira primero la proporción; con 8 pasos mínimos una etiqueta casi quieta gana. En 3000-5000 sale bien la etiqueta (EC00, 0,85 de 382) y Y = 9C40.
+  - Celda en columnas (Saboteur X, 3000-5000): 9C41 ajusta solo 0,41 a 8v+15 (con ±2 px; la posición fina está en otra celda), queda bajo `LEAST`. Un arreglo sería tolerancia de una unidad para escala 8, pero `PixelLines` lo comparte `ScreenAxis` (cambiaría el mapa): no se tocó.
+  - Scroll / pocos cuadros (Renegade 1500-2500: 366 cuadros con caja, mejor X 0,60): en 3000-5000 sale BF0F/BF10.
+  - Desempate de Y sin KeyFlow (Switchblade, Exolon, King's Valley, Renegade): la verdad está en los empates pero "cambia primero"/"sigue siempre" eligen otra. Con KeyFlow (regla 1) sale bien.
+- **Perillas:** `TIE` 0,05 y `MOST_TIES` 16 no arreglan ninguna (16 empeora Switchblade Y: 5B50). Jitter 0 rompe Draconus Y (63BC); 1 y 2 dan lo mismo en los 11. `LEAST` 0,7 solo importa en Saboteur X (0,41). Tramo: 2000 cuadros desde 3000 arreglan Renegade y la etiqueta de Saboteur; `FIRST` 1500 con 1000 cuadros es corto para los juegos lentos.
+- **Vaivén con sprites lentos (Renegade, Saboteur 2, Switchblade):** jitter 0/1/2 no cambia ninguno de los tres; sus fallas vienen de otro lado (arriba). No se ve daño del margen de 2 px.
+- **Costo:** 53-156 s por juego (1000 cuadros, RAM entera); con caché de cajas, 2-9 s.
+- **Recomendación (decisión para Fernando):** el mapa **no** adopta la elección por color en general. Sí cuando: (a) el color responde con KeyFlow dentro de los empates del eje (regla 1 aplicada) y (b) Vivo elige una celda que está entre los empates del color pero no es la elegida (copia: Draconus 63BD, Three Weeks 6CC0) o Vivo no tiene línea. Con eso se ganan Draconus, Three Weeks, Jack, Switchblade y King's Valley sin perder ninguno de los medidos. Sin KeyFlow, solo registrar. Antes de más: subir el tramo a 2000 cuadros (o desde 3000) y exigir más pasos o pesar la proporción por los pasos en `Agreement.beats`; después bisección o etiqueta por momento de lectura para las mezcladas.
 
 ### Fase 7 (opcional)
 - Seguidores en la CPU generada, a partir de `spec256-cpu-generado-analisis.md`.
