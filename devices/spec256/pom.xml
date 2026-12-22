@@ -36,5 +36,18 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- What the tags make is given as that library's boxes by tag (com.fpetrola.z80.method.colour). -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>zx-map-techniques</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- A recording to carry tags through, in the tests: the producer itself only asks for a Recording. -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>rzx</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>
