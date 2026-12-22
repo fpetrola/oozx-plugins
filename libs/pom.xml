@@ -43,6 +43,7 @@
         <module>machine-pictures</module>
         <module>zx-opcodes</module>
         <module>zx-method</module>
+        <module>coloured-boxes</module>
         <module>zx-map-techniques</module>
         <module>zx-trace</module>
     </modules>

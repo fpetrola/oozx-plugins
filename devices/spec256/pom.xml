@@ -42,6 +42,12 @@
             <artifactId>zx-map-techniques</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the role the map asks and Spec256 answers: a plugin both depend on, not a library each carries -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>coloured-boxes</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- A recording to carry tags through: the producer only asks for a Recording, and the boxes by colour answered as a
              role (Spec256ColouredBoxes) open the recording's file, for the live map, which does not know Spec256. -->
         <dependency>

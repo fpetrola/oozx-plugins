@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <!--
+      The plugins' root, not libs: this one is a plugin, and only the root's build makes one.
+    -->
+    <parent>
+        <groupId>com.github.fpetrola.oozx</groupId>
+        <artifactId>oozx-plugins</artifactId>
+        <version>0.1.7</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <artifactId>coloured-boxes</artifactId>
+    <name>Boxes by colour</name>
+    <description>
+        The role colour.ColouredBoxes and what it answers with (BoxesByTag, ZoneTag, Box, Track): asked by the live
+        map, answered by Spec256. A plugin of its own, like device-ide: carried in both in lib/, each plugin's loader
+        made its own class of the role and the map never found Spec256's. Here, one loader has them and both depend on it.
+    </description>
+    <properties>
+        <!-- No extensions, but a plugin: the role and its answer are one class for whoever uses them. -->
+        <crystal.plugin>true</crystal.plugin>
+    </properties>
+    <dependencies>
+        <!-- Only the word a role is marked with; whoever takes zx-map-techniques does not get the framework with it. -->
+        <dependency>
+            <groupId>com.github.fpetrola.crystal-plugins</groupId>
+            <artifactId>framework-api</artifactId>
+            <version>0.1.7</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>

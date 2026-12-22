@@ -31,6 +31,12 @@
             <artifactId>zx-map-techniques</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the role the map asks and Spec256 answers: a plugin both depend on, not a library each carries -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>coloured-boxes</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- the generated core, so the bench makes a whole recording's timeline in seconds -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
@@ -43,6 +49,13 @@
             <groupId>com.github.fpetrola.oozx</groupId>
             <artifactId>device-spec256</artifactId>
             <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the framework that loads the jars, for the test that loads the real ones the way the emulator does -->
+        <dependency>
+            <groupId>com.github.fpetrola.crystal-plugins</groupId>
+            <artifactId>framework-runtime</artifactId>
+            <version>0.1.7</version>
             <scope>test</scope>
         </dependency>
         <!-- the 128K, for the recordings made on one -->
