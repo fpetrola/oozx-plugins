@@ -20,7 +20,6 @@ package com.fpetrola.z80.analysis;
 
 import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.instructions.impl.*;
-import com.fpetrola.z80.instructions.types.AbstractInstruction;
 import com.fpetrola.z80.instructions.types.BlockInstruction;
 import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.instructions.types.RepeatingInstruction;
@@ -39,25 +38,41 @@ public final class TraceListener implements ExecutionListener {
   final Map<Integer, Z80OpcodeInfo> catalog = new HashMap<>();
   final Map<Integer, String> equations = new HashMap<>();
   final Map<Integer, String> methodOf = new HashMap<>();
-  private final Deque<Integer> callStack = new ArrayDeque<>();
-  /** the pc of each live CALL/RST — the caller identity the C1 evidence keys on. */
-  private final Deque<Integer> callSiteStack = new ArrayDeque<>();
+  /** the calls of this frame, followed by the SP: the routine each pc is in and the caller C1 keys on. */
+  private final CallTree calls = new CallTree();
+  private int treeFrame = Integer.MIN_VALUE;
+  /** the reads and screen writes of this frame, each with the invocation that did it. */
+  final FrameAccesses accesses = new FrameAccesses();
+  private final java.util.function.IntSupplier frameIndex;
+  private FrameEnd frameEnd = (frame, calls, accesses) -> {
+  };
+
+  /** told as a frame ends, before its tree and its accesses are forgotten. */
+  public interface FrameEnd {
+    void ended(int frame, CallTree calls, FrameAccesses accesses);
+  }
   final State state;
   private final RZXPlayerIO io;
   private final boolean track;
   final int[] shadowMem = new int[0x10000]; // game memory mirror for TrackLog cell snapshots
   volatile boolean inExecution;
   volatile boolean suppress;
+  /** a block copy or compare: kept out of the Tracer (it hears it whole), but each byte is an access of the frame. */
+  volatile boolean block;
   volatile int curPc = -1;
   volatile int curLen;
   private int prevPc = -1;
   private int lastFrame = -1;
 
   TraceListener(State state, RZXPlayerIO io, boolean track) {
+    this(state, io, track, io == null ? () -> 0 : io::getCurrentFrameIndex);
+  }
+
+  TraceListener(State state, RZXPlayerIO io, boolean track, java.util.function.IntSupplier frameIndex) {
+    this.frameIndex = frameIndex;
     this.state = state;
     this.io = io;
     this.track = track;
-    callStack.push(-1); // replaced by the first executed pc
   }
 
   void initShadow(Memory memory) {
@@ -69,10 +84,17 @@ public final class TraceListener implements ExecutionListener {
   @Override
   public void beforeExecution(Instruction instruction) {
     int pc = state.getPc().read();
-    if (callStack.peek() == -1) {
-      callStack.pop();
-      callStack.push(pc);
+    int frame = frameIndex.getAsInt();
+    if (frame != treeFrame) {
+      if (calls.root() != null)
+        frameEnd.ended(treeFrame, calls, accesses);
+      treeFrame = frame;
+      calls.newFrame();
+      accesses.newFrame();
     }
+    calls.step(pc, state.getRegister(com.fpetrola.z80.registers.RegisterName.SP).read(),
+        instruction.getLength());
+    Tracer.currentCaller = calls.current().callSite();
     boolean continuation = pc == prevPc; // LDIR iteration / HALT re-execution
     prevPc = pc;
     Z80OpcodeInfo info = catalog.computeIfAbsent(pc, k -> Z80OpcodeInfo.of(instruction));
@@ -110,12 +132,13 @@ public final class TraceListener implements ExecutionListener {
         Tracer.compare(pc, datos[dir]);
     }
     suppress = info.suppressMem;
+    block = info.bulk || info.cpBlock;
     curPc = pc;
     curLen = Math.max(1, instruction.getLength());
     inExecution = true;
     if (continuation)
       return;
-    Tracer.currentFrame = io.getCurrentFrameIndex();
+    Tracer.currentFrame = frame;
     if (track) {
       // same ordering contract as the Java runner: FRAME marker (then cell deltas)
       // before the ENTRY that opens the new invocation, path hash per executed pc
@@ -127,7 +150,7 @@ public final class TraceListener implements ExecutionListener {
     }
     Tracer.boundary(pc);
     Tracer.currentPc = pc;
-    methodOf.computeIfAbsent(pc, k -> "$" + callStack.peek());
+    methodOf.computeIfAbsent(pc, k -> "$" + calls.current().routine());
     for (int slot : info.reads)
       Tracer.regRead(slot);
     if (info.push)
@@ -160,23 +183,32 @@ public final class TraceListener implements ExecutionListener {
   public void afterExecution(Instruction instruction) {
     inExecution = false;
     suppress = false;
+    block = false;
     int pc = Tracer.currentPc;
     if (!equations.containsKey(pc))
       equations.put(pc, Z80OpcodeInfo.equation(instruction));
-    // dynamic routine attribution: track CALL/RST/RET
-    // alu marca "no hay siguiente PC" con -1 donde el fork usaba null: mismo significado,
-    // distinto centinela (JR ya hacia setNextPC(-1) explicito en las dos ramas)
-    int next = ((AbstractInstruction) instruction).getNextPC();
-    if ((instruction instanceof Call || instruction instanceof RST) && next != -1) {
-      callStack.push(next);
-      callSiteStack.push(pc);
-      Tracer.currentCaller = pc;
-    } else if (instruction instanceof Ret && next != -1 && callStack.size() > 1) {
-      callStack.pop();
-      if (!callSiteStack.isEmpty())
-        callSiteStack.pop();
-      Tracer.currentCaller = callSiteStack.isEmpty() ? -1 : callSiteStack.peek();
-    }
+  }
+
+  /** who to tell as each frame ends (one at a time; the last one set wins). */
+  public void onFrameEnd(FrameEnd frameEnd) {
+    this.frameEnd = frameEnd;
+  }
+
+  /** a data read heard during the instruction running now. */
+  void read(int address) {
+    if (calls.current() != null)
+      accesses.read(address, calls.current());
+  }
+
+  /** a data write heard during the instruction running now. */
+  void write(int address) {
+    if (calls.current() != null)
+      accesses.write(address, calls.current());
+  }
+
+  /** the calls of the frame running now. */
+  public CallTree calls() {
+    return calls;
   }
 
   /** {HL, DE, BC} of a block instruction (the repeating wrapper unwraps to its Ldi/Cpi). */

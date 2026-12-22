@@ -134,27 +134,32 @@ public final class Z80Replay {
    * (canDisable=false): they are part of the instruction encoding, not data -- the Java translation
    * folds them into code.
    */
-  private static void hearReads(Memory memory, TraceListener listener) {
+  static void hearReads(Memory memory, TraceListener listener) {
     memory.addMemoryReadListener((address, value, fetching) -> {
-      if (!listener.inExecution || listener.suppress || fetching != 0)
+      if (!listener.inExecution || (listener.suppress && !listener.block) || fetching != 0)
         return;
       int a = address;
       if (a >= listener.curPc && a < listener.curPc + listener.curLen)
         return;
       if (a >= 0 && a <= 0xffff) {
+        listener.read(a);
+        if (listener.suppress)
+          return;
         Tracer.rd(Tracer.currentPc, a, value);
         TrackLog.onRead(Tracer.currentPc, a);
       }
     });
   }
 
-  private static void hearWrites(Memory memory, TraceListener listener, boolean track) {
+  static void hearWrites(Memory memory, TraceListener listener, boolean track) {
     memory.addMemoryWriteListener((address, value) -> {
       int a = address;
       if (a < 0 || a > 0xffff)
         return;
       if (track)
         listener.shadowMem[a] = value; // block copies included
+      if (listener.inExecution && (!listener.suppress || listener.block))
+        listener.write(a); // a block copy byte by byte: the frame's accesses want each one
       if (listener.inExecution && !listener.suppress) {
         Tracer.wr(Tracer.currentPc, a, value);
         TrackLog.onWrite(Tracer.currentPc, a);
