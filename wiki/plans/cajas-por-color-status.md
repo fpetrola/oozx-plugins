@@ -26,3 +26,15 @@ Plan: `wiki/plans/cajas-por-color-plan.md`
 - Compilar: `devices/spec256` depende de `zx-map-techniques`; la copia en `~/.m2` es vieja, compilar las dos juntas (`-pl libs/zx-map-techniques,devices/spec256`).
 - Fase 5: hacer públicos `PixelLines` y `PixelFit` al empezar.
 - Fase 6: medir el margen de vaivén con sprites lentos (1–2 px por cuadro): pasos en ventana o solo vaivenes que cambian de sentido.
+
+## Después de la fase 6 (2026-12-22, de noche, autónoma)
+- `a303737`: plugin librería `coloured-boxes` (el mapa no encontraba a Spec256: cada plugin llevaba su copia de la interfaz).
+- `8825b03`: fila "By colour" con el estado y opción "Use the X/Y found by colours" (apagada).
+- `1694ae5`: repetición sin colores (Game Over tardaba por usar 9 procesadores), avance visible, bisección de zonas mezcladas (Saboteur 2, Abu Simbel y JSW ya encuentran la etiqueta del jugador; las celdas todavía fallan por causas de la fase 6).
+- Jars instalados en ~/.oozx/plugins (02:33).
+
+### Para que decida Fernando
+1. Regla de adopción de los colores por el mapa (las dos condiciones de la fase 6) — hoy solo con la opción manual.
+2. Carrera en el núcleo al crear dos máquinas a la vez (`Configuration.of`) — necesita firma cerco.
+3. Usar el `.gfx` del juego como etiquetas cuando existe.
+4. Siguientes ajustes medidos en fase 6: tramo de 2000 cuadros, pesar el acuerdo por la cantidad de pasos, X que no alcanzan LEAST (Saboteur, Saboteur 2, JSW), desempate de la Y en Saboteur 2.
