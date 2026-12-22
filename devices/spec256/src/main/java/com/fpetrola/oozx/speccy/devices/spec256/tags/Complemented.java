@@ -22,6 +22,11 @@ package com.fpetrola.oozx.speccy.devices.spec256.tags;
  */
 public record Complemented(Zone zone) implements Tag {
   @Override
+  public boolean complemented() {
+    return true;
+  }
+
+  @Override
   public String toString() {
     return "~" + zone;
   }

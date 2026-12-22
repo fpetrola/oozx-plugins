@@ -23,4 +23,9 @@ package com.fpetrola.oozx.speccy.devices.spec256.tags;
 public sealed interface Tag permits Zone, Complemented {
   /** The zone of memory marked. */
   Zone zone();
+
+  /** Whether it is the zone as a CPL or an XOR FF leaves it. */
+  default boolean complemented() {
+    return false;
+  }
 }

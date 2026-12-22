@@ -37,6 +37,11 @@ public final class CellHistory {
    * numbers: a byte wrapping 255 to 0 reads as a step backwards and counts as one break.
    */
   int breaksWith(Track track) {
+    return breaksWith(track, 0);
+  }
+
+  /** The same, a step of at most {@code jitter} pixels on an axis taken as none on it. */
+  int breaksWith(Track track, int jitter) {
     int[] steps = {0}, still = {0};
     int[][] along = new int[2][2];
     track.eachStep((from, to, step) -> {
@@ -44,11 +49,12 @@ public final class CellHistory {
       if (before == null || after == null) return;
       int delta = Integer.signum(after - before);
       steps[0]++;
-      if (step.still()) {
+      int dx = Math.abs(step.dx()) <= jitter ? 0 : step.dx(), dy = Math.abs(step.dy()) <= jitter ? 0 : step.dy();
+      if (dx == 0 && dy == 0) {
         if (delta != 0) still[0]++;
         return;
       }
-      int[] axes = {Integer.signum(step.dx()), Integer.signum(step.dy())};
+      int[] axes = {Integer.signum(dx), Integer.signum(dy)};
       for (int axis = 0; axis < 2; axis++) {
         if (delta == axes[axis]) along[axis][0]++;
         if (delta == -axes[axis]) along[axis][1]++;

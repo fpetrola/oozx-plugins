@@ -42,12 +42,12 @@
             <artifactId>zx-map-techniques</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- A recording to carry tags through, in the tests: the producer itself only asks for a Recording. -->
+        <!-- A recording to carry tags through: the producer only asks for a Recording, and the boxes by colour answered as a
+             role (Spec256ColouredBoxes) open the recording's file, for the live map, which does not know Spec256. -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
             <artifactId>rzx</artifactId>
             <version>${project.version}</version>
-            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

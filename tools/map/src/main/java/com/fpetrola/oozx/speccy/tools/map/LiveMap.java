@@ -24,7 +24,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import com.fpetrola.z80.method.Timeline;
+import com.fpetrola.z80.method.colour.ColouredBoxes;
 import com.fpetrola.z80.method.techniques.PlayerAndRoom;
 import com.fpetrola.z80.method.techniques.PlayerPosition;
 import com.fpetrola.oozx.speccy.modules.z80.PcTraps;
@@ -47,6 +49,11 @@ final class LiveMap {
 
     default void started(Twin twin) {
       twin.follow();
+    }
+
+    /** Who answers the boxes by colour, one more source of the player's cells ({@link ByColour}); nobody unless said, as they cost tens of seconds. */
+    default List<ColouredBoxes> colouredBoxes() {
+      return List.of();
     }
   }
 
@@ -79,6 +86,8 @@ final class LiveMap {
   private volatile String leapsTold = "";
   /** Who the player is by another way: see {@link #asksTheKeys}. */
   private final KeysFollowed keys;
+  /** The player's cells by colour: only told beside the map's, never taken instead (see {@link ByColour}). */
+  private final ByColour colours;
   private volatile boolean settled, copied;
   private volatile String foundBy = "", roomCells = "[]";
   /** The cells that tell the room, for the sight to remember where the player went in each; none while there are none. */
@@ -94,6 +103,7 @@ final class LiveMap {
     playerVariable = new PlayerVariable(machine.memory::peek);
     recorder = new RzxRecorder(machine);
     keys = new KeysFollowed(recorder);
+    colours = new ByColour(twins::colouredBoxes);
     mapper = new Mapper(roomVariable, playerVariable, rooms, new Mapper.Listener() {
     });
     clocks = new Timeline.Clocks(address -> machine.memory.peek(address) & 0xff, true, site -> true);
@@ -140,6 +150,7 @@ final class LiveMap {
         Thread.sleep(LEAPS_EVERY_MILLIS);
         leapAgain();
         if (asksTheKeys(settled, copied, keys)) keys.again();
+        colours.again(recorder, keyWritten());
       } catch (InterruptedException stopped) {
         return;
       } catch (Exception | LinkageError failed) {
@@ -203,6 +214,18 @@ final class LiveMap {
   private final Object told = new Object();
   private volatile boolean stopped;
 
+  /** The cells the keys write, as followed so far: what breaks a tie by colour between a cell and its copy. */
+  private Set<Integer> keyWritten() {
+    KeysFollowed.Player byKeys = keys.player();
+    return byKeys == null ? Set.of() : Set.copyOf(List.of(byKeys.x(), byKeys.y()));
+  }
+
+  /** What the colours say of the player's cells, beside the map's; empty while they said nothing. */
+  String byColour() {
+    PlayerPosition.Kept where = kept;
+    return where == null ? colours.told(-1, -1) : colours.told(where.xCell(), where.yCell());
+  }
+
   /** Who the player is by the keys, followed through all that was played, here and now. */
   void followTheKeys() {
     keys.follow();
@@ -222,7 +245,9 @@ final class LiveMap {
   String leapsTold() {
     LeapMap map = leaps;
     PlayerPosition.Kept where = kept;
-    return map == null || where == null ? leapsTold : String.format("player at %04X and %04X by %s; %s", where.xCell(), where.yCell(), foundBy, map.told());
+    String byColour = byColour();
+    return (map == null || where == null ? leapsTold : String.format("player at %04X and %04X by %s; %s", where.xCell(), where.yCell(), foundBy, map.told()))
+        + (byColour.isEmpty() ? "" : "; " + byColour);
   }
 
   /** What the map found, for a panel to show: nothing is claimed that is not known yet. */
@@ -322,6 +347,7 @@ final class LiveMap {
       Sighting.lost();
     }
     keys.stop();
+    colours.stop();
     inputs.off();
     recorder.stop();
     Twin again = twin;

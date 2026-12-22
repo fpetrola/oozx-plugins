@@ -1,0 +1,187 @@
+/*
+ * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.fpetrola.oozx.speccy.tools.map;
+
+import com.fpetrola.oozx.rzx.RzxRecorder;
+import com.fpetrola.z80.method.colour.BoxesByTag;
+import com.fpetrola.z80.method.colour.ColouredBoxes;
+import com.fpetrola.z80.method.colour.ControlKeys;
+import com.fpetrola.z80.method.colour.HeldKeys;
+import com.fpetrola.z80.method.colour.PlayerCells;
+import com.fpetrola.z80.method.colour.ZoneTag;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * The player's cells by colour: one more source beside the screen and the keys, never instead of them. The boxes of the RAM
+ * by colour come from whoever answers {@link ColouredBoxes} among the plugins - Spec256 - for a short stretch of the recording,
+ * and are kept for the game ({@link ColourCache}); the memory and the keys of the same frames come from playing the recording
+ * once more; {@link PlayerCells} says which cells those are. What it says is told beside what the map holds, agreeing or not:
+ * which of the two is right is for measuring to settle (plan "cajas por color", phase 6).
+ * <p>
+ * It costs tens of seconds: in the background, one at a time, of low priority, and again only once twice as much was played.
+ * Stopped, what it was reading is neither kept nor told.
+ */
+final class ByColour {
+  /** The frames read: the last ones played, a short stretch (1000 to 3500 frames; the cost is in playing them all from the start). */
+  static final int STRETCH = 1000;
+  /** Not asked before this much is played: a game's first frames are its menu. */
+  static final int FIRST = 1500;
+  /** Heap the producer needs free to run: a machine and nine processors, and the memory of the stretch as played. */
+  private static final long ROOM = 600L << 20;
+
+  /** The memory as the recording played it, and the keys it read, frame by frame. */
+  interface Played extends PlayerCells.Played {
+    HeldKeys keys();
+
+    int[] cells();
+  }
+
+  /** Plays a recording's frames [from, to) for their memory and keys. */
+  interface Replays {
+    Played of(File recording, int from, int to);
+  }
+
+  /** A recording on the disk, which game it is, and whether it is to go once read. */
+  record Recorded(File file, String game, boolean temporary) {
+  }
+
+  private final Supplier<List<ColouredBoxes>> answerers;
+  private final Replays replays;
+  private final ColourCache cache;
+  private volatile PlayerCells.Answer<ZoneTag> answer;
+  private volatile String failed = "";
+  private volatile boolean running, stopped;
+  private volatile Thread reading;
+  /** How much was played when it was last asked, answered or not: it is not asked again until twice as much was. */
+  private volatile int asked;
+
+  ByColour(Supplier<List<ColouredBoxes>> answerers, Replays replays, ColourCache cache) {
+    this.answerers = answerers;
+    this.replays = replays;
+    this.cache = cache;
+  }
+
+  /** With the plugins given, playing the recording on a quiet session, kept in the user's folder. */
+  ByColour(Supplier<List<ColouredBoxes>> answerers) {
+    this(answerers, new ReplayedRecording(), new ColourCache());
+  }
+
+  /**
+   * What the colours say of the player in frames [from, to) of the recording, held as the last answer; nothing when nobody answers
+   * or no box follows the keys. Stopped meanwhile, nothing is kept, held or played.
+   */
+  Optional<PlayerCells.Answer<ZoneTag>> find(File recording, String game, int from, int to, Set<Integer> keyWritten) {
+    Optional<BoxesByTag<ZoneTag>> boxes = cache.of(game, from, to);
+    if (boxes.isEmpty()) {
+      List<ColouredBoxes> found = answerers.get();
+      if (found.isEmpty()) return Optional.empty();
+      BoxesByTag<ZoneTag> asked = found.get(0).of(recording, from, to);
+      if (stopped) return Optional.empty();
+      cache.keep(game, from, to, asked);
+      boxes = Optional.of(asked);
+    }
+    if (stopped) return Optional.empty();
+    Played played = replays.of(recording, from, to);
+    Optional<PlayerCells.Answer<ZoneTag>> said = new PlayerCells(ControlKeys.USUAL).of(boxes.get(), played.keys(), played, played.cells(), from, to, keyWritten);
+    if (stopped) return Optional.empty();
+    said.ifPresent(it -> answer = it);
+    return said;
+  }
+
+  /** The last answer told beside the map's cells, whether they agree; empty while there is none, or why there could be none. */
+  String told(int x, int y) {
+    PlayerCells.Answer<ZoneTag> said = answer;
+    if (said == null) return running ? "looking by colour" : failed;
+    boolean agrees = said.x() == x && said.y() == y;
+    return String.format("by colour %s: %s", said, agrees ? "agrees with the map" : String.format("differs from the map's %04X and %04X", x, y));
+  }
+
+  /** The last answer; null while there is none. */
+  PlayerCells.Answer<ZoneTag> answer() {
+    return answer;
+  }
+
+  /**
+   * Asks again over the last frames played, on a thread of its own, if it is worth it yet: someone answers, enough was played and
+   * twice as much as the last time, and the heap has room for it.
+   *
+   * @param keyWritten the cells the keys write, as followed so far; none while they said nothing
+   */
+  void again(RzxRecorder recorder, Set<Integer> keyWritten) {
+    int played = recorder.started() ? recorder.frames() : 0;
+    if (running || stopped || played < FIRST || played < 2 * asked || !roomFor()) return;
+    if (answerers.get().isEmpty()) return;
+    // counted as asked before it is answered: a stretch that failed or said nothing is not asked again until twice as much was played
+    asked = played;
+    inBackground(() -> written(recorder), Math.max(0, played - STRETCH), played, keyWritten);
+  }
+
+  private Recorded written(RzxRecorder recorder) {
+    try {
+      Path file = Files.createTempFile("map-colours-", ".rzx");
+      recorder.writeTo(file);
+      return new Recorded(file.toFile(), cache.fingerprintOf(recorder.recordedSoFar().getSnapshotBlock().getSnapshotData()), true);
+    } catch (IOException cannot) {
+      throw new UncheckedIOException(cannot);
+    }
+  }
+
+  /** Reads the recording given on a thread of its own, of low priority; the thread, for whoever waits for it. */
+  Thread inBackground(Supplier<Recorded> recorded, int from, int to, Set<Integer> keyWritten) {
+    running = true;
+    Thread thread = new Thread(() -> {
+      Recorded what = null;
+      try {
+        what = recorded.get();
+        Optional<PlayerCells.Answer<ZoneTag>> found = find(what.file(), what.game(), from, to, keyWritten);
+        if (!stopped) failed = found.isPresent() || answer != null ? "" : "no box by colour moves as the keys say";
+      } catch (Exception | LinkageError broken) {
+        if (!stopped) failed = "the colours could not be read: " + broken;
+      } finally {
+        running = false;
+        if (what != null && what.temporary()) what.file().delete();
+      }
+    }, "map-colours");
+    thread.setDaemon(true);
+    thread.setPriority(Thread.MIN_PRIORITY);
+    reading = thread;
+    thread.start();
+    return thread;
+  }
+
+  private boolean roomFor() {
+    Runtime memory = Runtime.getRuntime();
+    return memory.maxMemory() - (memory.totalMemory() - memory.freeMemory()) > ROOM;
+  }
+
+  /** Stops reading: what is being read is let go, and nothing more is asked. */
+  void stop() {
+    stopped = true;
+    Thread thread = reading;
+    if (thread != null) thread.interrupt();
+  }
+}

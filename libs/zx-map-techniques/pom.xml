@@ -22,6 +22,16 @@
             <artifactId>zx-method</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!--
+          Only the word a role is marked with (colour.ColouredBoxes, answered by Spec256 and asked by the live map). Provided:
+          whoever takes this library does not get the framework with it; the plugins that use the role have it already.
+        -->
+        <dependency>
+            <groupId>com.github.fpetrola.crystal-plugins</groupId>
+            <artifactId>framework-api</artifactId>
+            <version>0.1.7</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
             <artifactId>zx-method</artifactId>

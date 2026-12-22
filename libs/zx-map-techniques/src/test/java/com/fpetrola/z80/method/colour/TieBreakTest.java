@@ -121,4 +121,24 @@ class TieBreakTest {
     assertEquals(0, original(20).breaksWith(gaps));
     assertEquals(1, shared.breaksWith(gaps));
   }
+
+  /**
+   * Draconus's y: the drawn box bobs two pixels up and down as the sprite is animated while the player walks. The work copy (63BC)
+   * follows the bob, the player's y (ED81) does not. Steps within the jitter are no steps on that axis, so following the bob is no
+   * merit and moving while the box stands is a break.
+   */
+  @Test
+  void aBobWithinTheJitterIsNoStepToFollow() {
+    Track track = new Track();
+    CellHistory drawn = new CellHistory(), logical = new CellHistory();
+    for (int f = 0; f < 20; f++) {
+      int top = 50 + 2 * (f % 2);
+      track.add(f, new Box(10 + 3 * f, top, 25 + 3 * f, top + 20));
+      drawn.at(f, top);
+      logical.at(f, 50);
+    }
+    Cell ed81 = new Cell(0xED81), copy63bc = new Cell(0x63BC);
+    assertEquals(copy63bc, new TieBreak().choose(cells(copy63bc, drawn, ed81, logical), track, Set.of()), "with no jitter, as before");
+    assertEquals(ed81, new TieBreak(2).choose(cells(copy63bc, drawn, ed81, logical), track, Set.of()));
+  }
 }

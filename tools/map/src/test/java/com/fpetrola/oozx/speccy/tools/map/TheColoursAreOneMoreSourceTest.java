@@ -1,0 +1,176 @@
+/*
+ * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.fpetrola.oozx.speccy.tools.map;
+
+import com.fpetrola.z80.method.colour.Box;
+import com.fpetrola.z80.method.colour.BoxesByTag;
+import com.fpetrola.z80.method.colour.ColouredBoxes;
+import com.fpetrola.z80.method.colour.HeldKeys;
+import com.fpetrola.z80.method.colour.PlayerCells;
+import com.fpetrola.z80.method.colour.ZoneTag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The boxes by colour are one more source for the map: asked of whoever answers the role, kept for the game so they are not
+ * asked twice, read against the memory and the keys as played, and what they say of the player's cells is only told beside
+ * what the map holds, agreeing or not - never taken instead.
+ */
+class TheColoursAreOneMoreSourceTest {
+  private static final int FRAMES = 320, X = 0x6000, Y = 0x6001, X_COPY = 0x7000, Y_COPY = 0x7001;
+  private static final File RECORDING = new File("game.rzx");
+  private static final ZoneTag PLAYER = new ZoneTag(0xB700, 0xBB00, ZoneTag.AT_THE_START, true);
+
+  @TempDir
+  Path kept;
+
+  private final AtomicInteger asked = new AtomicInteger(), played = new AtomicInteger();
+
+  private static int x(int frame) {
+    return 10 + 3 * (Math.max(frame, 0) / 16);
+  }
+
+  private static int y(int frame) {
+    return 20 + 2 * ((Math.max(frame, 0) + 8) / 24 % 5);
+  }
+
+  /** The player walks right with the joystick, drawn a frame after its cells change; their copies go a frame behind. */
+  private final ColouredBoxes answerer = (recording, from, to) -> {
+    asked.incrementAndGet();
+    BoxesByTag<ZoneTag> boxes = new BoxesByTag<>();
+    for (int f = from; f < to; f++) boxes.add(f, PLAYER, new Box(x(f - 1), y(f - 1), x(f - 1) + 15, y(f - 1) + 15));
+    return boxes;
+  };
+
+  private final ByColour.Replays replays = (recording, from, to) -> {
+    played.incrementAndGet();
+    HeldKeys keys = new HeldKeys();
+    for (int f = from; f < to; f++) keys.read(f, 0x1F, 1);
+    return new ByColour.Played() {
+      @Override
+      public int valueAt(int cell, int frame) {
+        return switch (cell) {
+          case X -> x(frame);
+          case Y -> y(frame);
+          case X_COPY -> x(frame - 1);
+          case Y_COPY -> y(frame - 1);
+          default -> 0;
+        };
+      }
+
+      @Override
+      public HeldKeys keys() {
+        return keys;
+      }
+
+      @Override
+      public int[] cells() {
+        return new int[]{X_COPY, Y_COPY, X, Y};
+      }
+    };
+  };
+
+  private ByColour colours(List<ColouredBoxes> answerers) {
+    return new ByColour(() -> answerers, replays, new ColourCache(kept));
+  }
+
+  private Optional<PlayerCells.Answer<ZoneTag>> find(List<ColouredBoxes> answerers, Set<Integer> keyWritten) {
+    return colours(answerers).find(RECORDING, "a game", 0, FRAMES, keyWritten);
+  }
+
+  @Test
+  void withNobodyToAnswerNothingIsSaidAndNothingPlayed() {
+    assertTrue(find(List.of(), Set.of()).isEmpty());
+    assertEquals(0, played.get());
+  }
+
+  @Test
+  void theCellsOfThePlayerAreTheOriginalsOverTheirCopies() {
+    PlayerCells.Answer<ZoneTag> answer = find(List.of(answerer), Set.of()).orElseThrow();
+    assertEquals(PLAYER, answer.tag());
+    assertEquals(X, answer.x(), answer.toString());
+    assertEquals(Y, answer.y(), answer.toString());
+  }
+
+  @Test
+  void theCellsTheKeysWriteBreakTheTie() {
+    PlayerCells.Answer<ZoneTag> answer = find(List.of(answerer), Set.of(X_COPY, Y_COPY)).orElseThrow();
+    assertEquals(X_COPY, answer.x());
+    assertEquals(Y_COPY, answer.y());
+  }
+
+  @Test
+  void theBoxesAreAskedOnceForAGameAndAStretch() {
+    find(List.of(answerer), Set.of()).orElseThrow();
+    PlayerCells.Answer<ZoneTag> again = find(List.of(answerer), Set.of()).orElseThrow();
+    assertEquals(1, asked.get(), "kept on the disk, not asked again");
+    assertEquals(X, again.x());
+    new ByColour(() -> List.of(answerer), replays, new ColourCache(kept)).find(RECORDING, "another game", 0, FRAMES, Set.of());
+    assertEquals(2, asked.get(), "another game is asked");
+  }
+
+  @Test
+  void whatTheColoursSayIsToldBesideTheMapsPickAgreeingOrNot() {
+    ByColour colours = colours(List.of(answerer));
+    colours.find(RECORDING, "a game", 0, FRAMES, Set.of()).orElseThrow();
+    String agrees = colours.told(X, Y), differs = colours.told(X_COPY, Y);
+    assertTrue(agrees.contains("6000") && agrees.contains("6001") && agrees.contains("agrees"), agrees);
+    assertTrue(differs.contains("differs") && differs.contains("7000"), differs);
+  }
+
+  @Test
+  void aLiveMapAsksTheColoursOnlyWhenItsWindowSaysWhoAnswers() {
+    assertTrue(new LiveMap.Twins() {
+    }.colouredBoxes().isEmpty(), "a map made by a test plays no colours unless it says so");
+  }
+
+  /** Stopped while it reads -the map was closed, a new game began-, whatever it was reading is neither kept nor told. */
+  @Test
+  void stoppedWhileItReadsItKeepsAndTellsNothing() throws Exception {
+    java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1), answering = new java.util.concurrent.CountDownLatch(1);
+    ColouredBoxes slow = (recording, from, to) -> {
+      asking.countDown();
+      try {
+        answering.await();
+      } catch (InterruptedException stopped) {
+        // answers all the same, as a run of Spec256 that does not hear it would
+      }
+      return answerer.of(recording, from, to);
+    };
+    ByColour colours = colours(List.of(slow));
+    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, "a game", false), 0, FRAMES, Set.of());
+    asking.await();
+    colours.stop();
+    answering.countDown();
+    reading.join(10_000);
+    assertTrue(colours.answer() == null, "no answer told");
+    assertEquals("", colours.told(X, Y));
+    assertEquals(0, played.get(), "nothing played after it was stopped");
+    assertTrue(new ColourCache(kept).of("a game", 0, FRAMES).isEmpty(), "nothing kept");
+  }
+}

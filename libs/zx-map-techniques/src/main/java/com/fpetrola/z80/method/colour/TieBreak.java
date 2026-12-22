@@ -14,12 +14,23 @@ import java.util.function.ToIntFunction;
  * Still tied, the first one given wins, so the choice is the same every time.
  */
 public final class TieBreak {
+  /** A step of the box of at most this many pixels on an axis is no step on it: a sprite animated bobs, the player does not move. */
+  private final int jitter;
+
+  public TieBreak() {
+    this(0);
+  }
+
+  public TieBreak(int jitter) {
+    this.jitter = jitter;
+  }
+
   public <T> T choose(Map<T, CellHistory> cells, Track box, Set<T> keyWritten) {
     List<T> left = new ArrayList<>(cells.keySet());
     if (left.stream().anyMatch(keyWritten::contains)) left.removeIf(cell -> !keyWritten.contains(cell));
     List<T> rivals = left;
     left = best(left, cell -> lead(cell, rivals, cells));
-    left = best(left, cell -> -cells.get(cell).breaksWith(box));
+    left = best(left, cell -> -cells.get(cell).breaksWith(box, jitter));
     return left.get(0);
   }
 

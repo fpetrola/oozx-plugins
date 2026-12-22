@@ -19,6 +19,8 @@ package com.fpetrola.oozx.speccy.tools.map;
 
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.MachineFrame;
+import com.fpetrola.z80.method.colour.ColouredBoxes;
+import dev.plugdesk.app.Plugins;
 
 import javax.swing.JButton;
 import javax.swing.JFileChooser;
@@ -134,6 +136,10 @@ public class MapFrame extends MachineFrame {
   private void startAgain(Speccy machine) {
     if (live != null) live.stop();
     live = machine == null ? null : new LiveMap(machine, new LiveMap.Twins() {
+      @Override
+      public java.util.List<ColouredBoxes> colouredBoxes() {
+        return Plugins.found(ColouredBoxes.class);
+      }
     });
   }
 

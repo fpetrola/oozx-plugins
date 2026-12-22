@@ -38,6 +38,13 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- who answers the boxes by colour, for the tests on real recordings: the map itself only finds the role among the plugins -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>device-spec256</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- the 128K, for the recordings made on one -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
