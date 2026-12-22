@@ -126,7 +126,7 @@ final class Screen {
   }
 
   /**
-   * HOW A CELL'S VALUE IS READ AS A PLACE: a line with a slope that is a power of two either way and
+   * HOW A CELL'S VALUE IS READ AS A PLACE: a line with a slope that is a power of two either way -or three, by pixels, when asked- and
    * any offset, or packed in a screen address: a column in the low five bits of its low byte, a row
    * in its high byte together with the low one, the cell before -Technician Ted keeps only the
    * address of his place in a copy of the screen-. Then how many columns or rows from there the
@@ -140,13 +140,34 @@ final class Screen {
 
     static final int SLOPES_AND_PACKED = SLOPES.length + 1;
 
+    /**
+     * slopes of three, past the packed one so that no reckoning by columns meets them unless it asks: by pixels 3/2 and 3
+     * -Switchblade's 5D01 and 5D2A against a box exact to the pixel-, and the same by columns of eight pixels, 3/16 and 3/8.
+     * The screen axis by columns never asks for them: what it tells stays as it was.
+     */
+    private static final int[][] OF_THREE = {{3, 2}, {3, 1}, {-3, 2}, {-3, 1}, {3, 16}, {3, 8}, {-3, 16}, {-3, 8}};
+    static final int OF_THREE_BY_PIXELS = PACKED + 1, OF_THREE_BY_COLUMNS = PACKED + 5, ALL = PACKED + 1 + OF_THREE.length;
+
+    private static int[] slant(int slope) {
+      return slope < PACKED ? SLOPES[slope] : OF_THREE[slope - PACKED - 1];
+    }
+
+    /** the value as the slope reads it, unpacked and with no offset: "3 * v / 2". */
+    static String formula(int slope) {
+      int[] slant = slant(slope);
+      return (slant[0] < 0 ? "-" : "") + (Math.abs(slant[0]) > 1 ? Math.abs(slant[0]) + " * v" : "v") + (slant[1] > 1 ? " / " + slant[1] : "");
+    }
+
     /** the value as this slope reads it: the byte, or the word of the byte over the cell before when a row is packed. */
     static int read(boolean rows, int slope, int value, int before) {
       return rows && slope == PACKED ? value << 8 | before : value;
     }
 
     static int bare(boolean rows, int slope, int read) {
-      return slope == PACKED ? rows ? rowOf(read) : read & 31 : Math.floorDiv(read * SLOPES[slope][0], SLOPES[slope][1]);
+      if (slope == PACKED)
+        return rows ? rowOf(read) : read & 31;
+      int[] slant = slant(slope);
+      return Math.floorDiv(read * slant[0], slant[1]);
     }
 
     int at(int read) {
@@ -174,9 +195,7 @@ final class Screen {
     }
 
     String said() {
-      int[] slant = SLOPES[Math.min(slope, PACKED - 1)];
-      String value = slope == PACKED ? rows ? "the row of the screen address (v, the cell before)" : "(v & 31)" : (slant[0] < 0 ? "-" : "") + (Math.abs(slant[0]) > 1 ? Math.abs(slant[0]) + " * v" : "v")
-          + (slant[1] > 1 ? " / " + slant[1] : "");
+      String value = slope == PACKED ? rows ? "the row of the screen address (v, the cell before)" : "(v & 31)" : formula(slope);
       return (rows ? "row = " : "column = ") + value + (offset == 0 ? "" : offset > 0 ? " + " + offset : " - " + -offset)
           + ", " + size + (rows ? " high" : " wide");
     }

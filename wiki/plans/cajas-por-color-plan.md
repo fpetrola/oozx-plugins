@@ -54,6 +54,7 @@ Política: primero arreglar lo existente. KeyFlow no se saca: esto es una fuente
 ### Fase 2: puente por valor
 - Arreglar primero ScreenAxis: agregar las escalas 3 y 3/2, la tolerancia de ±2 px, la vuelta del byte y b por pantalla.
 - Test: escala de Switchblade (las dos variantes de la Fase 0).
+- **Hecho (decisión):** las cajas por color se miden en **píxeles**, aparte, con el objeto `PixelLines` (`fit(valores, px)`, `fitByScreen(valores, px, pantallas)`; `PixelLineTest`). Escalas: las de siempre más 3/2 y 3 (y negativas); en columnas quedan 3/16 y 3/8 (`Line.OF_THREE_BY_COLUMNS`) pero el eje por columnas **no** las prueba, así que lo que dice hoy no cambia. Perillas en `ScreenAxis`: `pixels.tolerance` = 2, `pixels.screen.samples` = 8, `pixels.screen.gain` = 0,1. Vuelta del byte: solo cuando la línea elegida deja el valor fuera de la pantalla por la derecha, se prueba v−256. b por pantalla: misma pendiente que la b única; pantallas con menos de 8 cambios conservan la b única; se toma solo si gana al menos 10 % de los cambios.
 
 ### Fase 3: desempate
 - Tests unitarios por paso. Un test asegura que el ajuste nunca desempata.

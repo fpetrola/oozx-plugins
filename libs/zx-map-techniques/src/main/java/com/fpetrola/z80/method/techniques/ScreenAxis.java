@@ -63,6 +63,11 @@ public final class ScreenAxis implements Technique {
           + " column or a row at all; from here to all of them it is ambiguous, and only all of them is proven"))
       .knob(Knob.of("drawn.share", 0.9, "a column or row next to the best one belongs to the drawing when the screen"
           + " changes there nearly as often: a sprite does not change every one of its rows at every step"))
+      .knob(Knob.of("pixels.tolerance", 2, "a box exact to the pixel still moves up to two either way with the same value:"
+          + " the empty edges of a sprite and its frames of animation -Draconus, Three Weeks, Renegade, Saboteur 2-"))
+      .knob(Knob.of("pixels.screen.samples", 8, "a screen with fewer changes than this fits any b of its own: it keeps the one b of all"))
+      .knob(Knob.of("pixels.screen.gain", 0.1, "a b by screen is taken only when it follows this share of the changes more than one b"
+          + " does: a b for every screen always follows a few more, by chance"))
       .caution("a thing that never goes further along a way than twice its own size is offered but makes no pair: a jump"
           + " of sixteen pixels by a sprite twelve high leaves no place far enough to move the box to and compare with")
       .caution("measured by video frames instead of the game's ticks the same cells reach 0.64 to 0.81: the drawing lands a frame or two after the value")
