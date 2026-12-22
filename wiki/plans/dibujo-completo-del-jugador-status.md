@@ -14,8 +14,8 @@ Plan: `wiki/plans/dibujo-completo-del-jugador-plan.md`
 | 0 | Decidir dónde vive el árbol (arreglar TraceListener) y línea base | ✅ Hecha |
 | 1 | Árbol de llamadas por cuadro seguido por SP [paralelo con 2] | ✅ Commiteada |
 | 2 | Nodo por lectura y por escritura en pantalla/búfer [paralelo con 1] | ✅ Commiteada |
-| 3 | Elegir nodo del jugador, subir con la regla de lift, juntar partes | 🔄 En curso |
-| 4 | Unir entre cuadros, medir en los 11 juegos, capturas de aceptación | ⬜ pendiente |
+| 3 | Elegir nodo del jugador, subir con la regla de lift, juntar partes | ✅ Commiteada |
+| 4 | Unir entre cuadros, medir en los 11 juegos, capturas de aceptación | 🔄 En curso |
 | 5 | Mostrar en "What it found" y rol en coloured-boxes | ⬜ pendiente |
 
 ## Límite conocido (excluido)
