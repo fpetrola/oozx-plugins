@@ -176,3 +176,26 @@ Alternativa a la fase 7; antes de elegir, una investigación corta que estime la
 ## Mejora posterior a la fase 4: etiqueta por momento de lectura (idea de Fernando)
 Ver wiki/workshop/taint-por-pasadas.md. Escribir en los planos, en el instante en que la máquina lee un byte de dibujo, el número
 de la llamada de dibujo actual; separa instancias que comparten dibujo. Se evalúa tras la fase 6.
+
+## Después de la bisección (2026-12-22, autónoma, sin commit)
+Arnés `MeasureColoursBisection` con KeyFlow (`lista-con-keyflow.tsv`), RAM entera con bisección, tramos 1500-2500 (el que usa LiveMap hoy) y 3000-5000. Datos en el scratchpad de la sesión (`bis.tsv` = antes; `bis-3000.tsv` = 3000-5000 antes de los arreglos; `fin-1500.tsv`, `fin-3000.tsv` = después).
+
+Cambios que quedan (TDD, rojo visto en cada uno):
+- **Celda de columnas (`PixelLines.withinTheStep`, solo `PlayerCells`):** una línea de paso mayor a un píxel (8 * v) dice en qué columna está la caja, no dónde dentro: la caja puede estar desde donde la pone la línea hasta el final del paso (más la tolerancia). Causa medida en Saboteur 2: la caja se mueve 16 px cada dos columnas (v par en 8v+16, v impar en 8v+8) y 254/255 dan la vuelta a la izquierda; con ±2 px solo ajustaba la mitad (0,51). `ScreenAxis` no cambia (sigue al píxel). Arregla X de Saboteur 2 (96D3) y de Saboteur (9C41, que la fase 6 dejaba en 0,41).
+- **Columna empaquetada en una dirección, solo en X:** JSW 85D3 es el byte bajo de una dirección de atributos: x = 8 * (v & 31) + 8 en todos los cuadros (las filas cambian los bits altos). Dentro del paso se prueba también esa línea (`Line.PACKED` por columnas de 8), la última, nunca para la Y (`rowsWithinTheStep`; en 3000-5000 sin esto salía 8102 como fila).
+- **Acuerdo pesado por los pasos (`Agreement.weighed`, cota inferior de Wilson, `SURE` = 1,96):** 10 de 11 pasos (0,62) pierde contra 85 de 100 (0,77). `least` y `fewestSteps` siguen sobre la proporción. Arregla la etiqueta de Abu Simbel en 1500-2500 (D300-D380 de 37 pasos en vez de D500-D580 de 10: Y = 9786) y la de Draconus en 3000-5000 (antes C100-C180 de 20 pasos).
+- **Eje quieto sin respuesta (`PlayerCells.still`):** si ninguna línea ajusta más cuadros que una celda que nunca cambia (la caja en su lugar de siempre, con la tolerancia), ese eje no se responde. Causa: Three Weeks 3000-5000, la parte de arriba de la caja queda en 88 en 1959 de 1962 cuadros y 5C01 (v / 4 + 86, un contador lento) "ajustaba". Lo mismo es la Y de Saboteur 2 en 1500-2500: 5C79 ajustaba 476 de 476 porque la caja no se movía en Y (por eso perdía 96D4; en 3000-5000, donde sí se mueve, sale 96D4). Una versión con margen `TIE` le quitaba a Three Weeks la Y buena en 1500-2500: quedó la estricta.
+
+Cambio que **no** queda: tramo de 2000 cuadros desde 3000 (`ByColour.FIRST`/`STRETCH`). Con los arreglos de arriba gana Saboteur (9C41/9C40) y la Y de Saboteur 2, pero pierde en tres: JSW Y (sin respuesta), Abu Simbel X (5BFE en vez de 976E) y Three Weeks Y (sin respuesta: el jugador no cambia de piso en ese tramo). Siguen 1500 y 1000 cuadros.
+
+| juego | verdad | antes 1500-2500 | después 1500-2500 (vivo) | después 3000-5000 | s (cajas en caché) |
+|---|---|---|---|---|---|
+| Saboteur 2 | 96D3/96D4 | -/5C79! | 96D3/- | 96D3/96D4 | 2 |
+| Abu Simbel | 976E/9786 | 976E/976E! | 976E/9786 | 5BFE!/9786 | 2 |
+| JSW | 85D3/85CF | -/85CF | 85D3/85CF | 85D3/- | 2 |
+| Draconus | ED80/ED81 | ED80/ED81 | ED80/ED81 | ED80/ED81 | 4-7 |
+| Three Weeks | 6CB6/6CB7 | 6CB6/6CB7 | 6CB6/6CB7 | 6CB6/- | 6-10 |
+| Renegade | BF0F/BF10 | -/BF00! (fase 6) | BF0F/BF00! | BF02!/BF00! | 3-5 |
+| Saboteur | 9C41/9C40 | 5C01!/7138! (fase 6) | -/6B33! | 9C41/9C40 | 2-3 |
+
+Falta: Renegade Y (BF10 está en los empates, gana BF00 por el desempate; en 3000-5000 también la X), Saboteur en 1500-2500 (el jugador casi no se mueve: X sin respuesta, Y falsa 6B33), Abu Simbel X en 3000-5000 (5BFE, 976E fuera de los empates). Tiempo sin caché: como la fase 6 más la bisección (1-3 min por juego); con las cajas en caché, 2-10 s.

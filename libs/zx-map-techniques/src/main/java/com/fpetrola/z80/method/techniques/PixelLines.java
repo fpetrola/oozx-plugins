@@ -30,9 +30,13 @@ import java.util.stream.IntStream;
 public final class PixelLines {
   private static final int MIDDLE = ScreenAxis.MIDDLE, WIDE = 256;
   private final int tolerance, screenSamples;
+  /** whether a line of a step wider than a pixel holds the box anywhere in that step: see {@link #withinTheStep}. */
+  private final boolean withinTheStep;
+  /** whether the column packed in a screen address is tried: only across, its low bits are never a row. */
+  private final boolean packed;
   private final double screenGain;
   /** the plain slopes and those of three by pixels, plainest first; neither packed nor those of three by columns. */
-  private final int[] slopes = IntStream.range(0, Line.OF_THREE_BY_COLUMNS).filter(s -> s != Line.PACKED).toArray();
+  private final int[] slopes;
 
   /** with the knobs of {@link ScreenAxis}. */
   public PixelLines() {
@@ -40,9 +44,43 @@ public final class PixelLines {
   }
 
   public PixelLines(int tolerance) {
+    this(tolerance, false, false);
+  }
+
+  private PixelLines(int tolerance, boolean withinTheStep, boolean packed) {
     this.tolerance = tolerance;
+    this.withinTheStep = withinTheStep;
+    this.packed = packed;
+    // within the step, the column packed in a screen address too, by columns of eight (Jet Set Willy's 85D3): last, the least plain
+    this.slopes = IntStream.concat(IntStream.range(0, Line.OF_THREE_BY_COLUMNS).filter(s -> s != Line.PACKED),
+        packed ? IntStream.of(Line.PACKED) : IntStream.empty()).toArray();
     this.screenSamples = (int) ScreenAxis.knob("pixels.screen.samples");
     this.screenGain = ScreenAxis.knob("pixels.screen.gain");
+  }
+
+  /**
+   * Lines whose value moves the box a step wider than a pixel -columns of eight, 8 * v- say only which step it is in: the box may
+   * be anywhere from where the line puts it to the end of that step (and the tolerance either way). The fine place is in another
+   * cell, or the sprite is drawn shifted inside its column (Saboteur 2's 96D3, Saboteur's 9C41). Only for who asks: the screen
+   * axis keeps its lines to the pixel, and what the map tells stays as it was.
+   */
+  public static PixelLines withinTheStep() {
+    return withinTheStep((int) ScreenAxis.knob("pixels.tolerance"));
+  }
+
+  /** {@link #withinTheStep()} with a tolerance of its own. */
+  public static PixelLines withinTheStep(int tolerance) {
+    return new PixelLines(tolerance, true, true);
+  }
+
+  /** {@link #withinTheStep()} for the top of a box: no column packed in an address (Jet Set Willy's 8102 fit a row that way). */
+  public static PixelLines rowsWithinTheStep() {
+    return rowsWithinTheStep((int) ScreenAxis.knob("pixels.tolerance"));
+  }
+
+  /** {@link #rowsWithinTheStep()} with a tolerance of its own. */
+  public static PixelLines rowsWithinTheStep(int tolerance) {
+    return new PixelLines(tolerance, true, false);
   }
 
   /** how far a box may be from where a line puts it and still follow it, in pixels. */
@@ -92,10 +130,27 @@ public final class PixelLines {
   }
 
   private boolean follows(int slope, int b, int value, int pixel) {
-    int at = Line.bare(false, slope, value) + b;
-    if (Math.abs(pixel - at) <= tolerance)
+    int at = bare(slope, value) + b;
+    if (near(slope, pixel - at))
       return true;
-    return at >= WIDE && Math.abs(pixel - (Line.bare(false, slope, value - 256) + b)) <= tolerance;
+    return at >= WIDE && near(slope, pixel - (bare(slope, value - 256) + b));
+  }
+
+  /** whether a box this far past where the line puts it follows it: within the tolerance, or within the step and the tolerance. */
+  private boolean near(int slope, int past) {
+    return past >= -tolerance && past <= wider(slope) + tolerance;
+  }
+
+  /** how many pixels past where the line puts it a box may still be in the line's step: none unless asked. */
+  private int wider(int slope) {
+    if (!withinTheStep)
+      return 0;
+    return Math.max(1, Math.abs(bare(slope, 16) - bare(slope, 0)) / 16) - 1;
+  }
+
+  /** the value as a slope reads it, in pixels: the packed column is a column of eight. */
+  private static int bare(int slope, int value) {
+    return slope == Line.PACKED ? 8 * Line.bare(false, slope, value) : Line.bare(false, slope, value);
   }
 
   private int[] tally(int[] values, int[] pixels, int[] screens, int screen, int slope) {
@@ -103,8 +158,8 @@ public final class PixelLines {
     for (int k = 0; k < values.length; k++) {
       if (screens != null && screens[k] != screen)
         continue;
-      int d = pixels[k] - Line.bare(false, slope, values[k] & 0xff);
-      for (int o = Math.max(d - tolerance + MIDDLE, 0); o <= Math.min(d + tolerance + MIDDLE, hits.length - 1); o++)
+      int d = pixels[k] - bare(slope, values[k] & 0xff);
+      for (int o = Math.max(d - wider(slope) - tolerance + MIDDLE, 0); o <= Math.min(d + tolerance + MIDDLE, hits.length - 1); o++)
         hits[o]++;
     }
     return hits;
@@ -117,7 +172,7 @@ public final class PixelLines {
     }
 
     public String said() {
-      return "x = " + Line.formula(slope) + (byScreen ? " + b by screen" : offset == 0 ? "" : offset > 0 ? " + " + offset : " - " + -offset);
+      return "x = " + (slope == Line.PACKED ? "8 * (v & 31)" : Line.formula(slope)) + (byScreen ? " + b by screen" : offset == 0 ? "" : offset > 0 ? " + " + offset : " - " + -offset);
     }
   }
 }

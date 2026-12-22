@@ -155,6 +155,47 @@ class PlayerCellsTest {
     assertEquals(X, answer.x(), answer.toString());
   }
 
+  /**
+   * Saboteur 2's 96D3 and Saboteur's 9C41: the cell holds the column of eight pixels and the fine place is elsewhere, so the box is
+   * anywhere in that column. The column is followed all the same.
+   */
+  @Test
+  void aCellOfColumnsFollowsTheBoxAnywhereInItsColumn() {
+    int column = 0x6100;
+    int[] held = new int[FRAMES];
+    for (int f = 0; f < FRAMES; f++) {
+      int x = 10 + f / 2;
+      held[f] = x / 8 + 3;
+      keys.read(f, KEMPSTON, RIGHT);
+      boxes.add(f, "player", new Box(x, 40, x + 15, 55));
+    }
+    PlayerCells.Answer<String> answer = new PlayerCells(List.of(ControlKeys.KEMPSTON))
+        .of(boxes, keys, (cell, frame) -> held[frame], new int[]{column}, 0, FRAMES, Set.of()).orElseThrow();
+    assertEquals(column, answer.x(), answer.toString());
+  }
+
+  /**
+   * Three Weeks in Paradise from frame 3000: the player walks one floor, the top of the box stays the same in all but three frames
+   * of 2000, and a cell that moves slowly fits it as a line of v / 4. A box that keeps still on an axis says nothing of that axis:
+   * a cell that never changes would fit it about as well.
+   */
+  @Test
+  void anAxisTheBoxKeepsStillOnIsNotAnswered() {
+    int walker = 0x6100, slow = 0x6200;
+    Map<Integer, int[]> values = Map.of(walker, new int[FRAMES], slow, new int[FRAMES]);
+    for (int f = 0; f < FRAMES; f++) {
+      int x = 10 + f / 2, top = f == 100 || f == 200 ? 120 : 88;
+      values.get(walker)[f] = x;
+      values.get(slow)[f] = f < 4 ? f : 8 + f / 200;
+      keys.read(f, KEMPSTON, RIGHT);
+      boxes.add(f, "player", new Box(x, top, x + 15, top + 15));
+    }
+    PlayerCells.Answer<String> answer = new PlayerCells(List.of(ControlKeys.KEMPSTON))
+        .of(boxes, keys, (cell, frame) -> values.get(cell)[frame], new int[]{walker, slow}, 0, FRAMES, Set.of()).orElseThrow();
+    assertEquals(walker, answer.x(), answer.toString());
+    assertEquals(-1, answer.y(), answer.toString());
+  }
+
   /** A player holds a handful of keys; a recording that held more is mashing them, and every two of them would be thousands of tries. */
   @Test
   void theKeysHeldArePairedOnlyWhenTheyAreAFew() {

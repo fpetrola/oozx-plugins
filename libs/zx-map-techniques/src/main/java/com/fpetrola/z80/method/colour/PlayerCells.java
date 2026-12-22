@@ -5,6 +5,7 @@ import com.fpetrola.z80.method.techniques.PixelLines.PixelFit;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,7 +46,8 @@ public final class PlayerCells {
   private static final int MOST_TIES = 8;
 
   private final List<ControlKeys> controls;
-  private final PixelLines lines = new PixelLines();
+  /** a cell of columns tells the column, the box is anywhere in it (Saboteur 2's 96D3): lines within their step. */
+  private final PixelLines lines = PixelLines.withinTheStep(), rows = PixelLines.rowsWithinTheStep();
   /** the box's jitter is the fit's tolerance: within it a cell is where the box is, and the box has not moved */
   private final TieBreak tieBreak = new TieBreak(lines.tolerance());
 
@@ -107,8 +109,8 @@ public final class PlayerCells {
       }
     });
     List<Integer> moving = moving(cells, frames, memory);
-    Axis x = axis(moving, frames, seen, Box::left, memory, track, from, to, keyWritten);
-    Axis y = axis(moving, frames, seen, Box::top, memory, track, from, to, keyWritten);
+    Axis x = axis(moving, frames, seen, Box::left, lines, memory, track, from, to, keyWritten);
+    Axis y = axis(moving, frames, seen, Box::top, rows, memory, track, from, to, keyWritten);
     if (x.cell < 0 && y.cell < 0) return Optional.empty();
     return Optional.of(new Answer<>(player, agreed, x.cell, y.cell, x.ties, y.ties, x.line, y.line));
   }
@@ -126,7 +128,7 @@ public final class PlayerCells {
     return moving;
   }
 
-  private Axis axis(List<Integer> moving, List<Integer> frames, List<Box> seen, Function<Box, Integer> edge, Played memory, Track track,
+  private Axis axis(List<Integer> moving, List<Integer> frames, List<Box> seen, Function<Box, Integer> edge, PixelLines lines, Played memory, Track track,
                     int from, int to, Set<Integer> keyWritten) {
     int[] pixels = seen.stream().mapToInt(edge::apply).toArray();
     Map<Integer, PixelFit> fits = new LinkedHashMap<>();
@@ -135,7 +137,7 @@ public final class PlayerCells {
       fits.put(cell, lines.fit(values, pixels));
     }
     int best = fits.values().stream().mapToInt(PixelFit::hits).max().orElse(0);
-    if (fits.isEmpty() || best < LEAST * frames.size()) return new Axis(-1, List.of(), "");
+    if (fits.isEmpty() || best < LEAST * frames.size() || still(pixels) >= best) return new Axis(-1, List.of(), "");
     List<Integer> ties = new ArrayList<>(fits.keySet());
     ties.removeIf(cell -> fits.get(cell).hits() < best - TIE * frames.size());
     ties.sort(Comparator.comparingInt((Integer cell) -> -fits.get(cell).hits()).thenComparingInt(cell -> cell));
@@ -150,5 +152,22 @@ public final class PlayerCells {
     }
     int chosen = tieBreak.choose(histories, track, keyWritten);
     return new Axis(chosen, ties, fits.get(chosen).said());
+  }
+
+  /**
+   * In how many frames the box's edge is at its usual place, within the tolerance of a fit: a cell that never changes fits that many. When no line fits more,
+   * the box kept still on that axis and no cell can be told from a still one (Three Weeks from frame
+   * 3000: the player walks one floor, the top stays in all but three frames of 2000, and a cell that counts slowly fits it).
+   */
+  private int still(int[] pixels) {
+    Map<Integer, Integer> seen = new HashMap<>();
+    for (int pixel : pixels) seen.merge(pixel, 1, Integer::sum);
+    int most = 0;
+    for (int place : seen.keySet()) {
+      int near = 0;
+      for (int d = -lines.tolerance(); d <= lines.tolerance(); d++) near += seen.getOrDefault(place + d, 0);
+      most = Math.max(most, near);
+    }
+    return most;
   }
 }

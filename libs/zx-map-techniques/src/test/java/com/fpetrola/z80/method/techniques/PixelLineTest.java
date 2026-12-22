@@ -125,4 +125,41 @@ class PixelLineTest {
     }
     assertEquals("x = v + 5", new PixelLines(0).fitByScreen(values, left, screens).said());
   }
+
+  /**
+   * a cell of columns says which column of eight pixels the box is in, not where in it: the fine place is in another cell. Saboteur
+   * 2's 96D3 against its box, which moves 16 px every second column (and 254, 255 go round to the left edge).
+   */
+  @Test
+  void aCellOfColumnsHoldsTheBoxAnywhereInItsColumn() {
+    int[] values = new int[32], left = new int[32];
+    for (int k = 0; k < values.length; k++) {
+      values[k] = (k + 254) & 0xff;
+      left[k] = 8 * ((values[k] + 2) & ~1) & 0xff;
+    }
+    PixelFit within = PixelLines.withinTheStep(2).fit(values, left);
+    assertEquals(values.length, within.hits(), within.said());
+    assertTrue(within.said().startsWith("x = 8 * v"), within.said());
+    assertTrue(new PixelLines(2).fit(values, left).share() < 0.7, "to the pixel, only half the columns are followed");
+  }
+
+  /**
+   * Jet Set Willy's 85D3: the low byte of an address in a buffer of the screen, the column in its low five bits and part of the
+   * row above them. Within the step, the column packed that way is a line too: 8 * (v & 31), the box anywhere in that column.
+   */
+  @Test
+  void aColumnPackedInTheLowBitsOfAnAddressIsFollowed() {
+    int n = 100;
+    int[] values = new int[n], left = new int[n];
+    for (int k = 0; k < n; k++) {
+      int x = 230 - 2 * k, column = x / 8;
+      values[k] = (k < 50 ? 0x60 : 0x80) | column;
+      left[k] = x + 8;
+    }
+    PixelFit fit = PixelLines.withinTheStep(2).fit(values, left);
+    assertEquals(n, fit.hits(), fit.said());
+    assertTrue(fit.said().startsWith("x = 8 * (v & 31)"), fit.said());
+    PixelFit rows = PixelLines.rowsWithinTheStep(2).fit(values, left);
+    assertTrue(!rows.said().contains("& 31"), "the low bits of an address are a column, never a row: " + rows.said());
+  }
 }

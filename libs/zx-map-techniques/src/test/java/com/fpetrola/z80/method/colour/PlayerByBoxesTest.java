@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -135,5 +136,23 @@ class PlayerByBoxesTest {
       boxes.add(f, "seldom", new Box(f / 2, 20, f / 2 + 5, 25));
     }
     assertEquals(Optional.of("often"), new PlayerByBoxes(kempston, 0).playerOf(boxes, keys));
+  }
+
+  /**
+   * Saboteur from frame 1500: a tag that barely moves agrees 10 of 11 steps, the player's 85 of 100. Few steps say little: the
+   * agreement is weighed by how many there are, and the one of many steps wins.
+   */
+  @Test
+  void anAgreementOfFewStepsLosesToOneOfManyAlmostAsGood() {
+    Agreement few = agreement(10, 11), many = agreement(85, 100);
+    assertTrue(many.beats(few), many + " against " + few);
+    assertFalse(few.beats(many), few + " against " + many);
+    assertTrue(agreement(95, 100).beats(agreement(85, 100)), "same steps: the better share");
+  }
+
+  private static Agreement agreement(int agreed, int steps) {
+    Agreement agreement = new Agreement();
+    for (int k = 0; k < steps; k++) agreement.count(k < agreed);
+    return agreement;
   }
 }
