@@ -59,6 +59,7 @@ Política: primero arreglar lo existente. KeyFlow no se saca: esto es una fuente
 ### Fase 3: desempate
 - Tests unitarios por paso. Un test asegura que el ajuste nunca desempata.
 - Usar KeyFlow y HeldAnswer existentes. "Cambia primero" y "nunca deja de seguir" se calculan sobre la historia de las celdas candidatas.
+- TieBreak (`colour/TieBreak`) solo ve celdas con ajuste igual: la fase 5 tiene que tratar como empate los ajustes cercanos (dentro de la tolerancia de la fase 2 o con proporción casi igual) para que Draconus ED80 contra 63BD llegue al desempate.
 
 ### Fase 4: productor Spec256
 - `.gfx` sintético con etiquetas de un bit, operaciones niveladas apagadas y lectura de `colourIn` por frame.
