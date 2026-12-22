@@ -21,14 +21,19 @@ package com.fpetrola.z80.analysis;
 import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.instructions.impl.*;
 import com.fpetrola.z80.instructions.types.BlockInstruction;
+import com.fpetrola.z80.instructions.types.TargetInstruction;
 import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.instructions.types.RepeatingInstruction;
 import com.fpetrola.z80.memory.Memory;
 import com.fpetrola.z80.minizx.RZXPlayerIO;
 import com.fpetrola.z80.opcodeinfo.Z80OpcodeInfo;
+import com.fpetrola.z80.opcodes.references.Memory8BitReference;
+import com.fpetrola.z80.registers.Register;
+import com.fpetrola.z80.registers.RegisterName;
 import com.fpetrola.z80.spy.ExecutionListener;
 
 import java.util.*;
+import java.util.function.IntSupplier;
 
 /**
  * The per-instruction bridge into the {@link Tracer}, and the per-pc static site catalog: what the
@@ -43,7 +48,7 @@ public final class TraceListener implements ExecutionListener {
   private int treeFrame = Integer.MIN_VALUE;
   /** the reads and screen writes of this frame, each with the invocation that did it. */
   final FrameAccesses accesses = new FrameAccesses();
-  private final java.util.function.IntSupplier frameIndex;
+  private final IntSupplier frameIndex;
   private FrameEnd frameEnd = (frame, calls, accesses) -> {
   };
 
@@ -68,7 +73,7 @@ public final class TraceListener implements ExecutionListener {
     this(state, io, track, io == null ? () -> 0 : io::getCurrentFrameIndex);
   }
 
-  TraceListener(State state, RZXPlayerIO io, boolean track, java.util.function.IntSupplier frameIndex) {
+  TraceListener(State state, RZXPlayerIO io, boolean track, IntSupplier frameIndex) {
     this.frameIndex = frameIndex;
     this.state = state;
     this.io = io;
@@ -86,15 +91,15 @@ public final class TraceListener implements ExecutionListener {
     int pc = state.getPc().read();
     int frame = frameIndex.getAsInt();
     if (frame != treeFrame) {
-      if (calls.root() != null)
+      if (calls.root() != null && treeFrame != Integer.MIN_VALUE)
         frameEnd.ended(treeFrame, calls, accesses);
       treeFrame = frame;
       calls.newFrame();
       accesses.newFrame();
     }
-    calls.step(pc, state.getRegister(com.fpetrola.z80.registers.RegisterName.SP).read(),
+    calls.step(pc, state.getRegister(RegisterName.SP).read(),
         instruction.getLength());
-    Tracer.currentCaller = calls.current().callSite();
+    Tracer.currentCaller = calls.caller(); // an ISR keeps the caller of what it interrupted
     boolean continuation = pc == prevPc; // LDIR iteration / HALT re-execution
     prevPc = pc;
     Z80OpcodeInfo info = catalog.computeIfAbsent(pc, k -> Z80OpcodeInfo.of(instruction));
@@ -113,19 +118,19 @@ public final class TraceListener implements ExecutionListener {
     // EL RANGO DEL DESTINO, antes de operar: de ahi y del opcode sale si el `& 0xff` de la
     // traduccion puede dispararse. Solo si el destino es un REGISTRO -- una referencia a
     // memoria leida aca pasaria por el bus y meteria un evento falso, igual que el CP de abajo
-    if (instruction instanceof com.fpetrola.z80.instructions.types.TargetInstruction conDestino
-        && conDestino.getTarget() instanceof com.fpetrola.z80.registers.Register registro)
+    if (instruction instanceof TargetInstruction conDestino
+        && conDestino.getTarget() instanceof Register registro)
       Tracer.target(pc, registro.getName(), registro.read());
     // ...y el DJNZ, que decrementa B sin ser una instruccion CON DESTINO: es una condicional, y
     // su B esta en la condicion. Es justo la que produce el `B = B - 1 & 255` de la traduccion
     // -- medido, los 22 sitios de esa forma en el artefacto son todos DJNZ, y sin esta rama la
     // tabla no tenia ninguno de ellos
-    if (instruction instanceof com.fpetrola.z80.instructions.impl.DJNZ djnz
+    if (instruction instanceof DJNZ djnz
         && djnz.getCondition() != null && djnz.getCondition().getB() != null)
       Tracer.target(pc, djnz.getCondition().getB().getName(),
           djnz.getCondition().getB().read());
-    if (instruction instanceof com.fpetrola.z80.instructions.impl.Cp cp
-        && cp.getSource() instanceof com.fpetrola.z80.opcodes.references.Memory8BitReference ref) {
+    if (instruction instanceof Cp cp
+        && cp.getSource() instanceof Memory8BitReference ref) {
       int[] datos = ref.getMemory().getData();
       int dir = (pc + ref.getDelta()) & 0xffff;
       if (datos != null && dir < datos.length)
@@ -182,6 +187,7 @@ public final class TraceListener implements ExecutionListener {
   @Override
   public void afterExecution(Instruction instruction) {
     inExecution = false;
+    calls.after(state.getRegister(RegisterName.SP).read());
     suppress = false;
     block = false;
     int pc = Tracer.currentPc;
@@ -189,9 +195,20 @@ public final class TraceListener implements ExecutionListener {
       equations.put(pc, Z80OpcodeInfo.equation(instruction));
   }
 
-  /** who to tell as each frame ends (one at a time; the last one set wins). */
+  /**
+   * who to tell as each frame ends (one at a time; the last one set wins). A frame ends when the
+   * next one starts, so the last frame of a replay is only told by {@link #finish()}.
+   */
   public void onFrameEnd(FrameEnd frameEnd) {
     this.frameEnd = frameEnd;
+  }
+
+  /** the replay ended: tells the frame running now, once; a later instruction starts a new one. */
+  public void finish() {
+    if (calls.root() != null && treeFrame != Integer.MIN_VALUE) {
+      frameEnd.ended(treeFrame, calls, accesses);
+      treeFrame = Integer.MIN_VALUE;
+    }
   }
 
   /** a data read heard during the instruction running now. */

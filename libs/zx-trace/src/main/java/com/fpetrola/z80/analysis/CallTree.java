@@ -32,13 +32,20 @@ import java.util.List;
  * call (conditional ones, RSTs and interrupts included). PUSH and POP never move the PC, so they
  * never look like either. A SP above the highest stack seen is a stack re-pointed to read or
  * draw with it, not a return: it leaves nothing.
+ * <p>
+ * An interrupt is told apart by the SP after the previous instruction ({@link #after}): if the SP
+ * moved between that instruction's end and the next one's start, nothing but an interrupt moved it.
+ * Unwinding uses that SP too, so an interrupt right after a POP or a RET is still seen, and the RET
+ * still leaves its routine. Without {@link #after} the SP before the next step stands for it.
+ * A stack that starts at 0x0000 is taken as 0x10000, so its first push wraps downward.
  */
 public final class CallTree {
   private Invocation root;
   private Invocation current;
   private int count;
-  private int lastPc = -1, lastLen, lastSp = -1;
+  private int lastPc = -1, lastLen, lastSp = -1, lastAfter = -1;
   private int top = -1;
+  private boolean wrap;
 
   /** the invocation running now. */
   public Invocation current() {
@@ -57,22 +64,45 @@ public final class CallTree {
 
   /** one executed instruction: its pc, the SP before it runs and its length. */
   public void step(int pc, int sp, int len) {
+    sp = sp & 0xffff;
+    if (root == null && sp == 0)
+      wrap = true;
+    if (wrap && sp == 0)
+      sp = 0x10000;
+    int after = lastAfter < 0 ? sp : lastAfter;
     if (root == null) {
       root = new Invocation(pc, null, -1, sp, count++);
       current = root;
       top = sp;
     } else if (pc != ((lastPc + lastLen) & 0xffff) && pc != lastPc) {
-      if (sp <= top)
-        while (current != root && current.entrySp() < sp)
+      int left = Math.max(sp, after);
+      if (left <= top)
+        while (current != root && current.entrySp() < left)
           current = current.parent();
-      if (sp < lastSp) {
-        top = Math.max(top, lastSp);
-        current = current.call(pc, lastPc, sp, count++);
+      boolean interrupt = sp < after;
+      if (interrupt || sp < lastSp) {
+        top = Math.max(top, Math.max(lastSp, after));
+        current = current.call(pc, lastPc, sp, count++, interrupt);
       }
     }
     lastPc = pc;
     lastSp = sp;
+    lastAfter = -1;
     lastLen = Math.max(1, len);
+  }
+
+  /** the SP right after the instruction last stepped ran: an interrupt is what moves it before the next. */
+  public void after(int sp) {
+    sp = sp & 0xffff;
+    lastAfter = wrap && sp == 0 ? 0x10000 : sp;
+  }
+
+  /** the site that called the code running now, skipping interrupts: an ISR keeps the caller it interrupted. */
+  public int caller() {
+    Invocation i = current;
+    while (i != null && i.interrupt())
+      i = i.parent();
+    return i == null ? -1 : i.callSite();
   }
 
   /**
@@ -89,7 +119,7 @@ public final class CallTree {
     Invocation copy = null;
     for (Invocation i : path)
       copy = copy == null ? new Invocation(i.routine(), null, -1, i.entrySp(), count++)
-          : copy.call(i.routine(), i.callSite(), i.entrySp(), count++);
+          : copy.call(i.routine(), i.callSite(), i.entrySp(), count++, i.interrupt());
     root = path.isEmpty() ? null : rootOf(copy);
     current = copy;
   }

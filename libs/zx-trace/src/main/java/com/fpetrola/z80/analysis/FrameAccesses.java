@@ -57,7 +57,8 @@ public final class FrameAccesses {
   private int touchedCount;
   private int lastRead = -1;
 
-  public void read(int address, Invocation by) {
+  /** heard by the {@link TraceListener}: one data read. */
+  void read(int address, Invocation by) {
     int a = address & 0xffff;
     if (reads == readAddress.length) {
       int n = reads * 2;
@@ -72,7 +73,8 @@ public final class FrameAccesses {
     lastRead = a;
   }
 
-  public void write(int address, Invocation by) {
+  /** heard by the {@link TraceListener}: one data write; only the last read before a screen write names its buffer filler. */
+  void write(int address, Invocation by) {
     int a = address & 0xffff;
     if (a >= SCREEN_START && a < SCREEN_END) {
       if (screenWrites == screenAddress.length) {

@@ -196,6 +196,8 @@ public final class Z80Replay {
     } catch (RuntimeException e) {
       System.out.println("Run ended: " + e.getMessage());
     }
+    if (listener instanceof TraceListener trace)
+      trace.finish(); // the last frame is told too
   }
 
   private boolean goesOn(int[] asked, boolean[] on, BooleanSupplier goOn) {
@@ -218,6 +220,7 @@ public final class Z80Replay {
     } catch (RuntimeException e) {
       System.out.println("Run ended: " + e.getMessage());
     }
+    listener.finish(); // the last frame is told too
     System.out.println("Elapsed: " + (System.currentTimeMillis() - start) / 1000 + "s, frames: "
         + io.getCurrentFrameIndex() + "/" + frames + ", sites: " + listener.catalog.size());
   }

@@ -32,9 +32,15 @@ public final class Invocation {
   private final int callSite;
   private final int entrySp;
   private final int ordinal;
+  private final boolean interrupt;
   private List<Invocation> children;
 
   Invocation(int routine, Invocation parent, int callSite, int entrySp, int ordinal) {
+    this(routine, parent, callSite, entrySp, ordinal, false);
+  }
+
+  Invocation(int routine, Invocation parent, int callSite, int entrySp, int ordinal, boolean interrupt) {
+    this.interrupt = interrupt;
     this.routine = routine;
     this.parent = parent;
     this.callSite = callSite;
@@ -75,13 +81,23 @@ public final class Invocation {
     return children == null ? List.of() : Collections.unmodifiableList(children);
   }
 
+  /** whether an interrupt, not an instruction, made this call. */
+  public boolean interrupt() {
+    return interrupt;
+  }
+
   int entrySp() {
     return entrySp;
   }
 
   /** the next invocation this one called with the given routine and site. */
   Invocation call(int routine, int callSite, int sp, int ordinal) {
-    return new Invocation(routine, this, callSite, sp, ordinal);
+    return new Invocation(routine, this, callSite, sp, ordinal, false);
+  }
+
+  /** the next invocation this one called, made by the given kind of call. */
+  Invocation call(int routine, int callSite, int sp, int ordinal, boolean interrupt) {
+    return new Invocation(routine, this, callSite, sp, ordinal, interrupt);
   }
 
   @Override

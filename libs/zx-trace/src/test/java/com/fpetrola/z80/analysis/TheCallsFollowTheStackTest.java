@@ -154,4 +154,79 @@ class TheCallsFollowTheStackTest {
     assertSame(t.root(), t.current());
     assertEquals(2, t.size());
   }
+
+  @Test
+  void anInterruptRightAfterAPopIsACall() {
+    // IM 1; EI; LD BC,1234; PUSH BC; POP BC; NOP; HALT
+    TinyZ80 z = machine(0xED, 0x56, 0xFB, 0x01, 0x34, 0x12, 0xC5, 0xC1, 0x00, 0x76);
+    z.load(0x0038, 0xED, 0x4D).interruptsAt(0x8008).run();
+    assertEquals(r(0x38), in(0x38));
+    assertEquals(r(0x8000), in(0x8008));
+    Invocation isr = listener.calls().root().children().get(0);
+    assertEquals(0x38, isr.routine());
+    assertEquals(0x8007, isr.callSite());
+    assertTrue(isr.interrupt());
+    assertSame(listener.calls().root(), listener.calls().current());
+  }
+
+  @Test
+  void anInterruptRightAfterARetLeavesTheRoutineAndIsACall() {
+    // IM 1; EI; CALL 9000; NOP; HALT   9000: RET
+    TinyZ80 z = machine(0xED, 0x56, 0xFB, 0xCD, 0x00, 0x90, 0x00, 0x76);
+    z.load(0x0038, 0xED, 0x4D).load(0x9000, 0xC9).interruptsAt(0x8006).run();
+    List<Invocation> calls = listener.calls().root().children();
+    assertEquals(List.of(0x9000, 0x38), calls.stream().map(Invocation::routine).toList());
+    assertTrue(calls.get(0).children().isEmpty());
+    assertEquals(0x9000, calls.get(1).callSite());
+    assertEquals(r(0x8000), in(0x8006));
+    assertSame(listener.calls().root(), listener.calls().current());
+  }
+
+  @Test
+  void anInterruptKeepsTheCallerOfTheCodeItInterrupted() {
+    // IM 1; EI; CALL 9000; HALT   9000: NOP; RET   0038: NOP; RETI
+    TinyZ80 z = machine(0xED, 0x56, 0xFB, 0xCD, 0x00, 0x90, 0x76);
+    z.load(0x0038, 0x00, 0xED, 0x4D).load(0x9000, 0x00, 0xC9);
+    for (int i = 0; i < 4; i++)
+      z.cpu.execute(); // IM, EI, CALL, NOP
+    assertEquals(0x8003, Tracer.currentCaller);
+    z.cpu.interruption();
+    z.cpu.execute(); // NOP in the ISR
+    assertEquals(0x38, listener.calls().current().routine());
+    assertEquals(0x8003, Tracer.currentCaller);
+  }
+
+  @Test
+  void aStackStartingAtZeroWrapsIntoACall() {
+    CallTree t = new CallTree();
+    t.step(0x8000, 0x0000, 3); // CALL
+    t.step(0x9000, 0xFFFE, 1); // RET
+    assertEquals(0x9000, t.current().routine());
+    t.step(0x8003, 0x0000, 1);
+    assertSame(t.root(), t.current());
+    assertEquals(2, t.size());
+  }
+
+  @Test
+  void aStackRePointedHigherThenAJumpAtTheRootIsNothing() {
+    CallTree t = new CallTree();
+    t.step(0x8000, 0x6000, 3); // LD SP,A000
+    t.step(0x8003, 0xA000, 3); // JP 8100
+    t.step(0x8100, 0xA000, 1);
+    assertSame(t.root(), t.current());
+    assertEquals(1, t.size());
+  }
+
+  @Test
+  void finishDeliversTheLastFrameOnce() {
+    TinyZ80 z = machine(0xCD, 0x00, 0x90, 0x76);
+    z.load(0x9000, 0xC9);
+    List<Integer> ended = new java.util.ArrayList<>();
+    listener.onFrameEnd((frame, calls, accesses) -> ended.add(calls.size()));
+    z.run();
+    assertTrue(ended.isEmpty());
+    listener.finish();
+    listener.finish();
+    assertEquals(List.of(2), ended);
+  }
 }
