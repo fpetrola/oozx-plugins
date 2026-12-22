@@ -71,6 +71,17 @@ public final class ScreenPatch {
     return n;
   }
 
+  /** the pixels it covers, edges included (a byte covers its 8 pixels); null when empty. */
+  public Box box() {
+    return isEmpty() ? null : new Box(minCol * 8, minRow, maxCol * 8 + 7, maxRow);
+  }
+
+  /** each screen byte, by address. */
+  public void forEach(java.util.function.IntConsumer address) {
+    for (int i = bytes.nextSetBit(0); i >= 0; i = bytes.nextSetBit(i + 1))
+      address.accept(PIXELS + i);
+  }
+
   private int col(int address) {
     return address & 31;
   }

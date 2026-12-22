@@ -84,6 +84,26 @@ class ThePlayersCallGathersItsPartsTest {
   }
 
   @Test
+  void theClimbGoesUpThroughADifferentRoutineAndStopsBelowTheOneThatIsTooBig() {
+    Invocation scene = call(root, 0x7000);
+    draws(scene, 0, 32, 0, 96);
+    Invocation player = call(scene, 0x7800); // the player's routine: one call, its mask and graphic below
+    Invocation mask = call(player, 0x8200);
+    reads(mask, 0xA000, 16);
+    draws(mask, 3, 2, 120, 8);
+    Invocation graphic = call(player, 0x8300);
+    reads(graphic, 0xB000, 16);
+    draws(graphic, 3, 2, 120, 8);
+
+    PlayerDrawing found = search.in(frame, ZONE, cells(3, 2, 120, 8));
+
+    assertSame(graphic, found.reader());
+    assertSame(player, found.object());
+    assertEquals(Climb.Stop.TOO_BIG_OR_SPARSE, found.stop());
+    assertEquals(List.of(new MemoryPart(0xA000, 0xA010, 16, false), new MemoryPart(0xB000, 0xB010, 16, false)), found.parts());
+  }
+
+  @Test
   void theClimbStopsBelowACallWhoseDrawingIsTooSparse() {
     Invocation scattered = call(root, 0x7000);
     for (int y = 0; y < 48; y += 16)

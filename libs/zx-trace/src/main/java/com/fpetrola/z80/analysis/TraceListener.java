@@ -64,6 +64,10 @@ public final class TraceListener implements ExecutionListener {
   volatile boolean suppress;
   /** a block copy or compare: kept out of the Tracer (it hears it whole), but each byte is an access of the frame. */
   volatile boolean block;
+  /** whether the immediate operands of the instruction running count as reads of the frame (a sprite compiled into code). */
+  volatile boolean operandsRead;
+  /** whether what a PUSH writes and a POP reads count as accesses of the frame (a sprite moved through a re-pointed stack). */
+  volatile boolean stackData;
   volatile int curPc = -1;
   volatile int curLen;
   private int prevPc = -1;
@@ -137,7 +141,7 @@ public final class TraceListener implements ExecutionListener {
         Tracer.compare(pc, datos[dir]);
     }
     suppress = info.suppressMem;
-    block = info.bulk || info.cpBlock;
+    block = info.bulk || info.cpBlock || stackData && (info.push || info.pop);
     curPc = pc;
     curLen = Math.max(1, instruction.getLength());
     inExecution = true;

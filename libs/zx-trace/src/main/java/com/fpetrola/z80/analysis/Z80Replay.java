@@ -139,8 +139,11 @@ public final class Z80Replay {
       if (!listener.inExecution || (listener.suppress && !listener.block) || fetching != 0)
         return;
       int a = address;
-      if (a >= listener.curPc && a < listener.curPc + listener.curLen)
+      if (a >= listener.curPc && a < listener.curPc + listener.curLen) {
+        if (listener.operandsRead)
+          listener.read(a); // a drawing compiled into code (LD (HL),n): its operands are the graphic
         return;
+      }
       if (a >= 0 && a <= 0xffff) {
         listener.read(a);
         if (listener.suppress)

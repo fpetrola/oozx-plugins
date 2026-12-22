@@ -70,7 +70,7 @@ public final class PlayerDrawingSearch {
     if (reader == null)
       return new PlayerDrawing();
     Climb climb = climb(reader, drawn);
-    return new PlayerDrawing(reader, climb, parts(accesses, climb.object()));
+    return new PlayerDrawing(reader, climb, under(climb.object(), drawn), reads(accesses, climb.object()));
   }
 
   private Climb climb(Invocation reader, Map<Invocation, ScreenPatch> drawn) {
@@ -119,28 +119,13 @@ public final class PlayerDrawingSearch {
     return all;
   }
 
-  private List<MemoryPart> parts(FrameAccesses accesses, Invocation object) {
+  private PlayerDrawing.Reads reads(FrameAccesses accesses, Invocation object) {
     Set<Invocation> under = subtree(object);
-    int[] reads = new int[0x10000];
-    boolean[] written = new boolean[0x10000];
+    PlayerDrawing.Reads reads = new PlayerDrawing.Reads();
     accesses.forEachRead((address, by, writtenThisFrame) -> {
-      if (under.contains(by)) {
-        reads[address]++;
-        written[address] |= writtenThisFrame;
-      }
+      if (under.contains(by))
+        reads.add(address, writtenThisFrame);
     });
-    List<MemoryPart> parts = new ArrayList<>();
-    for (int a = 0; a < 0x10000; ) {
-      if (reads[a] == 0) {
-        a++;
-        continue;
-      }
-      int from = a, count = 0;
-      boolean mark = written[a];
-      while (a < 0x10000 && reads[a] > 0 && written[a] == mark)
-        count += reads[a++];
-      parts.add(new MemoryPart(from, a, count, mark));
-    }
-    return parts;
+    return reads;
   }
 }

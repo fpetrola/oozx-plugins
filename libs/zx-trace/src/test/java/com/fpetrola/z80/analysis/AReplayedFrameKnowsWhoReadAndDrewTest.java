@@ -51,4 +51,56 @@ class AReplayedFrameKnowsWhoReadAndDrewTest {
     assertTrue(reads.containsAll(List.of("A000 #1 $9000", "A001 #1 $9000", "A002 #1 $9000")), reads.toString());
     assertEquals(List.of("4000 #1 $9000", "4001 #1 $9000", "4002 #1 $9000"), screen);
   }
+
+  /** a sprite compiled into code: CALL 9000; HALT, and at 9000 LD HL,4000; LD (HL),AA; RET. */
+  private List<String> readsOfACompiledSprite(boolean operandsRead) {
+    Tracer.reset();
+    Tracer.initDone();
+    TinyZ80 z = new TinyZ80(0xCD, 0x00, 0x90, 0x76);
+    z.load(0x9000, 0x21, 0x00, 0x40, 0x36, 0xAA, 0xC9);
+    TraceListener listener = new TraceListener(z.state, null, false, () -> z.frame);
+    listener.operandsRead = operandsRead;
+    Z80Replay.hearReads(z.state.getMemory(), listener);
+    Z80Replay.hearWrites(z.state.getMemory(), listener, false);
+    z.listen(listener);
+    List<String> reads = new ArrayList<>();
+    listener.onFrameEnd((frame, calls, accesses) -> accesses.forEachRead((a, by, written) -> reads.add(String.format("%04X %s", a, by))));
+    z.run();
+    z.run();
+    return reads;
+  }
+
+  @Test
+  void theOperandsOfACompiledSpriteAreReadsOnlyWhenAsked() {
+    assertFalse(readsOfACompiledSprite(false).contains("9004 #1 $9000"));
+    assertTrue(readsOfACompiledSprite(true).contains("9004 #1 $9000"), readsOfACompiledSprite(true).toString());
+  }
+
+  /** a sprite moved with the stack: CALL 9000; HALT, and at 9000 LD SP,A000; POP HL; LD SP,4002; PUSH HL; LD SP,FF00; RET-less JP back. */
+  private List<String> accessesOfAStackBlit(boolean stackData) {
+    Tracer.reset();
+    Tracer.initDone();
+    TinyZ80 z = new TinyZ80(0xC3, 0x00, 0x90, 0x76);
+    z.load(0x9000, 0x31, 0x00, 0xA0, 0xE1, 0x31, 0x02, 0x40, 0xE5, 0x31, 0x00, 0xFF, 0xC3, 0x03, 0x80);
+    TraceListener listener = new TraceListener(z.state, null, false, () -> z.frame);
+    listener.stackData = stackData;
+    Z80Replay.hearReads(z.state.getMemory(), listener);
+    Z80Replay.hearWrites(z.state.getMemory(), listener, false);
+    z.listen(listener);
+    List<String> heard = new ArrayList<>();
+    listener.onFrameEnd((frame, calls, accesses) -> {
+      accesses.forEachRead((a, by, written) -> heard.add(String.format("read %04X", a)));
+      accesses.forEachScreenWrite((a, by, filler) -> heard.add(String.format("screen %04X", a)));
+    });
+    z.run();
+    z.run();
+    return heard;
+  }
+
+  @Test
+  void aPopAndPushMovingASpriteAreAccessesOnlyWhenAsked() {
+    assertFalse(accessesOfAStackBlit(false).contains("read A000"));
+    List<String> heard = accessesOfAStackBlit(true);
+    assertTrue(heard.containsAll(List.of("read A000", "read A001", "screen 4000", "screen 4001")), heard.toString());
+  }
 }

@@ -17,11 +17,13 @@
         database and no files: zx-lift keeps those on its side.
     </description>
     <dependencies>
-        <!-- the colour search's words (ZoneTag, Box): the player's zone and box that the call tree climbs from (PlayerDrawingSearch) -->
+        <!-- the colour search's words (ZoneTag, Box): the player's zone and box that the call tree climbs from (PlayerDrawingSearch).
+             provided: it is a plugin-library, each plugin that uses zx-trace declares it itself (tools/map does) -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
             <artifactId>coloured-boxes</artifactId>
             <version>${project.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
