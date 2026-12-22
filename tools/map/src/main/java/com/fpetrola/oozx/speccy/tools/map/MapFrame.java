@@ -140,6 +140,11 @@ public class MapFrame extends MachineFrame {
       public java.util.List<ColouredBoxes> colouredBoxes() {
         return Plugins.found(ColouredBoxes.class);
       }
+
+      @Override
+      public boolean takesTheColours() {
+        return screenKnobs().stream().anyMatch(knob -> knob.key().equals(PlayerSight.TAKE_THE_COLOURS) && Boolean.TRUE.equals(knob.value()));
+      }
     });
   }
 

@@ -173,4 +173,65 @@ class TheColoursAreOneMoreSourceTest {
     assertEquals(0, played.get(), "nothing played after it was stopped");
     assertTrue(new ColourCache(kept).of("a game", 0, FRAMES).isEmpty(), "nothing kept");
   }
+
+  private ByColour colours(List<ColouredBoxes> answerers, long freeMegabytes) {
+    return new ByColour(() -> answerers, replays, new ColourCache(kept), () -> freeMegabytes << 20);
+  }
+
+  @Test
+  void whyItIsNotAskedIsAlwaysTold() {
+    assertEquals("colours: nobody answers", told(colours(List.of(), 2000), 5000));
+    assertEquals("colours: waiting for frames (700/1500)", told(colours(List.of(answerer), 2000), 700));
+    assertEquals("colours: not enough memory (free 300 MB, needs 600)", told(colours(List.of(answerer), 300), 5000));
+  }
+
+  private static String told(ByColour colours, int played) {
+    assertTrue(!colours.worthAsking(played));
+    return colours.told(X, Y);
+  }
+
+  @Test
+  void whileItSearchesAndWhenItFailsItSaysSo() throws Exception {
+    java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1), answering = new java.util.concurrent.CountDownLatch(1);
+    ColouredBoxes broken = (recording, from, to) -> {
+      asking.countDown();
+      try {
+        answering.await();
+      } catch (InterruptedException ignored) {
+      }
+      throw new IllegalStateException("no machine");
+    };
+    ByColour colours = colours(List.of(broken), 2000);
+    assertTrue(colours.worthAsking(5000));
+    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, "a game", false), 0, FRAMES, Set.of());
+    asking.await();
+    assertEquals("colours: searching\u2026", colours.told(X, Y));
+    answering.countDown();
+    reading.join(10_000);
+    String failed = colours.told(X, Y);
+    assertTrue(failed.startsWith("colours: failed: ") && failed.contains("no machine"), failed);
+  }
+
+  @Test
+  void theAnswerIsToldAsTheColours() {
+    ByColour colours = colours(List.of(answerer));
+    colours.find(RECORDING, "a game", 0, FRAMES, Set.of()).orElseThrow();
+    assertTrue(colours.told(X, Y).startsWith("colours: "), colours.told(X, Y));
+  }
+
+  @Test
+  void offTheMapsOwnPickStays() {
+    ByColour colours = colours(List.of(answerer));
+    colours.find(RECORDING, "a game", 0, FRAMES, Set.of()).orElseThrow();
+    assertEquals("the map's", colours.preferred(false, "the map's", (x, y) -> String.format("%04X %04X", x, y)));
+  }
+
+  @Test
+  void onThePlayersCellsAreTheColours() {
+    ByColour colours = colours(List.of(answerer));
+    assertEquals("the map's", colours.preferred(true, "the map's", (x, y) -> "colours"), "no answer yet: the map's");
+    colours.find(RECORDING, "a game", 0, FRAMES, Set.of()).orElseThrow();
+    assertEquals("6000 6001", colours.preferred(true, "the map's", (x, y) -> String.format("%04X %04X", x, y)));
+    assertEquals("the map's", colours.preferred(true, "the map's", (x, y) -> null), "the colours' cells keep nobody: the map's");
+  }
 }

@@ -5,6 +5,7 @@ package com.fpetrola.oozx.speccy.tools.map;
  * their ways out, the area played. An empty text is "not known yet".
  */
 record MapFound(String playerX, String playerY, String foundBy, String roomCells, int rooms, int leapRooms, int exits,
-                String lastWayOut, int[] playArea, boolean playerKnown, String mappingAgain, String deduction) {
-  static final MapFound NOTHING = new MapFound("", "", "", "[]", 0, 0, 0, "", new int[0], false, "", "");
+                String lastWayOut, int[] playArea, boolean playerKnown, String mappingAgain, String deduction,
+                String colours) {
+  static final MapFound NOTHING = new MapFound("", "", "", "[]", 0, 0, 0, "", new int[0], false, "", "", "");
 }

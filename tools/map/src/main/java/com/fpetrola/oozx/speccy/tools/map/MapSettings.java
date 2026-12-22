@@ -81,6 +81,7 @@ final class MapSettings {
     lines.add(new String[]{"Found by", or(it.foundBy())});
     lines.add(new String[]{"Mapping again", or(it.mappingAgain())});
     lines.add(new String[]{"By the trace", or(it.deduction())});
+    lines.add(new String[]{"By colour", or(it.colours())});
     return lines;
   }
 

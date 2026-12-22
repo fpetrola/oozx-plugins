@@ -97,6 +97,10 @@ public class PlayerSight implements ScreenEffect {
     return !sight && !trail && !paths;
   }
 
+  /** The key of the knob that has the map take the player's cells found by colour. */
+  static final String TAKE_THE_COLOURS = "player.colours";
+  private volatile boolean takeTheColours;
+
   @Override
   public List<Knob> knobs() {
     return List.of(
@@ -118,6 +122,8 @@ public class PlayerSight implements ScreenEffect {
             () -> explored, value -> explored = (Boolean) value),
         Knob.switching("player.unknown", "Towards the unknown", "A mark on the ring pointing to the nearest place on the map not walked yet.", "Player", true,
             () -> unknown, value -> unknown = (Boolean) value),
+        Knob.switching(TAKE_THE_COLOURS, "Use the X/Y found by colours", "When the colours found the player's cells, the map follows those instead of its own pick.", "Player", false,
+            () -> takeTheColours, value -> takeTheColours = (Boolean) value),
         Knob.number("player.trail.seconds", "Trail seconds", "How long the trail lasts.", "Player", 0.5, 10, 0.5, 3,
             () -> trailSeconds, value -> trailSeconds = ((Number) value).doubleValue()));
   }

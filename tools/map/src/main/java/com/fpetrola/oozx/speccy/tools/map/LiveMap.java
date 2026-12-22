@@ -55,6 +55,11 @@ final class LiveMap {
     default List<ColouredBoxes> colouredBoxes() {
       return List.of();
     }
+
+    /** Whether the player's cells found by colour are taken over the map's own pick when there are some; not unless said. */
+    default boolean takesTheColours() {
+      return false;
+    }
   }
 
   private final Speccy machine;
@@ -86,7 +91,7 @@ final class LiveMap {
   private volatile String leapsTold = "";
   /** Who the player is by another way: see {@link #asksTheKeys}. */
   private final KeysFollowed keys;
-  /** The player's cells by colour: only told beside the map's, never taken instead (see {@link ByColour}). */
+  /** The player's cells by colour: told beside the map's, and taken instead only when the twins say so (see {@link ByColour}). */
   private final ByColour colours;
   private volatile boolean settled, copied;
   private volatile String foundBy = "", roomCells = "[]";
@@ -188,7 +193,11 @@ final class LiveMap {
       found = byTheScreen.against(PlayerAndRoom.told(timeline, Deduced.QUIET, byKeys.x(), byKeys.y()));
     settled = byTheScreen.settled();
     copied = byTheScreen.hasACopy();
-    PlayerAndRoom chosen = held.choose(found, byKeys);
+    PlayerAndRoom heldChosen = held.choose(found, byKeys);
+    PlayerAndRoom chosen = colours.preferred(twins.takesTheColours(), heldChosen, (x, y) -> {
+      PlayerAndRoom given = PlayerAndRoom.told(timeline, Deduced.QUIET, x, y);
+      return given.kept() == null ? null : given;
+    });
     if (chosen == null) {
       leapsTold = "the player is not found yet in the " + timeline.ticks() + " ticks played";
       return;
@@ -196,7 +205,7 @@ final class LiveMap {
     LeapMap map = new LeapMap(timeline, chosen.kept(), chosen.room());
     while (map.advance()) {
     }
-    foundBy = chosen == byTheScreen ? "the screen" : chosen == found ? "the keys" : foundBy;
+    foundBy = chosen != heldChosen ? "the colours" : chosen == byTheScreen ? "the screen" : chosen == found ? "the keys" : foundBy;
     held.made(chosen);
     found = chosen;
     kept = found.kept();
@@ -259,7 +268,7 @@ final class LiveMap {
     return new MapFound(where == null ? "" : String.format("%04X", where.xCell()), where == null ? "" : String.format("%04X", where.yCell()),
         where == null ? "" : foundBy, roomCells, shown.rooms().size(), map == null ? 0 : map.rooms(), map == null ? 0 : map.exits(),
         shown.lastWayOut(), map == null ? new int[0] : map.playArea(), playerKnown(),
-        again == null || again.caughtUp() ? "" : again.frame() + " of " + (again.frame() + again.behind()), deduction());
+        again == null || again.caughtUp() ? "" : again.frame() + " of " + (again.frame() + again.behind()), deduction(), byColour());
   }
 
   /** The cells the map by leaps takes the room from, in hexadecimal; none when it tells rooms by their looks. */

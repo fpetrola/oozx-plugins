@@ -33,6 +33,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -73,16 +75,24 @@ final class ByColour {
   private final Replays replays;
   private final ColourCache cache;
   private volatile PlayerCells.Answer<ZoneTag> answer;
-  private volatile String failed = "";
+  private final LongSupplier free;
+  /** Why there is no answer yet, always something: whether nobody answers, it waits for frames or memory, searches or failed. */
+  private volatile String status = "colours: not asked yet";
   private volatile boolean running, stopped;
   private volatile Thread reading;
   /** How much was played when it was last asked, answered or not: it is not asked again until twice as much was. */
   private volatile int asked;
 
   ByColour(Supplier<List<ColouredBoxes>> answerers, Replays replays, ColourCache cache) {
+    this(answerers, replays, cache, ByColour::freeHeap);
+  }
+
+  /** @param free the heap free now, in bytes */
+  ByColour(Supplier<List<ColouredBoxes>> answerers, Replays replays, ColourCache cache, LongSupplier free) {
     this.answerers = answerers;
     this.replays = replays;
     this.cache = cache;
+    this.free = free;
   }
 
   /** With the plugins given, playing the recording on a quiet session, kept in the user's folder. */
@@ -115,9 +125,10 @@ final class ByColour {
   /** The last answer told beside the map's cells, whether they agree; empty while there is none, or why there could be none. */
   String told(int x, int y) {
     PlayerCells.Answer<ZoneTag> said = answer;
-    if (said == null) return running ? "looking by colour" : failed;
+    if (stopped) return "";
+    if (said == null) return running ? "colours: searching\u2026" : status;
     boolean agrees = said.x() == x && said.y() == y;
-    return String.format("by colour %s: %s", said, agrees ? "agrees with the map" : String.format("differs from the map's %04X and %04X", x, y));
+    return String.format("colours: %s: %s", said, agrees ? "agrees with the map" : String.format("differs from the map's %04X and %04X", x, y));
   }
 
   /** The last answer; null while there is none. */
@@ -133,11 +144,36 @@ final class ByColour {
    */
   void again(RzxRecorder recorder, Set<Integer> keyWritten) {
     int played = recorder.started() ? recorder.frames() : 0;
-    if (running || stopped || played < FIRST || played < 2 * asked || !roomFor()) return;
-    if (answerers.get().isEmpty()) return;
+    if (!worthAsking(played)) return;
     // counted as asked before it is answered: a stretch that failed or said nothing is not asked again until twice as much was played
     asked = played;
     inBackground(() -> written(recorder), Math.max(0, played - STRETCH), played, keyWritten);
+  }
+
+  /** Whether it is worth asking with this much played; when it is not, why is what {@link #told} says while there is no answer. */
+  boolean worthAsking(int played) {
+    if (running || stopped || played < 2 * asked) return false;
+    if (answerers.get().isEmpty()) return not("colours: nobody answers");
+    if (played < FIRST) return not(String.format("colours: waiting for frames (%d/%d)", played, FIRST));
+    long room = free.getAsLong();
+    if (room <= ROOM) return not(String.format("colours: not enough memory (free %d MB, needs %d)", room >> 20, ROOM >> 20));
+    return true;
+  }
+
+  private boolean not(String why) {
+    status = why;
+    return false;
+  }
+
+  /**
+   * The map's own pick, or, when told to take the colours and they answered, what their cells give: the map's again if those keep
+   * nobody (null).
+   */
+  <T> T preferred(boolean takeTheColours, T mapsOwn, BiFunction<Integer, Integer, T> byCells) {
+    PlayerCells.Answer<ZoneTag> said = answer;
+    if (!takeTheColours || said == null) return mapsOwn;
+    T given = byCells.apply(said.x(), said.y());
+    return given == null ? mapsOwn : given;
   }
 
   private Recorded written(RzxRecorder recorder) {
@@ -158,9 +194,9 @@ final class ByColour {
       try {
         what = recorded.get();
         Optional<PlayerCells.Answer<ZoneTag>> found = find(what.file(), what.game(), from, to, keyWritten);
-        if (!stopped) failed = found.isPresent() || answer != null ? "" : "no box by colour moves as the keys say";
+        if (!stopped && found.isEmpty() && answer == null) status = "colours: failed: no box by colour moves as the keys say";
       } catch (Exception | LinkageError broken) {
-        if (!stopped) failed = "the colours could not be read: " + broken;
+        if (!stopped) status = "colours: failed: " + broken;
       } finally {
         running = false;
         if (what != null && what.temporary()) what.file().delete();
@@ -173,9 +209,9 @@ final class ByColour {
     return thread;
   }
 
-  private boolean roomFor() {
+  private static long freeHeap() {
     Runtime memory = Runtime.getRuntime();
-    return memory.maxMemory() - (memory.totalMemory() - memory.freeMemory()) > ROOM;
+    return memory.maxMemory() - (memory.totalMemory() - memory.freeMemory());
   }
 
   /** Stops reading: what is being read is let go, and nothing more is asked. */

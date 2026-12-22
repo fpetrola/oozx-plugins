@@ -55,7 +55,7 @@ class TheMapWindowSideTurnsAndTellsTest {
     MapSettings settings = settings();
     assertEquals("-", settings.found().get(0)[1]);
     assertEquals("0", settings.found().get(3)[1]);
-    found.set(new MapFound("6CBF", "6CC0", "the screen", "[5C00]", 12, 12, 9, "Right", new int[]{2, 29, 8, 150}, true, "", ""));
+    found.set(new MapFound("6CBF", "6CC0", "the screen", "[5C00]", 12, 12, 9, "Right", new int[]{2, 29, 8, 150}, true, "", "", "colours: nobody answers"));
     List<String[]> lines = settings.found();
     assertEquals("6CBF", lines.get(0)[1]);
     assertEquals("6CC0", lines.get(1)[1]);
@@ -66,6 +66,7 @@ class TheMapWindowSideTurnsAndTellsTest {
     assertEquals("columns 2 to 29, lines 8 to 150", lines.get(6)[1]);
     assertEquals("the screen", settings.how().get(1)[1]);
     assertEquals("yes", settings.how().get(0)[1]);
+    assertEquals("colours: nobody answers", settings.how().get(4)[1], "the colour search is always told");
   }
 
   @Test
@@ -81,7 +82,7 @@ class TheMapWindowSideTurnsAndTellsTest {
     MapSettings settings = settings();
     MapSettingsPanel panel = new MapSettingsPanel(settings);
     int sections = panel.getComponentCount();
-    found.set(new MapFound("1", "2", "the keys", "[5C00]", 3, 3, 2, "Left", new int[]{0, 31, 0, 191}, true, "", ""));
+    found.set(new MapFound("1", "2", "the keys", "[5C00]", 3, 3, 2, "Left", new int[]{0, 31, 0, 191}, true, "", "", "colours: nobody answers"));
     panel.refresh();
     panel.refresh();
     assertEquals(sections, panel.getComponentCount(), "a refresh writes over what is there");
