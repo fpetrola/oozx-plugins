@@ -190,6 +190,37 @@ class TheColoursAreOneMoreSourceTest {
     return colours.told(X, Y);
   }
 
+  /** The replay is the long part: while it goes, how far it went is told, so whoever watches sees it move. */
+  @Test
+  void whileItReplaysItTellsHowFarItWent() throws Exception {
+    java.util.concurrent.CountDownLatch halfway = new java.util.concurrent.CountDownLatch(1), goOn = new java.util.concurrent.CountDownLatch(1);
+    ByColour.Replays counting = new ByColour.Replays() {
+      @Override
+      public ByColour.Played of(File recording, int from, int to) {
+        return replays.of(recording, from, to);
+      }
+
+      @Override
+      public ByColour.Played of(File recording, int from, int to, java.util.function.IntConsumer played) {
+        played.accept(100);
+        halfway.countDown();
+        try {
+          goOn.await();
+        } catch (InterruptedException ignored) {
+        }
+        played.accept(to);
+        return replays.of(recording, from, to);
+      }
+    };
+    ByColour colours = new ByColour(() -> List.of(answerer), counting, new ColourCache(kept));
+    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, "a game", false), 0, FRAMES, Set.of());
+    halfway.await();
+    assertEquals("colours: searching\u2026 replaying 100/320 frames", colours.told(X, Y));
+    goOn.countDown();
+    reading.join(10_000);
+    assertTrue(colours.answer() != null);
+  }
+
   @Test
   void whileItSearchesAndWhenItFailsItSaysSo() throws Exception {
     java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1), answering = new java.util.concurrent.CountDownLatch(1);
@@ -205,7 +236,7 @@ class TheColoursAreOneMoreSourceTest {
     assertTrue(colours.worthAsking(5000));
     Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, "a game", false), 0, FRAMES, Set.of());
     asking.await();
-    assertEquals("colours: searching\u2026", colours.told(X, Y));
+    assertEquals("colours: searching\u2026 reading the boxes by colour", colours.told(X, Y));
     answering.countDown();
     reading.join(10_000);
     String failed = colours.told(X, Y);

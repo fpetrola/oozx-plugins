@@ -22,6 +22,7 @@ import com.fpetrola.z80.method.colour.BoxesByTag;
 import com.fpetrola.z80.method.colour.ColouredBoxes;
 import com.fpetrola.z80.method.colour.ControlKeys;
 import com.fpetrola.z80.method.colour.HeldKeys;
+import com.fpetrola.z80.method.colour.NarrowedBoxes;
 import com.fpetrola.z80.method.colour.PlayerCells;
 import com.fpetrola.z80.method.colour.ZoneTag;
 
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -52,6 +54,14 @@ final class ByColour {
   static final int STRETCH = 1000;
   /** Not asked before this much is played: a game's first frames are its menu. */
   static final int FIRST = 1500;
+  /**
+   * Zones of 1 KB that hold the player's drawing and an enemy's follow neither (Saboteur 2, Abu Simbel, Jet Set Willy): the zones
+   * that follow the keys most are cut in eight and asked again, this many a step - each one a run, some 12 s over the stretch -
+   * down to parts of {@link #SMALLEST} bytes (1 KB, 128, 16: two steps), and for no more than {@link #CUTTING} ms: about as
+   * long again as the pass of 1 KB.
+   */
+  private static final int CANDIDATES = 4, SMALLEST = 16;
+  private static final long CUTTING = 120_000;
   /** Heap the producer needs free to run: a machine and nine processors, and the memory of the stretch as played. */
   private static final long ROOM = 600L << 20;
 
@@ -65,6 +75,11 @@ final class ByColour {
   /** Plays a recording's frames [from, to) for their memory and keys. */
   interface Replays {
     Played of(File recording, int from, int to);
+
+    /** The same, telling how many frames of the recording were played so far as it goes. */
+    default Played of(File recording, int from, int to, IntConsumer played) {
+      return of(recording, from, to);
+    }
   }
 
   /** A recording on the disk, which game it is, and whether it is to go once read. */
@@ -79,6 +94,8 @@ final class ByColour {
   /** Why there is no answer yet, always something: whether nobody answers, it waits for frames or memory, searches or failed. */
   private volatile String status = "colours: not asked yet";
   private volatile boolean running, stopped;
+  /** How far the search running went, told while it runs. */
+  private volatile String progress = "colours: searching\u2026";
   private volatile Thread reading;
   /** How much was played when it was last asked, answered or not: it is not asked again until twice as much was. */
   private volatile int asked;
@@ -106,27 +123,50 @@ final class ByColour {
    */
   Optional<PlayerCells.Answer<ZoneTag>> find(File recording, String game, int from, int to, Set<Integer> keyWritten) {
     Optional<BoxesByTag<ZoneTag>> boxes = cache.of(game, from, to);
+    List<ColouredBoxes> found = List.of();
     if (boxes.isEmpty()) {
-      List<ColouredBoxes> found = answerers.get();
+      found = answerers.get();
       if (found.isEmpty()) return Optional.empty();
+      searching("reading the boxes by colour");
       BoxesByTag<ZoneTag> asked = found.get(0).of(recording, from, to);
       if (stopped) return Optional.empty();
       cache.keep(game, from, to, asked);
       boxes = Optional.of(asked);
     }
     if (stopped) return Optional.empty();
-    Played played = replays.of(recording, from, to);
+    searching(String.format("replaying 0/%d frames", to));
+    Played played = replays.of(recording, from, to, frames -> searching(String.format("replaying %d/%d frames", frames, to)));
+    if (!cache.cutTried(game, from, to)) {
+      if (found.isEmpty()) found = answerers.get();
+      if (!found.isEmpty() && !found.get(0).cuts()) searching("the zones cannot be cut by who answers");
+      else if (!found.isEmpty()) {
+        ColouredBoxes answerer = found.get(0);
+        searching("cutting the zones that follow the keys most");
+        BoxesByTag<ZoneTag> cut = new NarrowedBoxes(ControlKeys.USUAL, CANDIDATES, SMALLEST, System::currentTimeMillis, CUTTING)
+            .of(boxes.get(), played.keys(), from, to, zones -> stopped ? new BoxesByTag<>() : answerer.of(recording, from, to, zones));
+        if (stopped) return Optional.empty();
+        cache.keep(game, from, to, cut);
+        cache.cutDone(game, from, to);
+        boxes = Optional.of(cut);
+      }
+    }
+    searching("matching the boxes with the keys");
     Optional<PlayerCells.Answer<ZoneTag>> said = new PlayerCells(ControlKeys.USUAL).of(boxes.get(), played.keys(), played, played.cells(), from, to, keyWritten);
     if (stopped) return Optional.empty();
     said.ifPresent(it -> answer = it);
     return said;
   }
 
+  /** Where the search goes, told while it runs. */
+  private void searching(String what) {
+    progress = "colours: searching\u2026 " + what;
+  }
+
   /** The last answer told beside the map's cells, whether they agree; empty while there is none, or why there could be none. */
   String told(int x, int y) {
     PlayerCells.Answer<ZoneTag> said = answer;
     if (stopped) return "";
-    if (said == null) return running ? "colours: searching\u2026" : status;
+    if (said == null) return running ? progress : status;
     boolean agrees = said.x() == x && said.y() == y;
     return String.format("colours: %s: %s", said, agrees ? "agrees with the map" : String.format("differs from the map's %04X and %04X", x, y));
   }
@@ -188,6 +228,7 @@ final class ByColour {
 
   /** Reads the recording given on a thread of its own, of low priority; the thread, for whoever waits for it. */
   Thread inBackground(Supplier<Recorded> recorded, int from, int to, Set<Integer> keyWritten) {
+    progress = "colours: searching\u2026";
     running = true;
     Thread thread = new Thread(() -> {
       Recorded what = null;

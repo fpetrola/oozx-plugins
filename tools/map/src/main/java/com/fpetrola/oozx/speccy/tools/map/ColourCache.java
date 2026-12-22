@@ -97,6 +97,25 @@ final class ColourCache {
     }
   }
 
+  /** Whether the zones of these boxes were cut already, finding parts or not: cutting is not tried twice. */
+  boolean cutTried(String game, int from, int to) {
+    return Files.isRegularFile(cutOf(game, from, to));
+  }
+
+  /** Kept beside the boxes, which stay as they were read before: the zones were cut. */
+  void cutDone(String game, int from, int to) {
+    try {
+      Files.createDirectories(folder);
+      Files.writeString(cutOf(game, from, to), "");
+    } catch (IOException cannot) {
+      // cut again next time
+    }
+  }
+
+  private Path cutOf(String game, int from, int to) {
+    return fileOf(game, from, to).resolveSibling(fileOf(game, from, to).getFileName() + ".cut");
+  }
+
   private Path fileOf(String game, int from, int to) {
     return folder.resolve(game.replaceAll("[^A-Za-z0-9_-]", "_") + "-" + from + "-" + to + ".boxes");
   }

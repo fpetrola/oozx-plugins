@@ -22,15 +22,27 @@ import com.fpetrola.oozx.rzx.RzxSession;
 import com.fpetrola.z80.method.colour.HeldKeys;
 
 import java.io.File;
+import java.util.function.IntConsumer;
 
 /** A recording played on a quiet session of its own: the RAM past the screen at the end of each frame of the stretch, and every key read. */
 final class ReplayedRecording implements ByColour.Replays {
   /** The cells that may be the player's: the RAM past the screen. */
   private static final int LOWEST = 0x5B00;
 
+  /** A quiet session on the recording, without the game's own files: no colours, so on the machine's own processor. */
+  static RzxSession sessionOn(File recording) {
+    return RzxSession.openWithoutItsFiles(recording).quiet();
+  }
+
   @Override
   public ByColour.Played of(File recording, int from, int to) {
-    RzxSession session = RzxSession.open(recording).quiet();
+    return of(recording, from, to, frames -> { });
+  }
+
+  /** Tells the frames played every hundred, and at the end. */
+  @Override
+  public ByColour.Played of(File recording, int from, int to, IntConsumer played) {
+    RzxSession session = sessionOn(recording);
     try {
       Speccy speccy = session.getSpeccy();
       HeldKeys keys = new HeldKeys();
@@ -40,11 +52,13 @@ final class ReplayedRecording implements ByColour.Replays {
       byte[] last = new byte[0x10000 - LOWEST];
       for (int frame = 0; frame < to && session.playFrame(); frame++) {
         now[0] = frame + 1;
+        if (now[0] % 100 == 0) played.accept(now[0]);
         if (frame < from) continue;
         byte[] ram = new byte[last.length];
         for (int cell = 0; cell < ram.length; cell++) ram[cell] = (byte) speccy.memory.peek(LOWEST + cell);
         memory[frame - from] = last = ram;
       }
+      played.accept(now[0]);
       for (int frame = 0; frame < memory.length; frame++) if (memory[frame] == null) memory[frame] = last;
       int[] cells = new int[last.length];
       for (int cell = 0; cell < cells.length; cell++) cells[cell] = LOWEST + cell;

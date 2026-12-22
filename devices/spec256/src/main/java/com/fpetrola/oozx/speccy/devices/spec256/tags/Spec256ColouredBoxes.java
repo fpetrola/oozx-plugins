@@ -49,6 +49,21 @@ public class Spec256ColouredBoxes implements ColouredBoxes {
 
   @Override
   public BoxesByTag<ZoneTag> of(File recording, int from, int to) {
+    return boxesOf(zones, recording, from, to);
+  }
+
+  @Override
+  public boolean cuts() {
+    return true;
+  }
+
+  /** Each zone is answered as it is and complemented, whatever the complemented of the tag asked: a run follows both anyway. */
+  @Override
+  public BoxesByTag<ZoneTag> of(File recording, int from, int to, List<ZoneTag> asked) {
+    return boxesOf(asked.stream().map(zone -> new Zone(zone.from(), zone.to(), zone.bank())).toList(), recording, from, to);
+  }
+
+  private BoxesByTag<ZoneTag> boxesOf(List<Zone> zones, File recording, int from, int to) {
     Path work;
     try {
       work = Files.createTempDirectory("coloured-boxes-");

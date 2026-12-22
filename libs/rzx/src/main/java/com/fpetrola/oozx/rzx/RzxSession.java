@@ -17,6 +17,8 @@
 
 package com.fpetrola.oozx.rzx;
 
+import com.fpetrola.emulation.helpers.snapshots.SnapshotLoader;
+import com.fpetrola.emulation.helpers.snapshots.SpectrumState;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.peripherals.FilesOfItsOwn;
@@ -146,6 +148,10 @@ public class RzxSession {
   }
 
   public static RzxSession open(File file) {
+    return open(file, false);
+  }
+
+  private static RzxSession open(File file, boolean withoutItsFiles) {
     RzxFile recording = new RzxParser().parseFile(file.getAbsolutePath());
     if (recording == null) {
       throw new IllegalArgumentException(file.getName() + " is not a recording this can read");
@@ -154,22 +160,34 @@ public class RzxSession {
       throw new IllegalArgumentException(
           file.getName() + " carries no snapshot, so there is no state to start it from");
     }
-    return of(recording, file.getAbsolutePath(), file);
+    return of(recording, withoutItsFiles ? null : file.getAbsolutePath(), file, withoutItsFiles);
   }
+
+  /**
+   * The recording on a machine with nothing of the game's own: no device is told where its snapshot came from, so none
+   * brings colours or a processor of its own. For whoever replays it only for its memory and the keys it read, which the
+   * machine's own processor gives as well and many times faster than nine in step.
+   */
+  public static RzxSession openWithoutItsFiles(File file) {
+    return open(file, true);
+  }
+
+  /** Whether the starting state is loaded without telling anyone where it came from. */
+  private boolean withoutItsFiles;
 
   /**
    * A session on a recording still being made: it plays the frames there are and says there is
    * nothing to play, rather than that it has finished, when it has caught up with the recorder.
    */
   public static RzxSession follow(RzxRecorder recorder) {
-    RzxSession session = of(recorder.recording(), null, null);
+    RzxSession session = of(recorder.recording(), null, null, false);
     session.following = recorder;
     return session;
   }
 
   private RzxRecorder following;
 
-  private static RzxSession of(RzxFile recording, String besideOf, File recordedFile) {
+  private static RzxSession of(RzxFile recording, String besideOf, File recordedFile, boolean withoutItsFiles) {
     // Found before a machine is built for it: a snapshot that is missing is the whole answer.
     Path start = snapshotFileOf(recording, recordedFile);
     RZXPlayerIO player = new RZXPlayerIO();
@@ -196,6 +214,7 @@ public class RzxSession {
     RzxSession session = new RzxSession(recording, speccy, playbackOf(speccy, player, recording), ports);
     session.snapshot = start;
     session.besideOf = besideOf;
+    session.withoutItsFiles = withoutItsFiles;
     session.loadTheStart();
     return session;
   }
@@ -227,6 +246,14 @@ public class RzxSession {
 
   /** The recording's starting state, and then the game's own files from where they are. */
   private void loadTheStart() {
+    if (withoutItsFiles) {
+      // Read by the machine's own loader only: the formats plugged in (an .szx, for one) are not asked here, since
+      // loading through them tells whoever keeps files beside a snapshot where it came from, which is what this avoids.
+      SpectrumState state = SnapshotLoader.readSnapshot(snapshot.toAbsolutePath().toString());
+      if (state == null) throw new IllegalArgumentException("snapshot not readable without its files: " + snapshot.getFileName());
+      Snapshots.of(speccy).load(state);
+      return;
+    }
     Snapshots.of(speccy).load(snapshot.toAbsolutePath().toString());
     if (besideOf == null) return;
     FilesOfItsOwn files = speccy.peripheralRegistry.anyThatIs(FilesOfItsOwn.class);
