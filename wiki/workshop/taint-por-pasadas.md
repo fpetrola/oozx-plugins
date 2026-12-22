@@ -170,3 +170,11 @@ Sin scroll ni cámara: 5D01/5D00 son coordenadas de pantalla. Fallaba la **escal
 de 5D2A (1,5 px por unidad de 5D01, y 5D01 = 2·5D2A el 94 % del tiempo). Con ±2 px: izquierda = 3·5D2A + 8 → 0,88–0,98
 (misma b en las 4 pantallas); 5D01 con 1,5·v + 8 → 0,81–0,94; arriba = 5D00 + 15 → 0,95–1,00.
 **Lección para el ajuste de valor (ScreenAxis):** aceptar escalas 3 y 3/2, no solo 1, 2 y 8.
+
+## Idea: etiquetar por el momento de lectura (Fernando, 2026-12-21)
+Separa sprites que usan el **mismo dibujo** (enemigos iguales; en Three Weeks jugador y arbustos salían de la misma zona).
+Con Spec256: cuando la máquina lee un byte de dibujo, antes de que lo lean los seguidores se escribe en sus planos el número
+del "momento" actual (llamada a la rutina de dibujo, o salto en la lectura secuencial; 255 por cuadro alcanzan). Spec256 lo lleva
+a la pantalla atravesando búfer, máscaras y copias → píxeles con el mismo número = una instancia dibujada.
+Se combina con las zonas: zona = qué dibujo, momento = qué instancia (repartir bits o dos corridas).
+Mejor que agrupar por momento de escritura en pantalla, que se pierde cuando el juego copia un búfer entero de una vez.

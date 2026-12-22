@@ -130,3 +130,7 @@ DAA y banderas por plano caso por caso. Las reglas de alineación (letra T, IN, 
 Podría generarse con el generador del procesador generado (variante de 64 bits del `switch`).
 Verificación: comparar instrucción por instrucción contra los 8 seguidores actuales sobre varias grabaciones.
 Alternativa a la fase 7; antes de elegir, una investigación corta que estime la ganancia de cada una.
+
+## Mejora posterior a la fase 4: etiqueta por momento de lectura (idea de Fernando)
+Ver wiki/workshop/taint-por-pasadas.md. Escribir en los planos, en el instante en que la máquina lee un byte de dibujo, el número
+de la llamada de dibujo actual; separa instancias que comparten dibujo. Se evalúa tras la fase 6.
