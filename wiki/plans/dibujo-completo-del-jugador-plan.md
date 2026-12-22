@@ -30,6 +30,36 @@ Otro agente está cambiando `ByColour`, `PlayerCells`, `PixelLines`, `Agreement`
 - Línea base: en los 11 juegos de `cajas-color.tsv`, con 1500 cuadros, contar cuántos cuadros tienen zona+caja de color (eso es el techo de esta búsqueda).
 - Salida: nota en el status con la decisión y la tabla base.
 
+### Resultado de la fase 0 (2026-12-22)
+**Quién usa la pila hoy** (`TraceListener` l.42-44, conteo en l.168-179, no 171-174):
+- `callStack` (entrada de la rutina viva) → sólo `methodOf` (l.130: `"$" + entrada`, el primer valor visto por pc) → campo `"method"` de la tabla de sitios → `AnalysisDump.loadSites` → `AnalysisDB.site(pc, routine, …)` → `Trace.routineOf(pc)`, que leen `Flow` (corte "dentro de la rutina"), `DispatchCascade` y `Rebuilds` (columna `routine`).
+- `callSiteStack` → `Tracer.currentCaller` (estático, ya existente) → `Tracer.callerStats` (evidencia C1, clave sitio×caller) → `AnalysisDump.dumpCallers` → `Trace.callerRows()/callerIntervals()`.
+- Tests: ninguno fija el conteo CALL/RET. `ASecondTraceStartsFromNothingTest` sólo toca `callerStats` y `reset()`; `PortedDispatchTest` y `TraceStub` stubean `routineOf`. `TinyZ80` (test de zx-trace) ya pone SP y sirve para los tests de la fase 1.
+
+**Decisión:** arreglar en `TraceListener` (no tracker al lado): el árbol por SP (objeto `CallTree` que el listener tiene, no estático) reemplaza a `callStack`/`callSiteStack`; `methodOf` sale de la entrada del nodo actual y `Tracer.currentCaller` del sitio de llamada del nodo actual (se sigue alimentando igual, no se agregan estáticos nuevos). Razón: nadie depende del conteo viejo, y los dos consumidores mejoran (hoy un PUSH+RET, un POP+JP o una ISR dejan la pila corrida y atribuyen mal la rutina y el caller para el resto de la corrida). Consecuencia esperada: cambian algunos nombres de rutina y filas C1 en las bases nuevas; se mide en la fase 1 con un juego (comparar `routineOf` antes/después). El SP se lee de `state.getRegister(RegisterName.SP)` sin tocar el núcleo. No se agregó test @Disabled: los casos (PUSH+RET, interrupción) van directo como tests de la fase 1 con `TinyZ80`.
+
+**Línea base** (1500–2500, zona de color de la última medición, cuadros con caja de esa zona en el caché de cajas; techo de la búsqueda):
+
+| Juego | Zona de color | Cuadros con caja (de 1000) | X/Y de la respuesta = verdad |
+|---|---|---|---|
+| Three Weeks | ~B700-B780 (partida) | 614 | sí/sí |
+| Jet Set Willy | 9DF0-9E00 | 203 | sí/sí |
+| Saboteur | EC10-EC20 | 456 | sin X / no (6B33) |
+| Abu Simbel | D300-D380 | 88 | sí/sí |
+| Renegade | B400-B480 | 96 | sí / no (BF00) |
+| Saboteur 2 | F780-F800 | 476 | sí / sin Y |
+| Draconus | 8000-8400 | 873 | sí/sí |
+| Exolon | ~7BB0-7BC0 (partida) | 984 | sí/sí |
+| King's Valley | BC00-BC80 | 262 | sí/sí |
+| Switchblade | F000-F400 (1 KB, sin partir: puede estar mezclada) | 689 | sí/sí |
+| Jack the Nipper II | D100-D180 | 366 | sí/sí |
+
+Los 11 dan zona; ninguno da 0 cuadros. Los bajos (Abu Simbel 88, Renegade 96, JSW 203) limitan la fase 3 a esos cuadros. Las zonas grandes (Draconus y Switchblade 1 KB) pueden juntar al jugador con otra cosa: la fase 3 lo va a notar como "caja demasiado grande". Medición: `MeasureColoursBisection` con `medir-bis2.sh`, cachés `cache-bis`; Exolon, King's Valley, Switchblade y Jack se corrieron hoy (54–148 s cada uno), los otros 7 de `fin-1500.tsv`.
+
+**Costo de anotar cada lectura** (prototipo fuera del repo: arreglo por cuadro `(dirección, Invocation)` que se vacía al cambiar de cuadro, nodo nuevo cada 64 lecturas): +13–15 µs por cuadro con 15 000 lecturas/cuadro y +58–60 µs con 40 000. El replay hoy cuesta ~0,7–2,3 ms por cuadro (1,7–5,8 s para 2500 cuadros en la medición de color), así que anotar suma ~1–8 %. No hace falta limitarlo a los cuadros con caja; sí conviene no guardar nada entre cuadros (la fase 2 ya lo pide). No incluye el costo del seguimiento por SP (una lectura de registro y una comparación por instrucción, menor).
+
+**Correcciones al plan:** líneas de `TraceListener` son 168-179; también depende de la pila `methodOf` (l.130) y por ella `Trace.routineOf`, que la fase 1 tiene que mantener; `Tracer.currentCaller` es estático heredado: se deja como está (no se agregan otros).
+
 ## Fase 1 — Árbol de llamadas por cuadro seguido por SP (TDD) [paralela con 2]
 - `Invocation` (objeto): rutina de entrada, padre, SP de entrada, hijos en orden. `CallTree`: raíz por cuadro, nodo actual, `enter(pc, sp)`, `leave(sp)`, `newFrame()`.
 - Tests con programas Z80 chicos: llamada simple, RST, CALL condicional, RET condicional, salida por `POP`+`JP` (sin RET), `EX (SP),HL`, pila re-apuntada (LD SP para dibujar con PUSH: no debe crear nodos falsos, se reconoce por SP fuera del rango de la pila de entrada), interrupción en medio.
