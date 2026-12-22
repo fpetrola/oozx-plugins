@@ -14,9 +14,9 @@ Plan: `wiki/plans/cajas-por-color-plan.md`
 | 0 | Arnés de medición, nota de Switchblade, línea base | ✅ Hecha |
 | 1 | Jugador por teclas y cajas por etiqueta (puro) [paralelo con 2 y 4] | ✅ Aprobada y commiteada (15301b1) |
 | 2 | Puente por valor en ScreenAxis: escalas 3 y 3/2, ±2 px, b por pantalla | ✅ Aprobada y commiteada |
-| 3 | Desempate: teclas, cambia primero, sigue siempre | ⬜ pendiente |
+| 3 | Desempate: teclas, cambia primero, sigue siempre | ✅ Aprobada y commiteada |
 | 4 | Productor Spec256: gfx de un bit, pasadas de 1 KB, bisección | ✅ Aprobada y commiteada (06839ab) |
-| 5 | Conectar a consumidores, segundo plano y caché, tests RZX reales | ⬜ pendiente |
+| 5 | Conectar a consumidores, segundo plano y caché, tests RZX reales | 🔄 En curso |
 | 6 | Medir en los 6 juegos problema y en un set corto | ⬜ pendiente |
 | 7 | (Opcional) Seguidores en la CPU generada | ⬜ pendiente |
 
