@@ -21,6 +21,7 @@ import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Fact;
 import com.fpetrola.z80.method.Proof;
+import com.fpetrola.z80.method.Technique;
 import com.fpetrola.z80.method.Trace.Played;
 import com.fpetrola.z80.method.Trace.ScreenReach;
 import com.fpetrola.z80.method.techniques.PlayerByKeys;
@@ -30,6 +31,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -151,6 +154,85 @@ class PlayerByKeysTest {
     assertEquals(X, chosen(Blackboard.of(List.of(position("x", X), position("x", HALF), position("y", Y))),
         new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), 900),
         new ScreenReach(0x8300, false, List.of(HALF), List.of(Y), List.of(), 900)).get("x"), "unconfirmed, the one that tells more");
+  }
+
+  /** X and LATE, both drawn with the Y, LATE by more writes: what each held, frame by frame, decides which is the X. */
+  private Technique.Result ofTheTwo(List<Played> played) {
+    KeyedTrace trace = new KeyedTrace(new AnalysisDB(), List.of(), List.of(new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), 500),
+        new ScreenReach(0x8300, false, List.of(LATE), List.of(Y), List.of(), 900)), cells -> List.of(), cells -> played.stream()
+        .map(p -> new Played(p.keys(), java.util.Arrays.stream(cells).map(c -> p.held()[c == X ? 0 : c == LATE ? 1 : 2]).toArray())).toList());
+    return new PlayerByKeys().run(Capture.onlyTrace(trace), Blackboard.of(List.of(position("x", LATE), position("x", X), position("y", Y))));
+  }
+
+  /** what the report says of the cell after that word. */
+  private static double said(Technique.Result result, int cell, String word) {
+    Matcher said = Pattern.compile(String.format("(?m)^  told %04X.*?%s(-?\\d+[.,]\\d+)", cell, word)).matcher(result.report());
+    assertTrue(said.find(), result.report());
+    return Double.parseDouble(said.group(1).replace(',', '.'));
+  }
+
+  /**
+   * Turmoil: 5B03 goes one up while any key is held, whichever it is, and tells more of the keys than the X, which goes
+   * up with one, down with the other and only one frame in four. That it goes says a key is held; not which.
+   */
+  @Test
+  void aCellThatGoesTheSameWayWhicheverKeyIsHeldIsNotTheX() {
+    List<Played> played = new ArrayList<>();
+    int x = 100, beat = 0;
+    long keys = 0;
+    for (int at = 0; at < 2000; at++) {
+      if (at % 12 == 0)
+        keys = new long[]{0, LEFT, RIGHT}[random.nextInt(3)];
+      x += at % 4 != 0 ? 0 : keys == LEFT ? -1 : keys == RIGHT ? 1 : 0;
+      beat += keys == 0 ? 0 : 1;
+      played.add(new Played(keys, new int[]{x & 0xff, beat & 0xff, at / 9 & 0xff}));
+    }
+    Technique.Result result = ofTheTwo(played);
+    assertTrue(said(result, LATE, "x  ") > said(result, X, "x  "), "it tells more of the keys");
+    assertEquals(X, result.data().get("x"));
+  }
+
+  /**
+   * Uwol: which way it goes is not enough by itself either. The other goes as the keys say, and up or down by itself
+   * while none is held: always going, it says a little more by its way than the X, still one frame in ten, and far less in all.
+   */
+  @Test
+  void aLittleMoreByItsWayDoesNotMakeUpForTellingFarLess() {
+    List<Played> played = new ArrayList<>();
+    int x = 100, other = 100;
+    for (int at = 0; at < 4000; at++) {
+      long keys = new long[]{0, 0, LEFT, RIGHT}[random.nextInt(4)];
+      int step = keys == LEFT ? -1 : keys == RIGHT ? 1 : 0;
+      x += random.nextInt(10) == 0 ? 0 : step;
+      other += step != 0 ? step : random.nextBoolean() ? 1 : -1;
+      played.add(new Played(keys, new int[]{x & 0xff, other & 0xff, at / 9 & 0xff}));
+    }
+    Technique.Result result = ofTheTwo(played);
+    assertTrue(said(result, LATE, "way ") > said(result, X, "way ") + 0.01, "the other says more by its way");
+    assertEquals(X, result.data().get("x"));
+  }
+
+  /**
+   * a recording that only goes one way: no cell says anything by its way, and the X is the one that tells more of the
+   * keys, though the other, which goes one frame in three, decides more of the column drawn.
+   */
+  @Test
+  void whereNoneSaysAnythingByItsWayTheXIsTheOneThatTellsMore() {
+    List<Played> played = new ArrayList<>();
+    int x = 0, other = 0;
+    long keys = 0;
+    for (int at = 0; at < 2000; at++) {
+      if (at % 12 == 0)
+        keys = random.nextBoolean() ? RIGHT : 0;
+      x += keys == RIGHT ? 1 : 0;
+      other += keys == RIGHT && at % 3 == 0 ? 1 : 0;
+      played.add(new Played(keys, new int[]{x & 0xff, other & 0xff, at / 9 & 0xff}));
+    }
+    Technique.Result result = ofTheTwo(played);
+    assertEquals(0, said(result, X, "way "));
+    assertEquals(0, said(result, LATE, "way "));
+    assertTrue(said(result, X, "x  ") > said(result, LATE, "x  ") + 0.1, "the X tells clearly more");
+    assertEquals(X, result.data().get("x"));
   }
 
   @Test

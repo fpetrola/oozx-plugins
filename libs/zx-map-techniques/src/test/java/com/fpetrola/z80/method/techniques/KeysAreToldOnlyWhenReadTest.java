@@ -122,4 +122,53 @@ class KeysAreToldOnlyWhenReadTest {
     List<Played> before = none.stream().map(p -> new Played(p.keys(), p.held())).toList();
     assertEquals(PlayerByKeys.toldOfTheKeys(before, 0), PlayerByKeys.toldOfTheKeys(none, 0));
   }
+
+  /** keys taken at random every frame and what a cell does with each: the way it goes, frame by frame. */
+  private static List<Played> going(int frames, java.util.function.LongToIntFunction step) {
+    Random random = new Random(13);
+    List<Played> played = new ArrayList<>();
+    int cell = 0;
+    for (int at = 0; at < frames; at++) {
+      long keys = new long[]{0, 0, LEFT, RIGHT}[random.nextInt(4)];
+      cell += step.applyAsInt(keys);
+      played.add(new Played(keys, new int[]{cell & 0xff}));
+    }
+    return played;
+  }
+
+  /** it moves when a key is held, which tells of the keys; the way it goes, always up, tells nothing of which. */
+  @Test
+  void aCellThatOnlyGoesUpSaysNothingByItsWay() {
+    List<Played> played = going(2000, keys -> keys == 0 ? 0 : 1);
+    assertTrue(PlayerByKeys.toldOfTheKeys(played, 0) > 0.9);
+    assertEquals(0, PlayerByKeys.toldByTheWay(played, 0), 1e-9);
+  }
+
+  /** up with one key and down with the other is a bit in each frame it moves, and it moves in half of them. */
+  @Test
+  void theWayIsToldInTheFramesTheCellMovesAndCountsForAsManyAsThoseAre() {
+    List<Played> played = going(4000, keys -> keys == LEFT ? -1 : keys == RIGHT ? 1 : 0);
+    assertEquals(0.5, PlayerByKeys.toldByTheWay(played, 0), 0.02);
+  }
+
+  @Test
+  void aCellThatHardlyChangedSaysNothingByItsWay() {
+    long[] keys = {LEFT, RIGHT, LEFT, RIGHT, LEFT, RIGHT};
+    List<Played> played = new ArrayList<>(List.of(new Played(0, new int[]{10})));
+    for (int at = 0; at < 4; at++)
+      played.add(new Played(keys[at], new int[]{10 + (at + 1) % 2}));
+    for (int at = 0; at < 20; at++)
+      played.add(new Played(0, new int[]{10}));
+    assertEquals(0, PlayerByKeys.toldByTheWay(played, 0), 1e-9);
+  }
+
+  /** the frames the game did not read the keys in are left out of the way too: with them or without, the same. */
+  @Test
+  void theWayIsToldReadByRead() {
+    List<Played> played = aLoopOfFive();
+    List<Played> onlyRead = played.stream().filter(Played::read).toList();
+    assertTrue(PlayerByKeys.toldByTheWay(played, 0) > 0.5);
+    assertEquals(PlayerByKeys.toldByTheWay(onlyRead, 0), PlayerByKeys.toldByTheWay(played, 0));
+    assertEquals(0, PlayerByKeys.toldByTheWay(played, 1), 1e-9);
+  }
 }

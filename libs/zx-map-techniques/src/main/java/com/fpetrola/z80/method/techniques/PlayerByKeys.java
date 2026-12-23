@@ -28,6 +28,7 @@ import com.fpetrola.z80.method.Trace.Played;
 import com.fpetrola.z80.method.Trace.ScreenReach;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,15 +36,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToDoubleBiFunction;
+import java.util.stream.IntStream;
 
 /**
  * WHICH OF THE POSITIONS IS THE PLAYER'S: {@link MovedByKeys} leaves several -the player, their copies, a shot
- * that comes out of where they are-, and of those that reach the column, the X is the one whose going one way or
- * the other, from one read of the keys to the next, tells the most of which keys were held: the information the two share, up to
- * three reads after the key -a frame in which the game did not read them says nothing of them-, among those drawn with some row -what only moves the picture, as a frame of animation,
- * is drawn with none-; alike to a hundredth, the one that decides more of the column drawn. The Y is, of those that reach the row and say anything of the keys, the one that
- * decides the row in the writes that X decides the column in, for the two draw the player together; alike to a
- * hundredth, the one kept nearest to it.
+ * that comes out of where they are-. Of those that reach the column, the X is the one whose going one way or the other,
+ * from one read of the keys to the next, tells the most of which keys were held: the information the two share, up to
+ * three reads after the key. A frame in which the game did not read them says nothing of them.
+ *
+ * <p>That is weighed with what its way tells of them when it does move, as the root of the two multiplied: a cell that
+ * goes the same way whichever key is held tells that one is, and not which. Alike to a hundredth, the X is the one that
+ * decides more of the column drawn. Where no candidate says anything by its way -a recording that only goes one way-, it
+ * is the one that tells the most of the keys, and only then the one that decides more of the column.
+ *
+ * <p>The X is chosen among those drawn with some row: what only moves the picture, as a frame of animation, is drawn with
+ * none. The Y is, of those that reach the row and say anything of the keys, the one that decides the row in the writes
+ * that X decides the column in, for the two draw the player together; alike to a hundredth, the one kept nearest to it.
  *
  * <p>What a position decides is counted alike for all of them: the writes whose column (or row) the bits of its address
  * reach, and those it arrives at as squares, brought by a copy with another layout, along the axis it is a position on.
@@ -60,11 +69,12 @@ public final class PlayerByKeys implements Technique {
   private static final int CHANGES = 5;
   private static final Decl DECL = Decl.phase(8)
       .name("player by keys")
-      .says("of the cells the keys move that reach the column drawn, the one whose way tells the most of the keys held is the"
-          + " player's X; of those that reach the row, the one that draws with it is their Y; what a copy brings of each as"
-          + " squares counts along its axis, for all of them alike; where the screen confirms some columns with a line over"
-          + " their value, the X is among those")
-      .witness("jsw", "85D3 tells the most of the keys")
+      .says("of the cells the keys move that reach the column drawn, the one whose way tells the most of the keys held, both by"
+          + " moving at all and by which way it moves (the geometric mean of the two), is the player's X, and where"
+          + " none says anything by its way, the one that tells the most; of those that reach the row, the one that draws with"
+          + " it is their Y; what a copy brings of each as squares counts along its axis, for all of them alike; where the"
+          + " screen confirms some columns with a line over their value, the X is among those")
+      .witness("jsw", "85D3, the one candidate drawn along the columns, tells 0.105 bits of the keys and 0.020 by its way in 8000 frames")
       .frozenIn("PlayerByKeysTest, AnAxisMeasuredWhereItLandsTest");
 
   public Decl decl() {
@@ -98,6 +108,9 @@ public final class PlayerByKeys implements Technique {
     Map<Integer, Double> told = new HashMap<>();
     for (int i = 0; i < cells.length; i++)
       told.put(cells[i], toldOfTheKeys(played, i));
+    Map<Integer, Double> way = new HashMap<>();
+    for (int i = 0; i < cells.length; i++)
+      way.put(cells[i], toldByTheWay(played, i));
     Map<Integer, Map<Integer, Long>> across = new HashMap<>(), down = new HashMap<>();
     for (ScreenReach reach : trace.screenReaches())
       if (!reach.attributes()) {
@@ -119,13 +132,16 @@ public final class PlayerByKeys implements Technique {
     List<Integer> pool = placed.isEmpty() ? columns : placed;
     // where the screen confirms some column with a line over its value, the X is among those it confirms
     List<Integer> confirmed = pool.stream().filter(onTheLine::contains).toList();
-    Integer x = (confirmed.isEmpty() ? pool : confirmed).stream().max(Comparator.comparingLong((Integer c) -> hundredths(told.get(c)))
+    Integer x = (confirmed.isEmpty() ? pool : confirmed).stream().max(Comparator
+        .comparingLong((Integer c) -> score(told.get(c), way.get(c)))
+        // with nothing said by the way of any -a recording that only goes one way-, what they tell of the keys
+        .thenComparingLong(c -> score(told.get(c), way.get(c)) == 0 ? hundredths(told.get(c)) : 0)
         .thenComparingLong(c -> across.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum())).orElse(null);
     if (x == null)
       return Result.noData("no column tells anything of the keys");
     if (summed.containsKey(x) && positions.containsKey(summed.get(x))) {
       List<Fact> facts = new ArrayList<>();
-      StringBuilder report = candidates(positions, told, across, down);
+      StringBuilder report = candidates(positions, told, way, across, down);
       say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a read", told.get(x)));
       say(facts, report, "player_y", summed.get(x), "the Y of the same sum");
       return Result.of(facts, Map.of("x", x, "y", summed.get(x)), report.toString());
@@ -138,7 +154,7 @@ public final class PlayerByKeys implements Technique {
     Integer y = together.keySet().stream().min(Comparator.comparingLong((Integer c) -> -Math.round(together.get(c) * 100))
         .thenComparingInt(c -> Math.abs(c - x)).thenComparingInt(c -> c)).orElse(null);
     List<Fact> facts = new ArrayList<>();
-    StringBuilder report = candidates(positions, told, across, down);
+    StringBuilder report = candidates(positions, told, way, across, down);
     say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a read", told.get(x)));
     if (y != null)
       say(facts, report, "player_y", y, String.format("draws the row in %.2f of what %04X draws the column of", together.get(y), x));
@@ -148,17 +164,22 @@ public final class PlayerByKeys implements Technique {
   /** how {@link MovedByKeys} says a place kept twice: the cell drawn, the width of a row, the Y and the X. */
   private static final java.util.regex.Pattern SUM = java.util.regex.Pattern.compile("^[0-9A-F]{4} = \\d+\\*([0-9A-F]{4}) \\+ [0-9A-F]{4}");
 
+  /** in hundredths, what a cell that tells something of the keys tells of them and what it tells by its way, one as much as the other. */
+  private static long score(double told, double way) {
+    return hundredths(Math.sqrt(told * way));
+  }
+
   private static long hundredths(double value) {
     return Math.round(value * 100);
   }
 
-  /** the report, opened with what each candidate tells of the keys and how much it decides of the column and of the row. */
-  private static StringBuilder candidates(Map<Integer, String> positions, Map<Integer, Double> told, Map<Integer, Map<Integer, Long>> across,
-                                          Map<Integer, Map<Integer, Long>> down) {
+  /** the report, opened with what each candidate tells of the keys, how much it decides of the column and of the row, and what it tells by its way. */
+  private static StringBuilder candidates(Map<Integer, String> positions, Map<Integer, Double> told, Map<Integer, Double> way,
+                                          Map<Integer, Map<Integer, Long>> across, Map<Integer, Map<Integer, Long>> down) {
     StringBuilder report = new StringBuilder("===== PLAYER BY KEYS =====\n");
-    positions.forEach((c, axis) -> report.append(String.format("  told %04X %-2s %.3f column %d row %d%n", c, axis, told.get(c),
+    positions.forEach((c, axis) -> report.append(String.format("  told %04X %-2s %.3f column %d row %d way %.3f%n", c, axis, told.get(c),
         across.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum(),
-        down.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum())));
+        down.getOrDefault(c, Map.of()).values().stream().mapToLong(Long::longValue).sum(), way.get(c))));
     return report;
   }
 
@@ -179,32 +200,50 @@ public final class PlayerByKeys implements Technique {
    * the keys says nothing of them and is left out; a trace that tells no read at all is taken frame by frame.
    */
   static double toldOfTheKeys(List<Played> all, int byteAt) {
+    return most(all, byteAt, PlayerByKeys::information);
+  }
+
+  /**
+   * the same, asked only of the reads in which the byte moved -which way it went, not whether it did- and counted for as
+   * many of them all as those are; 0 when it hardly changed, or goes one way whichever key is held.
+   */
+  static double toldByTheWay(List<Played> all, int byteAt) {
+    return Math.max(0, most(all, byteAt, (keys, ways) -> {
+      int[] moved = IntStream.range(0, ways.size()).filter(at -> ways.get(at) != 0).toArray();
+      return moved.length < CHANGES ? 0 : information(Arrays.stream(moved).mapToObj(keys::get).toList(),
+          Arrays.stream(moved).mapToObj(ways::get).toList()) * moved.length / ways.size();
+    }));
+  }
+
+  /** the most the keys held and the way the byte went some reads later say of each other, over the delays; -1 when it hardly changed. */
+  private static double most(List<Played> all, int byteAt, ToDoubleBiFunction<List<Long>, List<Integer>> told) {
     List<Played> read = all.stream().filter(Played::read).toList();
     List<Played> played = read.isEmpty() ? all : read;
-    int[] way = new int[played.size()];
-    int changes = 0;
-    for (int at = 1; at < way.length; at++) {
-      way[at] = Integer.signum((byte) (played.get(at).held()[byteAt] - played.get(at - 1).held()[byteAt]));
-      changes += way[at] != 0 ? 1 : 0;
-    }
-    if (changes < CHANGES)
+    List<Long> keys = played.stream().map(Played::keys).toList();
+    List<Integer> ways = IntStream.range(0, played.size()).mapToObj(at -> at == 0 ? 0
+        : Integer.signum((byte) (played.get(at).held()[byteAt] - played.get(at - 1).held()[byteAt]))).toList();
+    if (ways.stream().filter(way -> way != 0).count() < CHANGES)
       return -1;
     double most = -1;
-    for (int late = 0; late <= LATEST && late < way.length; late++) {
-      Map<Long, Integer> keys = new HashMap<>();
-      Map<Integer, Integer> ways = new HashMap<>();
-      Map<List<Long>, Integer> both = new HashMap<>();
-      int frames = way.length - late;
-      for (int at = 0; at < frames; at++) {
-        keys.merge(played.get(at).keys(), 1, Integer::sum);
-        ways.merge(way[at + late], 1, Integer::sum);
-        both.merge(List.of(played.get(at).keys(), (long) way[at + late]), 1, Integer::sum);
-      }
-      // few frames share some by chance: what chance would give is taken off
-      double chance = (keys.size() - 1) * (ways.size() - 1) / (2 * frames * Math.log(2));
-      most = Math.max(most, entropy(keys, frames) + entropy(ways, frames) - entropy(both, frames) - chance);
-    }
+    for (int late = 0; late <= LATEST && late < ways.size(); late++)
+      most = Math.max(most, told.applyAsDouble(keys.subList(0, keys.size() - late), ways.subList(late, ways.size())));
     return most;
+  }
+
+  /** the information, in bits, the keys and the ways share, one of each a read. */
+  private static double information(List<Long> keys, List<Integer> ways) {
+    Map<Long, Integer> ofKeys = new HashMap<>();
+    Map<Integer, Integer> ofWays = new HashMap<>();
+    Map<List<Long>, Integer> both = new HashMap<>();
+    int frames = ways.size();
+    for (int at = 0; at < frames; at++) {
+      ofKeys.merge(keys.get(at), 1, Integer::sum);
+      ofWays.merge(ways.get(at), 1, Integer::sum);
+      both.merge(List.of(keys.get(at), (long) ways.get(at)), 1, Integer::sum);
+    }
+    // few frames share some by chance: what chance would give is taken off
+    double chance = (ofKeys.size() - 1) * (ofWays.size() - 1) / (2 * frames * Math.log(2));
+    return entropy(ofKeys, frames) + entropy(ofWays, frames) - entropy(both, frames) - chance;
   }
 
   private static double entropy(Map<?, Integer> times, int of) {
