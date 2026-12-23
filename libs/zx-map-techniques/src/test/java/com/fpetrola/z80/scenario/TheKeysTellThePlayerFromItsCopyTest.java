@@ -59,6 +59,18 @@ class TheKeysTellThePlayerFromItsCopyTest {
     assertEquals(List.of(WORK_Y), cells(run, "player_y"));
   }
 
+  /** the keys may say the X and no Y: of each axis they choose by itself. */
+  @Test
+  void theKeysTellingOnlyTheColumnChooseOnlyTheColumn() {
+    Timeline game = theGame();
+    Store.Run alone = Engine.run(new CoordinatesScenario(Store.CONSOLE), Capture.ofTimeline(game));
+    for (int column : new int[]{X, WORK_X}) {
+      Store.Run run = Engine.run(new CoordinatesScenario(Store.CONSOLE, column, -1), Capture.ofTimeline(game));
+      assertEquals(List.of(column), cells(run, "player_x"));
+      assertEquals(cells(alone, "player_y"), cells(run, "player_y"));
+    }
+  }
+
   @Test
   void withNothingFromTheKeysTheScreenChoosesAsAlways() {
     Timeline game = theGame();

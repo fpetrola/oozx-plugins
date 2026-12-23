@@ -26,7 +26,10 @@ import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import com.fpetrola.z80.method.techniques.PlayerByKeys;
 
+import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 
 /**
@@ -36,7 +39,25 @@ import java.util.concurrent.CancellationException;
  * much has been played as the last time.
  */
 final class KeysFollowed {
-  record Player(int x, int y) {
+  /**
+   * The cells the keys say keep the player: the X always, and the Y when some row is drawn enough with it.
+   *
+   * @param y empty when the keys say the X alone
+   */
+  record Player(int x, OptionalInt y) {
+    Player(int x, int y) {
+      this(x, OptionalInt.of(y));
+    }
+
+    /** The X alone. */
+    Player(int x) {
+      this(x, OptionalInt.empty());
+    }
+
+    /** The cells said, one or two. */
+    Set<Integer> cells() {
+      return y.isEmpty() ? Set.of(x) : Set.copyOf(List.of(x, y.getAsInt()));
+    }
   }
 
   /** The share of the memory in use past which following is given up: what is left is the emulator's. */
@@ -86,7 +107,11 @@ final class KeysFollowed {
     }
   }
 
-  /** What following said: the player, or nothing -kept apart from not having followed yet, or having failed-. */
+  /**
+   * What following said: the player, or nothing -kept apart from not having followed yet, or having failed-. An
+   * answer takes the place of the one before whole, the X alone too: it comes from a longer recording, that has more
+   * to tell by, and a Y it does not tell does not live on. Nothing said keeps the one before.
+   */
   void answered(Player found) {
     if (found != null)
       player = found;
@@ -103,8 +128,14 @@ final class KeysFollowed {
   static Player in(KeyTrace keys) {
     Capture trace = Capture.onlyTrace(KeyedTrace.of(keys));
     Blackboard positions = Blackboard.of(new MovedByKeys().run(trace, Blackboard.EMPTY).facts());
-    Map<String, Object> chosen = new PlayerByKeys().run(trace, positions).data();
-    return (Integer) chosen.getOrDefault("y", -1) < 0 ? null : new Player((Integer) chosen.get("x"), (Integer) chosen.get("y"));
+    return said(new PlayerByKeys().run(trace, positions).data());
+  }
+
+  /** The player of what {@link PlayerByKeys} chose, whose -1 is no Y; null when it chose none. */
+  static Player said(Map<String, Object> chosen) {
+    if (!chosen.containsKey("x")) return null;
+    int x = (Integer) chosen.get("x"), y = (Integer) chosen.getOrDefault("y", -1);
+    return y < 0 ? new Player(x) : new Player(x, y);
   }
 
   private static boolean full() {

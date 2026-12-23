@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.colour.ColouredBoxes;
 import com.fpetrola.z80.method.techniques.PlayerAndRoom;
@@ -155,7 +156,7 @@ final class LiveMap {
         Thread.sleep(LEAPS_EVERY_MILLIS);
         leapAgain();
         if (asksTheKeys(settled, copied, keys)) keys.again();
-        colours.again(recorder, keyWritten());
+        colours.again(recorder, keyWritten(keys));
       } catch (InterruptedException stopped) {
         return;
       } catch (Exception | LinkageError failed) {
@@ -167,6 +168,7 @@ final class LiveMap {
    * Whether the keys are to be followed: while the screen does not settle who the player is, again each time twice as
    * much was played; settled, only while a cell of the player has a copy -of the two, they tell the player's- and they
    * have not answered yet: when they said nothing -Draconus- the recording is not replayed again until a new game.
+   * The X alone counts as having answered: settled, they are not asked again for the Y.
    * Nor when they said nothing before the screen settled it: that answer counts, and nothing is tried after.
    */
   static boolean asksTheKeys(boolean settled, boolean copied, KeysFollowed keys) {
@@ -188,9 +190,8 @@ final class LiveMap {
     if (timeline == null || timeline.ticks() < 2) return;
     KeysFollowed.Player byKeys = keys.player();
     PlayerAndRoom byTheScreen = byKeys == null ? PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET)
-        : PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET, byKeys.x(), byKeys.y()), found = byTheScreen;
-    if (byKeys != null && !byTheScreen.settled())
-      found = byTheScreen.against(PlayerAndRoom.told(timeline, Deduced.QUIET, byKeys.x(), byKeys.y()));
+        : PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET, byKeys.x(), byKeys.y().orElse(-1));
+    PlayerAndRoom found = withTheKeys(byTheScreen, byKeys, (x, y) -> PlayerAndRoom.told(timeline, Deduced.QUIET, x, y));
     settled = byTheScreen.settled();
     copied = byTheScreen.hasACopy();
     PlayerAndRoom heldChosen = held.choose(found, byKeys);
@@ -219,14 +220,23 @@ final class LiveMap {
     }
   }
 
+  /**
+   * What the screen says, or where it does not settle who the player is, the better of that and the map made from the
+   * two cells the keys say. The X alone makes no map: it counts only in what the screen is asked with.
+   */
+  static PlayerAndRoom withTheKeys(PlayerAndRoom byTheScreen, KeysFollowed.Player byKeys, BiFunction<Integer, Integer, PlayerAndRoom> told) {
+    return byKeys == null || byKeys.y().isEmpty() || byTheScreen.settled() ? byTheScreen
+        : byTheScreen.against(told.apply(byKeys.x(), byKeys.y().getAsInt()));
+  }
+
   /** Held while the map is told to what is seen, or what is seen is forgotten: the two never cross. */
   private final Object told = new Object();
   private volatile boolean stopped;
 
   /** The cells the keys write, as followed so far: what breaks a tie by colour between a cell and its copy. */
-  private Set<Integer> keyWritten() {
+  static Set<Integer> keyWritten(KeysFollowed keys) {
     KeysFollowed.Player byKeys = keys.player();
-    return byKeys == null ? Set.of() : Set.copyOf(List.of(byKeys.x(), byKeys.y()));
+    return byKeys == null ? Set.of() : byKeys.cells();
   }
 
   /** What the colours say of the player's cells, beside the map's; empty while they said nothing. */

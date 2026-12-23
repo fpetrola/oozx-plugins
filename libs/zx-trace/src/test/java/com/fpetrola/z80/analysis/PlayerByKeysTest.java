@@ -66,11 +66,15 @@ class PlayerByKeysTest {
   }
 
   private Map<String, Object> chosen(Blackboard positions, ScreenReach... reaches) {
+    return result(positions, reaches).data();
+  }
+
+  private Technique.Result result(Blackboard positions, ScreenReach... reaches) {
     List<int[]> frames = play();
     List<Integer> order = List.of(X, Y, SHOT, SHOTS_ROW, COPY, FRAME, LATE, HALF);
     KeyedTrace trace = new KeyedTrace(new AnalysisDB(), List.of(), List.of(reaches), cells -> List.of(), cells -> frames.stream()
         .map(f -> new Played(f[0], java.util.Arrays.stream(cells).map(c -> f[1 + order.indexOf(c)]).toArray())).toList());
-    return new PlayerByKeys().run(Capture.onlyTrace(trace), positions).data();
+    return new PlayerByKeys().run(Capture.onlyTrace(trace), positions);
   }
 
   private static Fact position(String axis, int cell) {
@@ -87,6 +91,48 @@ class PlayerByKeysTest {
   @Test
   void whereBothDrawWithTheXTheNearestIsTheY() {
     assertEquals(Map.of("x", X, "y", COPY), chosen(new ScreenReach(0x8000, false, List.of(X), List.of(Y, COPY), List.of(), 500)));
+  }
+
+  /** the X draws with the Y so many times, and so many more without it. */
+  private Technique.Result drawnWithTheY(long with, long without) {
+    return result(Blackboard.of(List.of(position("x", X), position("y", Y))), new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), with),
+        new ScreenReach(0x8100, false, List.of(X), List.of(), List.of(), without));
+  }
+
+  private static List<Integer> cells(Technique.Result result, String type) {
+    return result.facts().stream().filter(f -> f.type().equals(type)).map(Fact::lo).toList();
+  }
+
+  @Test
+  void aYAndAnXThatDrawLessTogetherThanApartLeaveTheXAlone() {
+    Technique.Result result = drawnWithTheY(450, 550);
+    assertEquals(Map.of("x", X, "y", -1), result.data());
+    assertEquals(List.of(X), cells(result, "player_x"));
+    assertEquals(List.of(), cells(result, "player_y"));
+  }
+
+  /** whichever of the two draws the rest: here all the X draws is drawn with the Y, which draws more besides. */
+  @Test
+  void aYThatDrawsMuchBesidesTheXIsNotToldEither() {
+    Technique.Result result = result(Blackboard.of(List.of(position("x", X), position("y", Y))),
+        new ScreenReach(0x8000, false, List.of(X), List.of(Y), List.of(), 450), new ScreenReach(0x8100, false, List.of(), List.of(Y), List.of(), 550));
+    assertEquals(Map.of("x", X, "y", -1), result.data());
+    assertEquals(List.of(), cells(result, "player_y"));
+  }
+
+  @Test
+  void aYThatDrawsHalfOfItWithTheXIsTold() {
+    Technique.Result result = drawnWithTheY(500, 500);
+    assertEquals(Map.of("x", X, "y", Y), result.data());
+    assertEquals(List.of(Y), cells(result, "player_y"));
+  }
+
+  /** what reads the report takes the cell after player_y for the Y: the one that is not told is named another way. */
+  @Test
+  void theReportNamesTheYThatIsNotToldAndWhatItDrawsWithTheX() {
+    String report = drawnWithTheY(450, 550).report();
+    assertTrue(Pattern.compile("(?m)^  no Y: 9010 draws the row in only 0[.,]45 of what 9000 draws the column of").matcher(report).find(), report);
+    assertTrue(!report.contains("player_y "), report);
   }
 
   /** Camelot: the frame of animation goes as the keys say, as much as the X, but it is drawn with no row. */

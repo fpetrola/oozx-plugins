@@ -30,7 +30,7 @@ final class HeldAnswer {
 
   /** What to make the map from, given what was found now and what the keys say, if anything; null while nothing was ever found. */
   PlayerAndRoom choose(PlayerAndRoom found, KeysFollowed.Player byKeys) {
-    PlayerAndRoom chosen = found.after(held, byKeys == null ? -1 : byKeys.x(), byKeys == null ? -1 : byKeys.y());
+    PlayerAndRoom chosen = found.after(held, byKeys == null ? -1 : byKeys.x(), byKeys == null ? -1 : byKeys.y().orElse(-1));
     return chosen.kept() == null ? null : chosen;
   }
 

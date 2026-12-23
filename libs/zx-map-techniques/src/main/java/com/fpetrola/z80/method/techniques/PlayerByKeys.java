@@ -53,6 +53,8 @@ import java.util.stream.IntStream;
  * <p>The X is chosen among those drawn with some row: what only moves the picture, as a frame of animation, is drawn with
  * none. The Y is, of those that reach the row and say anything of the keys, the one that decides the row in the writes
  * that X decides the column in, for the two draw the player together; alike to a hundredth, the one kept nearest to it.
+ * When the two draw less together than apart, whichever of them draws the rest, it is not told as its Y, being only the
+ * best of the bad ones: the report names it, and the X is told alone.
  *
  * <p>What a position decides is counted alike for all of them: the writes whose column (or row) the bits of its address
  * reach, and those it arrives at as squares, brought by a copy with another layout, along the axis it is a position on.
@@ -67,12 +69,15 @@ public final class PlayerByKeys implements Technique {
   private static final int LATEST = 3;
   /** a cell that changed fewer times says nothing of the keys. */
   private static final int CHANGES = 5;
+  /** the share of all that the X and a Y draw that they draw together, when it is as much as what one or the other draws apart. */
+  private static final double AS_MUCH_TOGETHER_AS_APART = 0.5;
   private static final Decl DECL = Decl.phase(8)
       .name("player by keys")
       .says("of the cells the keys move that reach the column drawn, the one whose way tells the most of the keys held, both by"
           + " moving at all and by which way it moves (the geometric mean of the two), is the player's X, and where"
           + " none says anything by its way, the one that tells the most; of those that reach the row, the one that draws with"
-          + " it is their Y; what a copy brings of each as squares counts along its axis, for all of them alike; where the"
+          + " it is their Y, and none is told when the two draw less together than apart, whichever of them draws the rest;"
+          + " what a copy brings of each as squares counts along its axis, for all of them alike; where the"
           + " screen confirms some columns with a line over their value, the X is among those")
       .witness("jsw", "85D3, the one candidate drawn along the columns, tells 0.105 bits of the keys and 0.020 by its way in 8000 frames")
       .frozenIn("PlayerByKeysTest, AnAxisMeasuredWhereItLandsTest");
@@ -156,6 +161,10 @@ public final class PlayerByKeys implements Technique {
     List<Fact> facts = new ArrayList<>();
     StringBuilder report = candidates(positions, told, way, across, down);
     say(facts, report, "player_x", x, String.format("tells %.3f bits of the keys a read", told.get(x)));
+    if (y != null && hundredths(together.get(y)) < hundredths(AS_MUCH_TOGETHER_AS_APART)) {
+      report.append(String.format("  no Y: %04X draws the row in only %.2f of what %04X draws the column of%n", y, together.get(y), x));
+      y = null;
+    }
     if (y != null)
       say(facts, report, "player_y", y, String.format("draws the row in %.2f of what %04X draws the column of", together.get(y), x));
     return Result.of(facts, Map.of("x", x, "y", y == null ? -1 : y), report.toString());
