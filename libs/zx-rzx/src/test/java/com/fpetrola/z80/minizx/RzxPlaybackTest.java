@@ -3,6 +3,7 @@ package com.fpetrola.z80.minizx;
 import com.fpetrola.z80.cpu.DefaultInstructionExecutor;
 import com.fpetrola.z80.cpu.OOZ80;
 import com.fpetrola.z80.cpu.State;
+import com.fpetrola.z80.ide.rzx.CreatorInfo;
 import com.fpetrola.z80.ide.rzx.InputRecordingBlock;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.instructions.factory.DefaultInstructionFactory;
@@ -39,6 +40,14 @@ class RzxPlaybackTest {
     assertEquals(5, playback.getInstructions());
   }
 
+  @Test
+  void aRecorderThatMarksItsInterruptsWithAShortFrameHasNoneWhereTheNextFrameIsLong() {
+    // SPIN, Emlyn Hughes frame 12210: the frame ended on the handler's own EI and the replay took an interrupt that was not recorded
+    RzxPlayback playback = playback(new int[]{10, 10, 1, 1, 1, 1, 1}, bytes(0x8000, 0x18, 0xFE), bytes(0x38, 0xDD, 0xE5, 0xED, 0x4D));
+    playback.playFrames(2);
+    assertEquals(21, playback.getInstructions());
+  }
+
   private static int[] bytes(int address, int... bytes) {
     int[] chunk = new int[bytes.length + 1];
     chunk[0] = address;
@@ -58,14 +67,16 @@ class RzxPlaybackTest {
     state.setIntMode(State.InterruptionMode.IM1);
     OOZ80 ooz80 = new OOZ80(state, com.fpetrola.z80.minizx.emulation.Helper.getInstructionFetcher(state, new NullInstructionSpy(), new DefaultInstructionFactory(state)), new DefaultInstructionExecutor(state, false));
     InputRecordingBlock block = new InputRecordingBlock();
-    for (int fetches : java.util.stream.IntStream.concat(java.util.Arrays.stream(frameFetches), java.util.stream.IntStream.of(1000)).toArray()) {
+    for (int fetches : java.util.stream.IntStream.concat(java.util.Arrays.stream(frameFetches), java.util.stream.IntStream.generate(() -> 1000).limit(5)).toArray()) {
       InputRecordingBlock.Frame frame = new InputRecordingBlock.Frame();
       frame.fetchCounter = fetches;
       frame.returnValues = new byte[0];
       block.frames.add(frame);
     }
     block.numberOfFrames = block.frames.size();
-    return new RzxPlayback(ooz80, player, new RzxFile(null, null, null, block), tstates -> {
+    CreatorInfo spin = new CreatorInfo();
+    spin.creatorId = "SPIN 0.6";
+    return new RzxPlayback(ooz80, player, new RzxFile(null, spin, null, block), tstates -> {
     }, ooz80::execute);
   }
 }

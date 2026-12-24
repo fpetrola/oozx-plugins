@@ -9,6 +9,7 @@
         <version>0.1.0</version>
     </parent>
     <artifactId>zx-rzx</artifactId>
+    <version>0.1.0.1</version>
     <name>zx-rzx</name>
     <description>
         The RZX format: reading a recording (header, blocks, embedded snapshot, and frames with

@@ -401,6 +401,24 @@ public class RZXPlayerIO implements MiniZXIO {
     this.acceptsInterrupt = acceptsInterrupt;
   }
 
+  /**
+   * SPIN can end a frame where the interrupt is accepted and another, 0 to 3 fetches later, at
+   * the end of the picture: in those recordings a frame followed by a long one had no interrupt,
+   * whatever IFF1 says. Its name is not enough, as half of its recordings do not do it, and
+   * neither are the short frames: Astro Ball has its own, from another recorder.
+   */
+  private boolean marksInterrupts;
+  private static final int MARK_FETCHES = 5;
+
+  /** Whether the frame that has just ended did so on an interrupt, as far as the recording tells. */
+  public boolean interruptRecorded() {
+    return live || !marksInterrupts || frameBudget < MARK_FETCHES;
+  }
+
+  private int acknowledgeFetch() {
+    return acceptsInterrupt != null && acceptsInterrupt.getAsBoolean() && interruptRecorded() ? 1 : 0;
+  }
+
   public void setPc(Register pc) {
     this.pc = pc;
   }
@@ -409,6 +427,8 @@ public class RZXPlayerIO implements MiniZXIO {
     source = rzxFile;
     inputRecordingBlock = rzxFile.getInputRecordingBlock();
     frames = inputRecordingBlock.frames;
+    marksInterrupts = rzxFile.getCreatorInfo() != null && rzxFile.getCreatorInfo().creatorId.startsWith("SPIN")
+        && frames.stream().filter(frame -> frame.fetchCounter < MARK_FETCHES).count() * 3 > frames.size();
     currentFrameIndex = 0;
     // The counter here is fetches since replay start (from 0); the block's tStates are a
     // different unit and using them delayed the first interrupt by that many fetches.
@@ -556,7 +576,7 @@ public class RZXPlayerIO implements MiniZXIO {
             closeLiveFrame((int) (i - lastCount));
           ++currentFrameIndex;
           frameBudget = liveFetches;
-          lastCount = i + (acceptsInterrupt != null && acceptsInterrupt.getAsBoolean() ? 1 : 0);
+          lastCount = i + acknowledgeFetch();
           return true;
         }
         return false;
@@ -590,6 +610,7 @@ public class RZXPlayerIO implements MiniZXIO {
             System.out.println("rzx-sync: frame " + currentFrameIndex
                 + " reached its interrupt with unconsumed inputs (emulator consumed too few INs)");
           ++currentFrameIndex;
+          long end = lastCount + frameBudget;
           changeFrame();
           // The acknowledge is the last fetch of the interrupting frame, not the first of the
           // next: it's an M1 cycle, incrementing R like any fetch, and the recorder counts it
@@ -598,7 +619,8 @@ public class RZXPlayerIO implements MiniZXIO {
           // fixed per-frame shift didn't work and why JSW (IFF1 zero throughout) never showed
           // the bug. Measured on Abu Simbel: first desync moved from frame 309 to 13704, and
           // exact frames from 33.4% to 76.5% over 20000 frames. JSW stayed at 100%.
-          lastCount = i + (acceptsInterrupt != null && acceptsInterrupt.getAsBoolean() ? 1 : 0);
+          // From where the recording ended the frame and not from i: a frame of 0 fetches still ran an instruction.
+          lastCount = end + acknowledgeFetch();
           return true;
         } else
           return false;
