@@ -11,6 +11,8 @@ import com.fpetrola.z80.minizx.emulation.MockedMemory;
 import com.fpetrola.z80.registers.DefaultRegisterBankFactory;
 import com.fpetrola.z80.spy.NullInstructionSpy;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -48,11 +50,35 @@ class RzxPlaybackTest {
     assertEquals(21, playback.getInstructions());
   }
 
+  @ParameterizedTest
+  @CsvSource({"33000, 0", "33000, 1", "1, 0", "1, 1"})
+  void everyFrameEndsOnItsLastFetchAfterTheFetchCountWrapsAround(int recorded, int acknowledge) {
+    // Avalon, frame 208009: the count passed 2^31 inside it and it never ended. 32768 of these frames with their acknowledge are 2^31 exactly
+    InputRecordingBlock block = new InputRecordingBlock();
+    block.frames = java.util.Collections.nCopies(recorded, frame(65535));
+    RZXPlayerIO player = new RZXPlayerIO();
+    player.setContinueLiveAtEnd(true);
+    player.setAcceptsInterrupt(() -> acknowledge == 1);
+    player.setup(new RzxFile(null, null, null, block));
+    java.util.function.IntPredicate endOfFrame = player.getInterruptionCondition();
+    int ended = 0;
+    for (int fetch = 65535; ended < 33000 && !endOfFrame.test(fetch - 1) && endOfFrame.test(fetch); fetch += 65535 + acknowledge)
+      ended++;
+    assertEquals(33000, ended);
+  }
+
   private static int[] bytes(int address, int... bytes) {
     int[] chunk = new int[bytes.length + 1];
     chunk[0] = address;
     System.arraycopy(bytes, 0, chunk, 1, bytes.length);
     return chunk;
+  }
+
+  private static InputRecordingBlock.Frame frame(int fetches) {
+    InputRecordingBlock.Frame frame = new InputRecordingBlock.Frame();
+    frame.fetchCounter = fetches;
+    frame.returnValues = new byte[0];
+    return frame;
   }
 
   private static RzxPlayback playback(int[] frameFetches, int[]... chunks) {
@@ -67,12 +93,8 @@ class RzxPlaybackTest {
     state.setIntMode(State.InterruptionMode.IM1);
     OOZ80 ooz80 = new OOZ80(state, com.fpetrola.z80.minizx.emulation.Helper.getInstructionFetcher(state, new NullInstructionSpy(), new DefaultInstructionFactory(state)), new DefaultInstructionExecutor(state, false));
     InputRecordingBlock block = new InputRecordingBlock();
-    for (int fetches : java.util.stream.IntStream.concat(java.util.Arrays.stream(frameFetches), java.util.stream.IntStream.generate(() -> 1000).limit(5)).toArray()) {
-      InputRecordingBlock.Frame frame = new InputRecordingBlock.Frame();
-      frame.fetchCounter = fetches;
-      frame.returnValues = new byte[0];
-      block.frames.add(frame);
-    }
+    for (int fetches : java.util.stream.IntStream.concat(java.util.Arrays.stream(frameFetches), java.util.stream.IntStream.generate(() -> 1000).limit(5)).toArray())
+      block.frames.add(frame(fetches));
     block.numberOfFrames = block.frames.size();
     CreatorInfo spin = new CreatorInfo();
     spin.creatorId = "SPIN 0.6";
