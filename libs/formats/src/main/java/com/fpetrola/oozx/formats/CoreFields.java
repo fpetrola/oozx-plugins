@@ -72,7 +72,7 @@ public final class CoreFields {
   public static final Field<Cpu, Boolean> IFF1 = Field.of("iff1", cpu -> registers(cpu).isIFF1(), (cpu, v) -> registers(cpu).setIFF1(v));
   public static final Field<Cpu, Boolean> IFF2 = Field.of("iff2", cpu -> registers(cpu).isIFF2(), (cpu, v) -> registers(cpu).setIFF2(v));
   /** The interrupt mode, 0, 1 or 2. */
-  public static final Field<Cpu, Integer> IM = Field.of("im", cpu -> registers(cpu).getIM().ordinal(), (cpu, v) -> registers(cpu).setIM(v));
+  public static final Field<Cpu, Integer> IM = Field.of("im", cpu -> registers(cpu).getModeINT(), (cpu, v) -> registers(cpu).setIM(v));
   public static final Field<Cpu, Boolean> HALTED = Field.of("halted", cpu -> registers(cpu).isHalted(), (cpu, v) -> registers(cpu).setHalted(v));
   public static final Field<Cpu, Boolean> EI_PENDING = Field.of("eiPending", cpu -> registers(cpu).isPendingEI(), (cpu, v) -> registers(cpu).setPendingEI(v));
 
