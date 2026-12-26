@@ -70,8 +70,6 @@ final class KeysFollowed {
     }
   }
 
-  /** The share of the memory in use past which following is given up: what is left is the emulator's. */
-  private static final double FULL = 7 / 8.0;
   /** -Doozx.map.keys=old: the way before trying the cells, to compare. */
   static final String OLD = "oozx.map.keys";
   /** By trial, the frames played before the first search, and the most of them looked at. */
@@ -90,8 +88,10 @@ final class KeysFollowed {
   /** told each time a search is over. */
   private volatile Runnable over = () -> {
   };
-  private volatile int followed;
-  private volatile String failed = "";
+  /** the frames the last search began with, and those of the last one done to the end. */
+  private volatile int followed, lookedAt;
+  /** why the last one could not be done; and, when there was a sure answer without it, only how far was looked. */
+  private volatile String failed = "", noFurther = "";
 
   /** By what was said by trial, the cells that passed; empty when nothing was, or the old way. */
   private volatile List<Integer> passed = List.of();
@@ -264,20 +264,30 @@ final class KeysFollowed {
     // before the frames followed: the search is not over because the last one begins
     if (byTrial) doing = "starting";
     followed = Math.max(1, toLookAt(byTrial, frames, followed));
+    noFurther = "";
     try {
       if (byTrial) {
         chosenAt = frames;
-        found(PlayerByTrial.of(recording, followed, () -> HumanMoves.cells(played.get()), () -> !stopped && !full(), what -> doing = what), followed);
+        found(PlayerByTrial.of(recording, followed, () -> HumanMoves.cells(played.get()), () -> !stopped && !MemoryLeft.isFull(), what -> doing = what), followed);
       } else
-        answered(in(new KeyTrace(recording, () -> !stopped && !full())));
+        answered(in(new KeyTrace(recording, () -> !stopped && !MemoryLeft.isFull())));
       failed = "";
+      lookedAt = followed;
     } catch (CancellationException gaveUp) {
-      failed = stopped ? "" : "not enough memory to follow the keys through " + followed + " frames";
+      if (stopped) failed = "";
+      else outOfMemory(lookedAt, followed);
     } catch (RuntimeException | LinkageError broken) {
       failed = "the keys could not be followed: " + broken;
     } finally {
       doing = "";
     }
+  }
+
+  /** The search through so many frames was given up for there was no memory: no failure when there is a sure answer from fewer. */
+  void outOfMemory(int lookedAt, int followed) {
+    boolean sure = sureness().equals("sure");
+    noFurther = sure ? "; not looked at past " + lookedAt + " frames" : "";
+    failed = sure ? "" : "not enough memory to follow the keys through " + followed + " frames";
   }
 
   /**
@@ -373,11 +383,6 @@ final class KeysFollowed {
     return y < 0 ? new Player(x) : new Player(x, y);
   }
 
-  private static boolean full() {
-    Runtime memory = Runtime.getRuntime();
-    return memory.totalMemory() - memory.freeMemory() > FULL * memory.maxMemory();
-  }
-
   /** What is worth saying of it: that it is being done, or why it could not be. */
   String told() {
     return byTrial ? toldByTrial() : following.get() ? "following the keys" : failed;
@@ -390,7 +395,7 @@ final class KeysFollowed {
     Player found = player;
     String again = found == null || found.y().isEmpty() ? next(followed) : "";
     if (!failed.isEmpty()) return failed + again;
-    if (!said.isEmpty()) return said + again;
+    if (!said.isEmpty()) return said + noFurther + again;
     int played = recorder == null || !recorder.started() ? 0 : recorder.frames();
     return "waiting for frames (" + Math.min(played, FIRST) + "/" + FIRST + ")";
   }

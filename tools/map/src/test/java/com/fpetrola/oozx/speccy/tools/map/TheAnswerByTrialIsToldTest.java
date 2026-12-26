@@ -276,4 +276,18 @@ class TheAnswerByTrialIsToldTest {
     keys.answered(said(OptionalInt.of(0xAA03), NONE, 4, 0, false), 6000);
     assertEquals("to check, the game puts the Y back, the Y is from an earlier search", keys.sureness());
   }
+
+  /** With a sure answer the longer search is only to make surer of it: that there was no memory for it is no failure. */
+  @Test
+  void aSureAnswerIsNotToldAsAFailureWhenThereIsNoMemoryToLookFurther() {
+    KeysFollowed keys = answeredBoth(false);
+    keys.outOfMemory(3000, 15000);
+    assertEquals("A13D and A195 in 3000 frames; not looked at past 3000 frames", keys.told());
+    assertEquals("sure", keys.sureness());
+    KeysFollowed doubtful = answeredBoth(true), nothing = new KeysFollowed(null, true, () -> null);
+    doubtful.outOfMemory(3000, 15000);
+    assertEquals("not enough memory to follow the keys through 15000 frames", doubtful.told());
+    nothing.outOfMemory(0, 3000);
+    assertEquals("not enough memory to follow the keys through 3000 frames", nothing.told());
+  }
 }
