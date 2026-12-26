@@ -23,7 +23,7 @@ import com.fpetrola.z80.method.techniques.PlayerAndRoom;
  * The answer the map by leaps is made from, leap after leap: each new one is taken but where it only takes a cell of
  * the player for its copy and the keys do not say so ({@link PlayerAndRoom#after}). It is what makes the map depend on
  * when it was made besides on what was played: what the screen said on an earlier leap is kept. Not safe to share
- * between threads: it is used only inside {@link LiveMap#leapAgain}, which is synchronized.
+ * between threads: it is used only inside {@link LiveMap#leapByTheScreen}, which is synchronized.
  */
 final class HeldAnswer {
   private PlayerAndRoom held;

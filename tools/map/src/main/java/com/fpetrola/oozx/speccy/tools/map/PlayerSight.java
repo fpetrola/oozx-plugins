@@ -133,6 +133,8 @@ public class PlayerSight implements ScreenEffect {
     return guard.over(picture, this::over);
   }
 
+  /** How much of the sight is left while who the player is is not confirmed. */
+  private static final float FOR_NOW = 0.6f;
   private final MapGuard guard = new MapGuard();
 
   private BufferedImage over(BufferedImage picture) {
@@ -212,7 +214,7 @@ public class PlayerSight implements ScreenEffect {
       if (trail)
         trail(g, seen, fade);
       if (sight)
-        sight(g, now, fade);
+        sight(g, now, Sighting.isForNow() ? fade * FOR_NOW : fade);
     } finally {
       g.dispose();
     }

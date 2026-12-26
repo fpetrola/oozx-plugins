@@ -232,8 +232,6 @@ public class MapFrame extends MachineFrame {
       pen.fillRect(0, 0, getWidth(), getHeight());
       LiveMap live = MapFrame.this.live;
       if (live == null) return;
-      // the rooms told by watching the screen take their ways out from a player it only guesses
-      if (live.looking()) return;
       LeapMap leaps = live.leaps();
       if (leaps != null) {
         // a map that cannot be painted leaves the window empty, it does not stop the painting thread

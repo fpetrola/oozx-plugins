@@ -83,6 +83,7 @@ public final class Sighting {
     count = 0;
     next = 0;
     heat.clear();
+    forNow = false;
     map = null;
   }
 
@@ -112,6 +113,18 @@ public final class Sighting {
   /** The map is now this one. */
   static void mapped(LeapMap made) {
     map = made;
+  }
+
+  /** Whether who the player is is only what is taken for now, not confirmed. */
+  private static volatile boolean forNow;
+
+  static void forNow(boolean only) {
+    forNow = only;
+  }
+
+  /** Whether the player seen may turn out to be another. */
+  public static boolean isForNow() {
+    return forNow;
   }
 
   /** The map the game is followed with; null while there is none. */
