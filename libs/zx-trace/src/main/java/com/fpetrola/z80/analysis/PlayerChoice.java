@@ -302,6 +302,11 @@ final class PlayerChoice {
     return surely != 0 ? surely : x.keysAtAll();
   }
 
+  /** The nearest that passes of those tried near an X with no Y; null when none does. */
+  static Tried nearY(int xCell, CellTrials.Pass near) {
+    return near.cells().stream().filter(cell -> passesAsY(cell) && cell.cell() != xCell).min(Comparator.comparingInt(cell -> Math.abs(cell.cell() - xCell))).orElse(null);
+  }
+
   private static int away(Tried cell, Tried from) {
     return Math.abs(cell.cell() - from.cell());
   }

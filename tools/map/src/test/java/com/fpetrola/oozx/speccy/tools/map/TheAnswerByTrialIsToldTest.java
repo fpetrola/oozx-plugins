@@ -291,6 +291,13 @@ class TheAnswerByTrialIsToldTest {
     assertEquals("not enough memory to follow the keys through 3000 frames", nothing.told());
   }
 
+  @Test
+  void aYThatNoKeyMovesIsToCheckAndSaysSo() {
+    KeysFollowed keys = new KeysFollowed(null, true, () -> null);
+    keys.answered(new PlayerByTrial.Answer(OptionalInt.of(0xA205), OptionalInt.of(0xA1FF), by(1), by(1), 1, "", List.of(0xA205), Set.of(PlayerByTrial.Doubt.BY_NO_KEY), PlayerByTrial.Way.USUAL), 3000);
+    assertEquals("to check, no key was seen to move the Y", keys.sureness());
+  }
+
   private static PlayerByTrial.Answer partly(int x, boolean partly, PlayerByTrial.Way way) {
     return new PlayerByTrial.Answer(OptionalInt.of(x), OptionalInt.of(x - 1), by(1), by(1), 1, "", partly ? List.of() : List.of(x),
         partly ? Set.of(PlayerByTrial.Doubt.PARTLY_THE_PLAYER) : Set.of(), way);

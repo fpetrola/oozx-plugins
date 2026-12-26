@@ -547,6 +547,32 @@ class PlayerByTrialTest {
     assertEquals("USUAL", PlayerByTrial.firstWithAnX(way -> found.apply(way, true)).answer().note(), "all are: the first of them");
   }
 
+  // ---------------- a Y that no key was seen to move ----------------
+
+  /** Colin the Cleaner's: the variables of a BASIC game, six bytes apart, and the row goes by what he falls and not by a key. */
+  @Test
+  void theNearestThatChangeAndWereNotTriedAreTriedAsYWithinALimit() {
+    List<CellsToTry.Changing> changing = new ArrayList<>(List.of(new CellsToTry.Changing(0xA1FF, 20, 90, 90), new CellsToTry.Changing(0xA207, 20, 90, 90),
+        new CellsToTry.Changing(0xA204, 7, 90, 90), new CellsToTry.Changing(0xA206, 20, 9, 9), new CellsToTry.Changing(0xA203, 20, 90, 44),
+        new CellsToTry.Changing(0xA202, 20, 90, 90), new CellsToTry.Changing(0xA246, 20, 90, 90), new CellsToTry.Changing(0xA205, 20, 90, 90)));
+    assertArrayEquals(new int[]{0xA207, 0xA1FF}, CellsToTry.near(0xA205, changing, Set.of(0xA202)));
+    for (int away = 7; away < 40; away++)
+      changing.add(new CellsToTry.Changing(0xA205 + away, 20, 90, 90));
+    assertEquals(8, CellsToTry.near(0xA205, changing, Set.of()).length);
+  }
+
+  private static String withThoseNear(Trials trials, Tried... near) {
+    trials.tried(new CellTrials.Pass(List.of(near), List.of()));
+    PlayerByTrial.Answer answer = trials.choose(Set.of());
+    return String.format("%04X %04X %s", answer.x().orElse(0), answer.y().orElse(0), answer.doubts());
+  }
+
+  @Test
+  void theNearestOfThoseThatPassesIsTheYInDoubt() {
+    assertEquals("A205 A1FF [BY_NO_KEY]", withThoseNear(trials(x(0xA205, .75, 20)), cell(0xA207, Role.COPY), cell(0xA1FF, Role.Y), cell(0xA1F0, Role.Y)));
+    assertEquals("A205 0000 []", withThoseNear(trials(x(0xA205, .75, 20)), cell(0xA207, Role.COPY), cell(0xA1FF, Role.Y, .6, .8, 20, 100, 8), x(0xA210, .9, 20)));
+  }
+
   // ---------------- the Y of the same thing ----------------
 
   /** Big Javi's: the player goes from one thing of the list to another, and no Y is his long enough but one that is of another thing. */

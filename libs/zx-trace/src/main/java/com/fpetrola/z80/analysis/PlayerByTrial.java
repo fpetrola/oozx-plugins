@@ -81,6 +81,8 @@ public final class PlayerByTrial {
     BY_ITS_MOVES,
     /** letting go of the keys seldom changes what the X does: it may be an enemy that is drawn to the player. */
     HARDLY_OBEYS,
+    /** no Y passed: it is one near the X that no key was seen to move. */
+    BY_NO_KEY,
     /** the X does not pass: what it moves is the player only part of the time, as when he goes from one thing of a list to another. */
     PARTLY_THE_PLAYER,
     /** X and Y are one place in a map that is not as wide as the screen, or whose rows are higher: it is not read as the others are. */
@@ -157,7 +159,18 @@ public final class PlayerByTrial {
   }
 
   static Found of(RzxFile recording, int frames, Supplier<Set<Integer>> asAPerson, BooleanSupplier goOn, Consumer<String> doing, Watcher watcher) {
-    return firstWithAnX(new PlayerByTrial(recording, frames, asAPerson, goOn, doing, watcher)::search);
+    PlayerByTrial search = new PlayerByTrial(recording, frames, asAPerson, goOn, doing, watcher);
+    return search.withAY(firstWithAnX(search::search));
+  }
+
+  /** With an X and no Y, those near the X are tried too. */
+  private Found withAY(Found found) {
+    if (found.answer().x().isEmpty() || found.answer().y().isPresent())
+      return found;
+    CellTrials.Pass near = CellTrials.near(recording, start, frames, found.answer().x().getAsInt(), found.trials().cellsTried(), MOMENTS, goOn, what -> doing.accept("the Y, " + what));
+    watcher.tried(found.answer().way(), Trials.NEAR, near.cells().size(), near);
+    found.trials().tried(near);
+    return new Found(found.trials().choose(moving()), found.trials());
   }
 
   /**

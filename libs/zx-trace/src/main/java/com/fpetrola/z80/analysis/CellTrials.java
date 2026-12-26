@@ -40,6 +40,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.IntStream;
 
 /**
  * What each cell does, by changing it. The recording is played once, kept every so many frames; from there it is taken back to
@@ -158,6 +159,27 @@ final class CellTrials {
     return trials.all(doing);
   }
 
+  /** Tries those near an X that has no Y, that change though no key was seen to move them: see {@link CellsToTry#near}. */
+  static Pass near(RzxFile recording, RecordingStart start, int frames, int x, Set<Integer> tried, int moments, BooleanSupplier goOn, Consumer<String> doing) {
+    int[] around = IntStream.rangeClosed(x - CellsToTry.NEAR, x + CellsToTry.NEAR).filter(cell -> cell >= 0x5b00 && cell < 0x10000).toArray();
+    CellTrials trials = new CellTrials(recording, start, frames, around, new int[0], moments, goOn);
+    trials.play();
+    List<Result> results = new ArrayList<>();
+    for (int cell : CellsToTry.near(x, trials.changing(), tried)) {
+      doing.accept("changing the cells near " + String.format("%04X", x));
+      results.add(trials.tried(trials.indexOf(cell)));
+    }
+    return trials.pass(results, doing);
+  }
+
+  private List<CellsToTry.Changing> changing() {
+    return IntStream.range(0, asked).mapToObj(k -> new CellsToTry.Changing(cells[k], distinct(k), steps(k), smallSteps(k))).toList();
+  }
+
+  private int smallSteps(int k) {
+    return (int) IntStream.range(1, last).map(f -> (byte) (values[f + 1][k] - values[f][k])).filter(step -> step != 0 && Math.abs(step) <= 8).count();
+  }
+
   private void play() {
     for (int f = 1; f <= frames && replay.playTo(f); f++) {
       values[f] = held();
@@ -187,6 +209,10 @@ final class CellTrials {
             done.add(k);
             results.add(tried(k));
           }
+    return pass(results, doing);
+  }
+
+  private Pass pass(List<Result> results, Consumer<String> doing) {
     doing.accept("letting go of the keys");
     int letGo[] = keysHeld(), obeys[] = obey(letGo);
     Map<Integer, Grid> grids = grids(results);

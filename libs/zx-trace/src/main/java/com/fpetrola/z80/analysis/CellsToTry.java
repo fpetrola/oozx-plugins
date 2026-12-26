@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Which cells are worth changing to see whether they move the player: the ones a key takes up and another down, and their
@@ -29,6 +30,9 @@ import java.util.List;
 final class CellsToTry {
   private static final int BY_KEYS = 8, WITH_NEIGHBOURS = 2, NEIGHBOURS = 5, COMING_AND_GOING = 20;
   private static final int STEPS = 20, VALUES = 8;
+  /** how far from the X a Y may be when no key moves it, how many steps it has to make, and how many are tried. */
+  static final int NEAR = 64;
+  private static final int NEAR_STEPS = 10, NEAREST = 8;
 
   private CellsToTry() {
   }
@@ -44,6 +48,20 @@ final class CellsToTry {
     cells.stream().filter(CellsToTry::moves).filter(cell -> 2 * cell.small() >= cell.steps() && cell.upAndDown() >= 3)
         .sorted(Comparator.comparingInt(cell -> -cell.upAndDown())).limit(COMING_AND_GOING).forEach(chosen::add);
     return distinct(chosen);
+  }
+
+  /** How a cell changed while it was played: how many values it took, its steps, and how many of them were small. */
+  record Changing(int cell, int values, int steps, int small) {
+  }
+
+  /**
+   * Those near the X that may be its Y though no key was seen to move them, as what takes the player down may be only that he
+   * falls: the nearest that change, by small steps, and were not tried.
+   */
+  static int[] near(int x, List<Changing> changing, Set<Integer> tried) {
+    return changing.stream().filter(cell -> cell.cell != x && Math.abs(cell.cell - x) <= NEAR && !tried.contains(cell.cell))
+        .filter(cell -> cell.values >= VALUES && cell.steps >= NEAR_STEPS && 2 * cell.small >= cell.steps)
+        .sorted(Comparator.<Changing>comparingInt(cell -> Math.abs(cell.cell - x)).thenComparing(cell -> cell.cell < x)).limit(NEAREST).mapToInt(Changing::cell).toArray();
   }
 
   /** Those worth a label: the ones a key takes up and another down, counting every write; the surest first. */

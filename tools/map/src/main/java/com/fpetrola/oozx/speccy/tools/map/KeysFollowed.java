@@ -129,6 +129,7 @@ final class KeysFollowed {
     if (passed.isEmpty() && doubts.isEmpty()) return "";
     String several = passed.size() <= 1 ? "" : ", " + passed.size() + " cells passed: " + hex(passed), far = !doubts.contains(PlayerByTrial.Doubt.FAR_Y) ? "" : ", the Y is far from the X",
         last = !lastResort() ? "" : ", the Y is a last resort",
+        noKey = !doubts.contains(PlayerByTrial.Doubt.BY_NO_KEY) ? "" : ", no key was seen to move the Y",
         back = !doubts.contains(PlayerByTrial.Doubt.PUT_BACK) ? "" : ", the game puts the Y back",
         list = !doubts.contains(PlayerByTrial.Doubt.IN_A_LIST) ? "" : ", one of a list of things alike",
         moves = !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? "" : ", chosen by how it moves",
@@ -139,7 +140,7 @@ final class KeysFollowed {
       case USUAL -> "";
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
-    }, all = search + several + partly + hardly + moves + far + last + back + list + map + older;
+    }, all = search + several + partly + hardly + moves + far + last + noKey + back + list + map + older;
     return all.isEmpty() ? "sure" : "to check" + all;
   }
 
@@ -350,7 +351,7 @@ final class KeysFollowed {
   }
 
   /** Those of a Y that did not pass: it is left for the next one said of the same X, and takes the place of none that passed. */
-  private static final Set<PlayerByTrial.Doubt> OF_A_WEAK_Y = Set.of(PlayerByTrial.Doubt.LAST_RESORT, PlayerByTrial.Doubt.PUT_BACK);
+  private static final Set<PlayerByTrial.Doubt> OF_A_WEAK_Y = Set.of(PlayerByTrial.Doubt.LAST_RESORT, PlayerByTrial.Doubt.PUT_BACK, PlayerByTrial.Doubt.BY_NO_KEY);
 
   private static boolean isWeak(Set<PlayerByTrial.Doubt> doubts) {
     return doubts.stream().anyMatch(OF_A_WEAK_Y::contains);

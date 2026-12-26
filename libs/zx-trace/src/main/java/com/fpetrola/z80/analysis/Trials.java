@@ -32,17 +32,27 @@ import java.util.stream.Collectors;
 
 /** The passes a search made: who the player is by them, chosen again as more is known of how the cells move. */
 public final class Trials {
-  static final int WITH_MORE = 3, LAST = 4;
+  static final int WITH_MORE = 3, LAST = 4, NEAR = 5;
   private final Way way;
   private final Map<Integer, CellTrials.Pass> passes;
   private final List<KeyedCell> cells;
   private final Set<Integer> bothWays;
+  /** those tried only for a Y, near an X that had none; null when they were not. */
+  private CellTrials.Pass near;
 
   Trials(Way way, Map<Integer, CellTrials.Pass> passes, List<KeyedCell> cells) {
     this.way = way;
     this.passes = passes;
     this.cells = cells;
     this.bothWays = cells.stream().filter(cell -> cell.upAndDownByKeys() > 0).map(KeyedCell::address).collect(Collectors.toSet());
+  }
+
+  void tried(CellTrials.Pass near) {
+    this.near = near;
+  }
+
+  Set<Integer> cellsTried() {
+    return passes.values().stream().flatMap(pass -> pass.cells().stream()).map(CellTrials.Tried::cell).collect(Collectors.toSet());
   }
 
   /** Whether some pass left several to choose from. */
@@ -88,6 +98,12 @@ public final class Trials {
       doubts.add(last.doubt());
       return new Answer(optional(said.x()), OptionalInt.of(almost.cell()), drawn(resolved.pass(), said.x()), drawnLast(almost.cell()), resolved.pass(),
           last.note(), passed, doubts, way);
+    }
+    CellTrials.Tried beside = near == null || said.x() == null || said.y() != null ? null : PlayerChoice.nearY(said.x(), near);
+    if (beside != null) {
+      doubts.add(Doubt.BY_NO_KEY);
+      return new Answer(optional(said.x()), OptionalInt.of(beside.cell()), drawn(resolved.pass(), said.x()), near.drawn().getOrDefault(beside.cell(), DrawnAt.UNKNOWN), resolved.pass(),
+          "Y cercana que ninguna tecla mueve", passed, doubts, way);
     }
     return new Answer(optional(said.x()), optional(said.y()), drawn(resolved.pass(), said.x()),
         Objects.equals(said.x(), said.y()) ? DrawnAt.UNKNOWN : drawn(resolved.pass(), said.y()), resolved.pass(), said.note(), passed, doubts, way,
