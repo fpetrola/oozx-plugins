@@ -289,6 +289,13 @@ class LearningWhatIsBroughtDownTest {
     assertNull(library.of(waiting));
   }
 
+  /** Nothing here opens a snapshot, whose packed bytes would be written down as the game. */
+  @Test
+  void aCatalogueIsNotBuiltWithNoFormatToReadASnapshot() throws Exception {
+    Files.writeString(folder.resolve("most-voted.json"), "[]");
+    assertThrows(IllegalStateException.class, () -> CatalogueBuilder.build(folder, 1));
+  }
+
   @Test
   void theCommandWithoutACatalogueSaysHowItIsUsed() throws Exception {
     PrintStream out = System.out;

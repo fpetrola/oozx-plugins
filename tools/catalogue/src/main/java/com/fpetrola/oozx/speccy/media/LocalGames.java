@@ -16,7 +16,6 @@
  */
 package com.fpetrola.oozx.speccy.media;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotFactory;
 import com.fpetrola.oozx.api.GameFingerprint;
 import com.fpetrola.oozx.api.GameLibrary;
 import com.fpetrola.oozx.api.GameSummary;

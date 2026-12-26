@@ -17,11 +17,14 @@
 
 package com.fpetrola.oozx.speccy.tools.map;
 
+import dev.crystal.plugins.api.Needs;
 import dev.crystal.plugins.api.Offers;
 
 import com.fpetrola.oozx.speccy.devices.Equipment;
 import com.fpetrola.oozx.speccy.devices.MachineFrame;
 
+/** What it maps is a recording, which starts from a snapshot, and the mappings are what gives back its sound chip. */
+@Needs("tool-mappings")
 @Offers(value = "The game lab/Map", description = "A game of rooms, mapped as you play it", icon = "map")
 public class MapEquipment implements Equipment {
   public String name() {

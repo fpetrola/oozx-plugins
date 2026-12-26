@@ -21,6 +21,12 @@
     -->
 
     <dependencies>
+        <!-- what reads the snapshot a recording starts from, and writes the one a recording made here carries -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>device-snapshots</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- the 128K model, so that a recording of a 128K starts paged as it was, with the plugins off too -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>

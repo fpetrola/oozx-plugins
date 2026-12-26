@@ -22,7 +22,10 @@ import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice;
 import com.fpetrola.oozx.speccy.modules.sound.SoundCard;
 import com.fpetrola.oozx.speccy.modules.z80.SpectrumZ80Clock;
+import com.fpetrola.emulation.PackedSnapshot;
+import com.fpetrola.oozx.speccy.devices.ay.AyPeripheral;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 import java.nio.file.Files;
@@ -53,6 +56,17 @@ class EveryFixtureLoadsIntoTheMachineAsItDidTest {
     } finally {
       speccy.end();
     }
+  }
+
+  /** A session kept in the settings before they said their kind: paged as it was, and the chip with its tune. */
+  @Test
+  void anOldSessionOfA128KComesBackPagedAndWithItsSoundChip() throws Exception {
+    Speccy speccy = AMachineComesBackWithItsWindowTest.machine();
+    Snapshots.of(speccy).loadPacked(PackedSnapshot.of(Files.readAllBytes(Fixtures.HERE.resolve("banks.z80"))).text());
+    assertEquals(Fixtures.text(Fixtures.golden(Fixtures.HERE.resolve("banks.z80"), "machine")), MachineDescription.of(speccy));
+    AyPeripheral chip = (AyPeripheral) speccy.peripheralRegistry.find(AyPeripheral.class);
+    assertEquals(0x07, chip.selected());
+    assertEquals(0x18, chip.register(8));
   }
 
   @TestFactory

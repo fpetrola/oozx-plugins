@@ -29,9 +29,9 @@ import java.io.File;
 /** The recording player, offered like any other equipment: found, not named by the application. */
 /**
  * A recording carries a snapshot of whatever kind inside it, so the readers have to be here.
- * Which ones is not known while this compiles: it asks for whoever reads that file.
+ * Which ones is not known while this compiles: it asks for whoever reads that file. The sound chip is the mappings'.
  */
-@dev.crystal.plugins.api.Needs({"device-snapshots"})
+@dev.crystal.plugins.api.Needs({"device-snapshots", "tool-mappings"})
 @Answers("rzx")
 @Offers(value = "Disks and tape/RZX Player",
     description = "Plays a recording of somebody playing, frame by frame, and records yours", icon = "player-play")

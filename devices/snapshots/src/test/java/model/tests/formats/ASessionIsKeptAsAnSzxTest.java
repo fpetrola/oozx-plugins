@@ -17,6 +17,7 @@
 
 package model.tests.formats;
 
+import com.fpetrola.emulation.PackedSnapshot;
 import com.fpetrola.emulation.helpers.snapshots.SnapshotSaver;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.formats.SnapshotFormat;
@@ -34,12 +35,11 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * A session the desktop keeps in its settings is an SZX now, which keeps the banks, the paging and
- * the AY that the .z80 of before lost; and a session kept before, as a .z80, still opens.
+ * A session the desktop kept in its settings, before sessions were files, still opens: as an SZX,
+ * which says so, or as the .z80 of before that, which does not.
  */
 class ASessionIsKeptAsAnSzxTest {
 
@@ -51,11 +51,10 @@ class ASessionIsKeptAsAnSzxTest {
   }
 
   @Test
-  void aMachineKeptAndOpenedAgainIsTheSameMachine() {
+  void aMachineKeptAndOpenedAgainIsTheSameMachine() throws Exception {
     Speccy kept = machine();
     Snapshots.of(kept).load(Path.of("src/test/resources/snapshots/banks.z80").toString());
-    String session = Snapshots.of(kept).packed();
-    assertTrue(session.startsWith("szx:"), "kept as an SZX");
+    String session = "szx:" + PackedSnapshot.of(new SzxFormat().write(kept, note -> { })).text();
 
     Speccy opened = machine();
     Snapshots.of(opened).loadPacked(session);
@@ -94,5 +93,7 @@ class ASessionIsKeptAsAnSzxTest {
     Speccy opened = machine();
     Snapshots.of(opened).loadPacked(old);
     assertEquals(registers.getRegPC(), new RegistersBase(opened.cpu.getOoz80().getState()).getRegPC());
+    for (int address = 0x4000; address < 0x10000; address++)
+      assertEquals(kept.memory.peek(address), opened.memory.peek(address), "at " + address);
   }
 }

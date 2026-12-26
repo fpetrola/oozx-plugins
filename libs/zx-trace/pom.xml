@@ -54,16 +54,10 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
-        <!-- a recording's start is read by the emulator's snapshot path: the 48K and its formats -->
+        <!-- a recording's start is read into the emulator's 48K -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
             <artifactId>machines</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.github.fpetrola.oozx</groupId>
-            <artifactId>device-snapshots</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
