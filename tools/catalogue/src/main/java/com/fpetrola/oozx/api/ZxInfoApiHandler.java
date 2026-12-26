@@ -24,6 +24,8 @@ import java.util.Comparator;
 import java.util.List;
 
 public class ZxInfoApiHandler implements KnowsTheGames {
+  /** As many as the gallery draws at a time. */
+  private static final int A_PAGE = 60;
   private static final int MOST_AT_ONCE = 1000, RETRIES = 5, AT_ONCE = 4;
   private static final long BACKOFF = 2000, BETWEEN_PAGES = 150;
   private static final String TOSEC = "TOSEC", TOSEC_SET = "/download/zx_spectrum_tosec_set_september_2023/";
@@ -58,7 +60,7 @@ public class ZxInfoApiHandler implements KnowsTheGames {
    * have to be applied to the results.
    */
   public List<Hit> search(String query, Slice slice, int from) {
-    SearchResponse response = withClient(zxClient -> zxClient.searchGames(query, 150, String.valueOf(from),
+    SearchResponse response = withClient(zxClient -> zxClient.searchGames(query, A_PAGE, String.valueOf(from),
         ZxInfoClient.MODE_COMPACT, null, null, null, slice.year(), null, slice.genre(), null, slice.machine(),
         null, null, null, null, null, null, null, null));
     return response.hits.hits;
@@ -69,9 +71,9 @@ public class ZxInfoApiHandler implements KnowsTheGames {
     return search(query, Slice.EVERYTHING);
   }
 
-  /** The whole entry, which is where the files it can be downloaded from are listed. */
+  /** The whole entry, which is where the files it can be downloaded from are listed; null when it has no such game. */
   public GameEntry game(String gameId) {
-    return withClient(zxClient -> zxClient.getGameDetails(gameId, ZxInfoClient.MODE_FULL)).getGameEntry();
+    return ifItHasIt(zxClient -> zxClient.getGameDetails(gameId, ZxInfoClient.MODE_FULL).getGameEntry());
   }
 
 
@@ -287,9 +289,14 @@ public class ZxInfoApiHandler implements KnowsTheGames {
    * Returns null when ZXInfo knows no entry for it.
    */
   public FileCheckResult identifyFile(String hash) {
+    return ifItHasIt(zxClient -> zxClient.getFileByHash(hash));
+  }
+
+  /** Asked of one thing by its name, a 404 says there is no such thing, not that the service failed. */
+  private <T> T ifItHasIt(java.util.function.Function<ZxInfoClient, T> call) {
     try {
-      return withClient(zxClient -> zxClient.getFileByHash(hash));
-    } catch (jakarta.ws.rs.NotFoundException e) {
+      return withClient(call);
+    } catch (jakarta.ws.rs.NotFoundException noSuchThing) {
       return null;
     }
   }

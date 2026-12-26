@@ -26,8 +26,8 @@ import java.util.function.Function;
 /**
  * Asks whoever can answer about a game, in the order that gives the best answer first.
  * <p>
- * The web services know everything and are asked first: ZXInfo's own, and then the one that answers its questions
- * from ZXDB on the web (tools/zxinfo-worker). When neither can be reached ZXDB answers
+ * The web services know everything and are asked first: the one that answers ZXInfo's questions from ZXDB on the web
+ * (tools/zxinfo-worker), and then ZXInfo's own. When neither can be reached ZXDB answers
  * from this machine instead, in the same shape and with the same files to download: fewer games
  * until the whole of it has been brought down, but nobody reading the answer has to know which
  * one gave it.
@@ -42,11 +42,12 @@ public final class Catalogues {
 
   private static final java.util.Map<String, Long> refused = new java.util.concurrent.ConcurrentHashMap<>();
 
+  private static final List<KnowsTheGames> ON_THE_WEB =
+      List.of(new ZxInfoApiHandler(ZxInfoApiHandler.OURS), new ZxInfoApiHandler(ZxInfoApiHandler.ZXINFO));
+
   /** Who is asked, in order. Found rather than named, so a third can arrive in a jar. */
   public static List<KnowsTheGames> all() {
-    List<KnowsTheGames> asking = new ArrayList<>();
-    asking.add(new ZxInfoApiHandler());
-    asking.add(new ZxInfoApiHandler(ZxInfoApiHandler.OURS));
+    List<KnowsTheGames> asking = new ArrayList<>(ON_THE_WEB);
     asking.add(new Zxdb());
     dev.plugdesk.app.Plugins.found(KnowsTheGames.class).stream()
         .filter(one -> asking.stream().noneMatch(already -> already.getClass() == one.getClass()))
@@ -158,7 +159,7 @@ public final class Catalogues {
 
   /** Whether every web service failed lately, so what is known on this machine is what answers. */
   public static boolean answeringHere() {
-    return restingAfterFailing(new ZxInfoApiHandler()) && restingAfterFailing(new ZxInfoApiHandler(ZxInfoApiHandler.OURS));
+    return ON_THE_WEB.stream().allMatch(Catalogues::restingAfterFailing);
   }
 
   private static boolean restingAfterFailing(KnowsTheGames who) {

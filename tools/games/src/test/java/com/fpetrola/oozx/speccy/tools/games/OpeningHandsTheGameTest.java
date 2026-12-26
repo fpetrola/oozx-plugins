@@ -244,7 +244,7 @@ class OpeningHandsTheGameTest {
 
     GameSearchResult card = only(frame.on(GamesFrame.PLAYED, "").get());
 
-    assertFalse(card.onThisMachine);
+    assertFalse(card.onThisMachine());
     assertEquals("9999999", card.id);
     frame.open(card);
     assertEquals(List.of(), saved);

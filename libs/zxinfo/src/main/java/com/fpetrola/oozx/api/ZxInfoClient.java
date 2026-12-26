@@ -30,6 +30,9 @@ public interface ZxInfoClient {
     /** ZXInfo's own service, and this project's, which answers the same questions from ZXDB (tools/zxinfo-worker). */
     String ZXINFO = "https://api.zxinfo.dk", OURS = "https://zxinfo.zxinfo-worker.workers.dev";
 
+    /** Four times what a thousand entries, the most asked for at once, take. */
+    int MOST_DECOMPRESSED = 64 << 20;
+
     /** JSON detail level accepted by /search and /games/{id}. The API defaults to "compact". */
     String MODE_TINY = "tiny";
     String MODE_COMPACT = "compact";
@@ -103,6 +106,8 @@ public interface ZxInfoClient {
             .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
             .setFollowRedirects(true)
+            .register((jakarta.ws.rs.client.ClientRequestFilter) asking -> asking.getHeaders().putSingle("Accept-Encoding", "gzip"))
+            .register(new org.jboss.resteasy.plugins.interceptors.GZIPDecodingInterceptor(MOST_DECOMPRESSED))
             .build();
         try {
             return call.apply(((org.jboss.resteasy.client.jaxrs.ResteasyWebTarget) client.target(address)).proxy(ZxInfoClient.class));

@@ -21,6 +21,7 @@ import com.fpetrola.oozx.games.KeptGame;
 import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.games.TheGame;
 
+import com.fpetrola.oozx.plugins.BesideTheGame;
 import com.fpetrola.oozx.rzx.RzxOption;
 import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.media.Download;
@@ -57,14 +58,18 @@ public class GameSearchResult {
   String machine;
   /** The kind of thing the catalogue says it is; null when it does not say. */
   String genreType;
-  /** Whether this is a file already on the disk rather than an entry to fetch. */
-  boolean onThisMachine;
-  /** How many copies of this game were found, which for one on the net is the entry itself. */
-  int copies = 1;
-  /** Whether the copy on this machine has Spec256's own colours beside it. */
-  boolean inColour;
+  /** The copies of this game on the disk; none for an entry to fetch. */
+  java.util.List<String> here = java.util.List.of();
+  /** Whether one of them had something beside it when the folders were last gone through. */
+  boolean accompanied;
+  private Boolean inColour;
+  /** Whether ZXDB has been asked what a card shows of it and its name does not say. */
+  boolean told;
+  Integer year;
   /** The year and publisher, or what the file is called when the catalogue did not know it. */
   String subtitle;
+  /** Whether it is on the disk, in how many copies, or on the net; null where that is not said. */
+  String where;
   /** Recordings of this game offered for playing, from both catalogues. */
   java.util.List<RzxOption> recordings = java.util.List.of();
   /** The machine somebody picked on this card; null leaves it to the catalogue and the file. */
@@ -75,6 +80,20 @@ public class GameSearchResult {
 
   interface Learner {
     void learn(Path file, String id, String title, String genreType);
+  }
+
+  boolean onThisMachine() {
+    return !here.isEmpty();
+  }
+
+  /** Whether a copy on this machine has Spec256's own colours beside it: a look at the disk, for those that are seen. */
+  boolean inColour() {
+    if (inColour == null) inColour = here.stream().anyMatch(copy -> BesideTheGame.whatIsBeside(copy) != null);
+    return inColour;
+  }
+
+  String line() {
+    return subtitle == null ? where : where == null ? subtitle : subtitle + "  -  " + where;
   }
 
   static Function<List<String>, String> asking(String label) {

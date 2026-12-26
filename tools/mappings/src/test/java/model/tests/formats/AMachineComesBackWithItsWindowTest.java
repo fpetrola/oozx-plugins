@@ -20,6 +20,7 @@ package model.tests.formats;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.api.KnowsTheGames;
 import dev.plugdesk.app.Configuration;
+import dev.plugdesk.desk.WindowInside;
 import com.fpetrola.oozx.config.RomFiles;
 import com.fpetrola.oozx.config.Settings;
 import com.fpetrola.oozx.formats.CoreFields;
@@ -487,8 +488,53 @@ class AMachineComesBackWithItsWindowTest {
           + (printer.isCompact() ? " compact" : " expanded") + " to " + printer.expandedHeight());
       GamesFrame games = back.stream().filter(GamesFrame.class::isInstance).map(GamesFrame.class::cast).findFirst().orElseThrow();
       assertEquals(looking, onTheEventThread(games::search));
+      assertFalse(kept.stream().anyMatch(one -> one.containsKey("search.words")), "the words are kept once, by the gallery");
     } finally {
       Desk.isRunBy(null);
+    }
+  }
+
+  @Test
+  void theGameBrowserComesBackToItsFolderWithOneSearchWhoeverBringsItBackFirst(@TempDir Path folder) throws Exception {
+    OOZxConfiguration config = Configuration.shared().of(OOZxConfiguration.class);
+    config.addGameFolder(folder.toString());
+    try {
+      for (String shelf : List.of(folder.toString(), "Everywhere"))
+        for (boolean backwards : new boolean[]{false, true}) {
+          List<WindowInside> insides = new ArrayList<>(dev.plugdesk.app.Plugins.found(WindowInside.class));
+          if (backwards) java.util.Collections.reverse(insides);
+          List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+          Map<String, String> kept = new java.util.TreeMap<>(), again = new java.util.TreeMap<>();
+          onTheEventThread(() -> {
+            GamesFrame left = new GamesFrame() {
+              protected List<com.fpetrola.oozx.api.Hit> onTheNet(String words, KnowsTheGames.Slice slice, int from) {
+                return List.of();
+              }
+            };
+            left.search(new GamesFrame.Search("dizzy", shelf, "Most known",
+                new KnowsTheGames.Slice(1987, "Arcade: Platform", "ZX-Spectrum 48K"), true, false, false, true, false));
+            insides.forEach(inside -> inside.keep(left, kept));
+            return null;
+          });
+          onTheEventThread(() -> {
+            GamesFrame back = new GamesFrame() {
+              protected List<com.fpetrola.oozx.api.Hit> onTheNet(String words, KnowsTheGames.Slice slice, int from) {
+                asked.add(words + " of " + slice.year());
+                return List.of();
+              }
+            };
+            insides.forEach(inside -> inside.bringBack(back, kept));
+            insides.forEach(inside -> inside.keep(back, again));
+            return null;
+          });
+          assertEquals(shelf, kept.get("shelves.shelf"));
+          assertEquals(kept, again);
+          Thread.sleep(2000);
+          assertEquals(shelf.equals("Everywhere") ? List.of("dizzy of 1987") : List.of(), asked);
+        }
+    } finally {
+      config.getGameFolders().remove(folder.toString());
+      config.save();
     }
   }
 
