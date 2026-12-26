@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** The passes a search made: who the player is by them, chosen again as more is known of how the cells move. */
 public final class Trials {
@@ -35,11 +36,13 @@ public final class Trials {
   private final Way way;
   private final Map<Integer, CellTrials.Pass> passes;
   private final List<KeyedCell> cells;
+  private final Set<Integer> bothWays;
 
   Trials(Way way, Map<Integer, CellTrials.Pass> passes, List<KeyedCell> cells) {
     this.way = way;
     this.passes = passes;
     this.cells = cells;
+    this.bothWays = cells.stream().filter(cell -> cell.upAndDownByKeys() > 0).map(KeyedCell::address).collect(Collectors.toSet());
   }
 
   /** Whether some pass left several to choose from. */
@@ -52,7 +55,7 @@ public final class Trials {
   }
 
   private PlayerChoice.Said said(int pass, Set<Integer> people) {
-    return passes.containsKey(pass) ? PlayerChoice.said(passes.get(pass), people) : null;
+    return passes.containsKey(pass) ? PlayerChoice.said(passes.get(pass), people, bothWays) : null;
   }
 
   /** With the last try, when nothing else said an X. */
@@ -70,6 +73,7 @@ public final class Trials {
     if (said.ofTheY() != null) doubts.add(said.ofTheY());
     if (said.ofItsOwnMap()) doubts.add(Doubt.OWN_MAP);
     if (!Objects.equals(said.x(), without.x()) || !Objects.equals(said.y(), without.y())) doubts.add(Doubt.BY_ITS_MOVES);
+    if (said.x() != null && said.partly()) doubts.add(Doubt.PARTLY_THE_PLAYER);
     if (said.x() != null && PlayerChoice.hardlyObeys(said.x(), passes.values())) doubts.add(Doubt.HARDLY_OBEYS);
     List<Integer> passed = List.copyOf(PlayerChoice.passed(passes.values()));
     CellTrials.Tried far = said.x() == null || said.y() != null ? null : PlayerChoice.farY(said.x(), passes.values(), cells);

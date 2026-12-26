@@ -81,6 +81,8 @@ public final class PlayerByTrial {
     BY_ITS_MOVES,
     /** letting go of the keys seldom changes what the X does: it may be an enemy that is drawn to the player. */
     HARDLY_OBEYS,
+    /** the X does not pass: what it moves is the player only part of the time, as when he goes from one thing of a list to another. */
+    PARTLY_THE_PLAYER,
     /** X and Y are one place in a map that is not as wide as the screen, or whose rows are higher: it is not read as the others are. */
     OWN_MAP
   }
@@ -158,16 +160,21 @@ public final class PlayerByTrial {
     return firstWithAnX(new PlayerByTrial(recording, frames, asAPerson, goOn, doing, watcher)::search);
   }
 
-  /** The searches one after the other until one says an X; what the usual one said when none does. */
+  /**
+   * The searches one after the other until one says an X that passes; when none does, the first that said one that is the player
+   * only part of the time, and if none, what the usual one said.
+   */
   static Found firstWithAnX(Function<Way, Found> search) {
-    Found usual = null;
+    Found usual = null, partly = null;
     for (Way way : Way.values()) {
       Found found = search.apply(way);
-      if (found.answer().x().isPresent())
+      boolean some = found.answer().x().isPresent();
+      if (some && !found.answer().doubts().contains(Doubt.PARTLY_THE_PLAYER))
         return found;
+      partly = partly == null && some ? found : partly;
       usual = usual == null ? found : usual;
     }
-    return usual;
+    return partly == null ? usual : partly;
   }
 
   private Found search(Way way) {

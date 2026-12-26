@@ -291,6 +291,22 @@ class TheAnswerByTrialIsToldTest {
     assertEquals("not enough memory to follow the keys through 3000 frames", nothing.told());
   }
 
+  private static PlayerByTrial.Answer partly(int x, boolean partly, PlayerByTrial.Way way) {
+    return new PlayerByTrial.Answer(OptionalInt.of(x), OptionalInt.of(x - 1), by(1), by(1), 1, "", partly ? List.of() : List.of(x),
+        partly ? Set.of(PlayerByTrial.Doubt.PARTLY_THE_PLAYER) : Set.of(), way);
+  }
+
+  @Test
+  void oneThatIsThePlayerPartOfTheTimeIsToCheckAndTakesThePlaceOfNoneThatPassed() {
+    KeysFollowed keys = new KeysFollowed(null, true, () -> null);
+    keys.answered(partly(0x8F50, true, PlayerByTrial.Way.USUAL), 3000);
+    assertEquals("to check, the X is the player only part of the time", keys.sureness());
+    keys.answered(partly(0xA176, false, PlayerByTrial.Way.BY_LABEL), 6000);
+    assertEquals(0xA176, keys.player().x(), "one that passed does, whatever the search");
+    keys.answered(partly(0x8F50, true, PlayerByTrial.Way.USUAL), 15000);
+    assertEquals(0xA176, keys.player().x());
+  }
+
   @Test
   void oneThatHardlyObeysTheKeysIsToCheckAndSaysSo() {
     KeysFollowed keys = new KeysFollowed(null, true, () -> null);

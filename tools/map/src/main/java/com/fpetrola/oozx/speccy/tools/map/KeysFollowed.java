@@ -126,19 +126,20 @@ final class KeysFollowed {
 
   /** How sure the answer by trial is; empty without one. */
   String sureness() {
-    if (passed.isEmpty()) return "";
-    String several = passed.size() == 1 ? "" : ", " + passed.size() + " cells passed: " + hex(passed), far = !doubts.contains(PlayerByTrial.Doubt.FAR_Y) ? "" : ", the Y is far from the X",
+    if (passed.isEmpty() && doubts.isEmpty()) return "";
+    String several = passed.size() <= 1 ? "" : ", " + passed.size() + " cells passed: " + hex(passed), far = !doubts.contains(PlayerByTrial.Doubt.FAR_Y) ? "" : ", the Y is far from the X",
         last = !lastResort() ? "" : ", the Y is a last resort",
         back = !doubts.contains(PlayerByTrial.Doubt.PUT_BACK) ? "" : ", the game puts the Y back",
         list = !doubts.contains(PlayerByTrial.Doubt.IN_A_LIST) ? "" : ", one of a list of things alike",
         moves = !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? "" : ", chosen by how it moves",
         map = !doubts.contains(PlayerByTrial.Doubt.OWN_MAP) ? "" : ", one place in a map of its own",
         hardly = !doubts.contains(PlayerByTrial.Doubt.HARDLY_OBEYS) ? "" : ", the X hardly obeys the keys",
+        partly = !doubts.contains(PlayerByTrial.Doubt.PARTLY_THE_PLAYER) ? "" : ", the X is the player only part of the time",
         older = olderY ? ", the Y is from an earlier search" : "", search = switch (way) {
       case USUAL -> "";
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
-    }, all = search + several + hardly + moves + far + last + back + list + map + older;
+    }, all = search + several + partly + hardly + moves + far + last + back + list + map + older;
     return all.isEmpty() ? "sure" : "to check" + all;
   }
 
@@ -317,10 +318,12 @@ final class KeysFollowed {
     said = (found == null ? "not known in " + frames + " frames"
         : hex(List.of(found.x())) + (found.y().isEmpty() ? ", the Y not known" : " and " + hex(List.of(found.y().getAsInt()))) + " in " + frames + " frames")
         + (answer.note().isEmpty() ? "" : ": " + answer.note());
+    boolean partly = answer.doubts().contains(PlayerByTrial.Doubt.PARTLY_THE_PLAYER), wasPartly = doubts.contains(PlayerByTrial.Doubt.PARTLY_THE_PLAYER),
+        better = found != null && wasPartly && !partly;
     boolean less = before != null && (found == null || found.y().isEmpty()), sameX = less && found != null && found.x() == before.x(),
-        weaker = before != null && found != null && found.x() != before.x() && answer.way() != PlayerByTrial.Way.USUAL && way == PlayerByTrial.Way.USUAL,
+        weaker = before != null && found != null && found.x() != before.x() && (partly && !wasPartly || answer.way() != PlayerByTrial.Way.USUAL && way == PlayerByTrial.Way.USUAL),
         moves = found != null && answer.doubts().contains(PlayerByTrial.Doubt.BY_ITS_MOVES) && !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES);
-    if (less && !sameX && !moves || weaker) {
+    if (!better && (less && !sameX && !moves || weaker)) {
       said += "; kept the answer of before, " + hex(before.y().isEmpty() ? List.of(before.x()) : List.of(before.x(), before.y().getAsInt()));
       return;
     }

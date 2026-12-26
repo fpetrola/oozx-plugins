@@ -463,6 +463,128 @@ class PlayerByTrialTest {
     assertTrue(trials.choose(Set.of(0x1234)).sure());
   }
 
+  private static Tried copied(int address, double purity) {
+    return new Tried(address, Role.X, 8, 1, 1, 100, purity, 20, 24, true);
+  }
+
+  /** Mummy Mummy's: where he will be, written and copied to where he is, moves him cleaner when changed in between. */
+  @Test
+  void theOneThatIsACopyAsTheFrameBeginsIsLeftForAnotherThatIsNot() {
+    assertEquals("629F 62A0", chosen(trials(copied(0x62A1, .9), x(0x629F, .67, 20), cell(0x62A0, Role.Y)), 0x62A1, 0x629F));
+    assertEquals("62A1 62A0", chosen(trials(copied(0x62A1, .9), copied(0x62A5, .6), cell(0x62A0, Role.Y))), "all are: the best of them");
+  }
+
+  private static Trials trialsOf(List<KeyedCell> keyed, Tried... cells) {
+    return new Trials(PlayerByTrial.Way.USUAL, Map.of(1, new CellTrials.Pass(List.of(cells), List.of())), keyed);
+  }
+
+  /** Bewarehouse's: a thing goes on by itself, faster when no key is pressed, so letting go of them changes it more than the player. */
+  @Test
+  void theOneAKeyTakesUpAndAnotherDownIsChosenBeforeOneTheyOnlyTakeOneWay() {
+    KeyedCell player = keyedBy(0xE973, 1, 66, 2, 136), oneWay = keyedBy(0xE96F, 1, 147, -1, 0);
+    Tried[] cells = {x(0xE973, .5, 9), x(0xE96F, .4, 20), cell(0xE977, Role.Y)};
+    assertEquals("E96F E977", chosen(trialsOf(List.of(), cells)));
+    assertEquals("E973 E977", chosen(trialsOf(List.of(player, oneWay), cells)));
+    assertEquals("E973 E977", chosen(trialsOf(List.of(player, oneWay), cells), 0xE96F), "nor how it moves brings the other back");
+    assertEquals("E96F E977", chosen(trialsOf(List.of(oneWay), cells)), "none goes both ways: as without it");
+    assertEquals("E96F 0000", chosen(trialsOf(List.of(player, oneWay), x(0xE96F, .4, 20))), "the only one that passes stays");
+  }
+
+  // ---------------- an X that is the player only part of the time ----------------
+
+  private static Tried partly(int address, Role role, double player, int obeys) {
+    return cell(address, role, player, .6, obeys, 100, 24);
+  }
+
+  /** Castle Capers': he goes from one thing to another, and each is him half of the time. */
+  @Test
+  void anXThatIsThePlayerMoreThanHalfOfTheTimeIsSaidInDoubt() {
+    PlayerByTrial.Answer answer = trials(partly(0x8F41, Role.X, .32, 9), partly(0x8F50, Role.X, .57, 14), partly(0x8F5F, Role.X, .33, 11),
+        partly(0x8F40, Role.Y, .35, 5), partly(0x8F4F, Role.Y, .5, 5), partly(0x8F5E, Role.Y, .3, 5)).choose(Set.of());
+    assertEquals("8F50 8F4F", String.format("%04X %04X", answer.x().orElse(0), answer.y().orElse(0)));
+    assertTrue(answer.doubts().contains(PlayerByTrial.Doubt.PARTLY_THE_PLAYER));
+    assertFalse(answer.sure());
+    assertEquals(List.of(), answer.passed(), "none passed");
+  }
+
+  @Test
+  void anXThatIsThePlayerLessThanHalfOfTheTimeOrHardlyObeysIsNotSaid() {
+    assertEquals("0000 0000", chosen(trials(partly(0x8F50, Role.X, .49, 20))));
+    assertEquals("0000 0000", chosen(trials(partly(0x8F50, Role.X, .69, 7))));
+  }
+
+  @Test
+  void oneThatPassesIsAsSureWithAnotherThatDoesNotBesideIt() {
+    PlayerByTrial.Answer answer = trials(x(0x9000, .9, 20), cell(0x9001, Role.Y), partly(0xA000, Role.X, .6, 20)).choose(Set.of());
+    assertEquals(0x9000, answer.x().orElse(0));
+    assertTrue(answer.sure());
+  }
+
+  /** Castle Capers': with few moments the Y seen was of another thing. */
+  @Test
+  void anXThatIsThePlayerPartOfTheTimeIsOnlySaidWithMoreMoments() {
+    Said partly = new Said(0x8F5F, 0x8F63, "", true, false, null, true), more = new Said(0x8F50, 0x8F4F, "", true, false, null, true), nothing = new Said(null, null, "ninguna");
+    assertEquals(new PlayerChoice.Resolved(partly, 1, 1), resolve(Map.of(1, partly)), "asks for them");
+    assertEquals(new PlayerChoice.Resolved(more, 3, 0), resolve(Map.of(1, partly, 3, more)));
+    assertEquals(new PlayerChoice.Resolved(nothing, 0, 0), resolve(Map.of(1, partly, 3, nothing)), "it is not said when they do not");
+  }
+
+  /** Funky Fungus': an enemy passes, and he does not for little. */
+  @Test
+  void oneThatPassesIsChosenBeforeOneThatDoesNotUnlessItHardlyObeysTheKeys() {
+    Tried partly = partly(0x8CF2, Role.X, .65, 15), y = partly(0x8CF1, Role.Y, .66, 11);
+    assertEquals("8CF2 8CF1", chosen(trials(partly, y, x(0xA000, .86, 2))));
+    assertEquals(0xA000, trials(partly, y, x(0xA000, .2, 8)).choose(Set.of()).x().orElse(0));
+  }
+
+  /** Lode Runner's: the first search has the copy the game works on, part of the time his, and the third the place he is at. */
+  @Test
+  void anXInDoubtOfBeingThePlayerDoesNotEndTheSearches() {
+    java.util.OptionalInt none = java.util.OptionalInt.empty();
+    java.util.function.BiFunction<PlayerByTrial.Way, Boolean, PlayerByTrial.Found> found = (way, partly) -> new PlayerByTrial.Found(new PlayerByTrial.Answer(java.util.OptionalInt.of(way.ordinal()),
+        none, by(1), by(0), 1, way.name(), List.of(), partly ? Set.of(PlayerByTrial.Doubt.PARTLY_THE_PLAYER) : Set.of(), way), null);
+    assertEquals("BY_LABEL", PlayerByTrial.firstWithAnX(way -> found.apply(way, way != PlayerByTrial.Way.BY_LABEL)).answer().note());
+    assertEquals("USUAL", PlayerByTrial.firstWithAnX(way -> found.apply(way, true)).answer().note(), "all are: the first of them");
+  }
+
+  // ---------------- the Y of the same thing ----------------
+
+  /** Big Javi's: the player goes from one thing of the list to another, and no Y is his long enough but one that is of another thing. */
+  @Test
+  void inAListTheYIsAsFarFromTheXAsInTheOthers() {
+    Trials trials = trials(cell(0x8F41, Role.X, .75, .67, 8, 218, 8), cell(0x8F50, Role.X, .54, .66, 9, 219, 8), cell(0x8F23, Role.X, .69, .69, 9, 212, 8),
+        cell(0x8F4F, Role.Y, .94, .79, 4, 94, 8), cell(0x8F40, Role.Y, .32, .94, 5, 102, 8), cell(0x8F22, Role.Y, .2, .89, 6, 91, 8));
+    assertEquals("8F41 8F40", chosen(trials));
+    assertFalse(trials.choose(Set.of()).sure());
+  }
+
+  /** Bubble Monkey's: its own said it was a copy, but the things of three others say where the Y is. */
+  @Test
+  void threeOthersSayWhereTheYIsThoughItsOwnDoesNot() {
+    Tried x = cell(0x8F32, Role.X, .7, .85, 4, 29, 8), own = cell(0x8F31, Role.COPY, -1, 0, 4, 0, 8), second = cell(0x8F41, Role.X, .43, .9, 7, 29, 8), its = cell(0x8F40, Role.Y, 1, .6, 5, 48, 8),
+        third = cell(0x8F50, Role.X, .26, .9, 9, 29, 8), itsOwn = cell(0x8F4F, Role.Y, 1, .68, 5, 50, 8), fourth = cell(0x8F23, Role.X, .14, 1, 2, 29, 8), ofIt = cell(0x8F22, Role.Y, .8, .71, 0, 45, 8);
+    assertEquals("8F32 8F31", chosen(trials(x, own, second, its, third, itsOwn, fourth, ofIt)));
+    assertEquals("8F32 8F40", chosen(trials(x, own, second, its, fourth, ofIt)), "two do not, when its own was not seen to be one");
+  }
+
+  /** Binary's: two things are enough when its own was seen to be a Y; and it is not sure, as it was with the wrong one. */
+  @Test
+  void twoThingsAgreeOnWhereTheYIs() {
+    Trials trials = trials(cell(0x986C, Role.X, .78, .7, 16, 81, 8), cell(0x985D, Role.X, .5, .73, 9, 81, 8), cell(0x986B, Role.Y, .39, .9, 9, 120, 8), cell(0x985C, Role.Y, .8, .79, 6, 106, 8));
+    assertEquals("986C 986B", chosen(trials));
+    assertFalse(trials.choose(Set.of()).sure());
+  }
+
+  /** The Y that was chosen already is as sure as it was, and one alone, or things with nothing at one same distance, say nothing. */
+  @Test
+  void theRestIsAsItWas() {
+    Tried x = cell(0x9000, Role.X), y = cell(0x9001, Role.Y), otherX = cell(0x9020, Role.X, .3, .8, 20, 100, 8), otherY = cell(0x9021, Role.Y, .3, .8, 20, 100, 8);
+    assertEquals("9000 9001", chosen(trials(x, y, otherX, otherY)));
+    assertTrue(trials(x, y, otherX, otherY).choose(Set.of()).sure());
+    assertEquals("9000 9001", chosen(trials(x, y, otherX, cell(0x9028, Role.Y, .3, .8, 20, 100, 8))));
+    assertEquals("9000 9001", chosen(trials(x, y, otherX, cell(0x9003, Role.Y, .3, .2, 20, 100, 8), cell(0x9023, Role.Y, .3, .2, 20, 100, 8))), "seldom moved just by them: a jump");
+  }
+
   /** The Snowman's: where the player was moves as a person moves it, and where he is was taken for one of a table; but this one obeys the keys twice as much. */
   @Test
   void howTheyMoveDoesNotLeaveOutOneThatObeysTheKeysMuchMore() {

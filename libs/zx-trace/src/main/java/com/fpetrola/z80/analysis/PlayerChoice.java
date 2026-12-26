@@ -35,7 +35,7 @@ import java.util.stream.Stream;
 
 /** Who keeps the player across and down, among the cells tried. Nothing here depends on the game. */
 final class PlayerChoice {
-  private static final double X_REACH = 24, X_PLAYER = .7, X_PURITY = .15;
+  private static final double X_REACH = 24, X_PLAYER = .7, X_PARTLY = .5, X_PURITY = .15;
   /** another candidate that obeys the keys this much more leaves the X unknown, and is not left out by how it moves; one that obeys less than this is in doubt. */
   private static final double MARGIN = .3;
   private static final double Y_REACH = 12, Y_PLAYER = .7, Y_PURITY = .35;
@@ -60,10 +60,10 @@ final class PlayerChoice {
   record Pair(Tried x, Tried y, int size, String note, PlayerByTrial.Doubt ofTheY) {
   }
 
-  /** What a pass says: the cells, null when not known; and whether the X is one of a list, or X and Y one place in a map that is not the screen's. */
-  record Said(Integer x, Integer y, String note, boolean inAList, boolean ofItsOwnMap, PlayerByTrial.Doubt ofTheY) {
+  /** What a pass says: the cells, null when not known; whether the X is one of a list, or X and Y one place in a map that is not the screen's; and {@code partly}, that the X does not pass. */
+  record Said(Integer x, Integer y, String note, boolean inAList, boolean ofItsOwnMap, PlayerByTrial.Doubt ofTheY, boolean partly) {
     Said(Integer x, Integer y, String note) {
-      this(x, y, note, false, false, null);
+      this(x, y, note, false, false, null, false);
     }
   }
 
@@ -89,13 +89,43 @@ final class PlayerChoice {
   }
 
   static boolean passesAsX(Tried cell) {
-    return (cell.role() == Role.X || cell.role() == Role.BOTH) && cell.reach() >= X_REACH && cell.player() >= X_PLAYER && cell.purity() >= X_PURITY;
+    return movesAcross(cell) && cell.player() >= X_PLAYER;
+  }
+
+  /** Passes, or is the player more than half of the time and obeys the keys: he may go from one thing of a list to another. */
+  static boolean mayBeX(Tried cell) {
+    return passesAsX(cell) || movesAcross(cell) && cell.player() >= X_PARTLY && obeys(cell) >= MARGIN;
+  }
+
+  /** Those that pass; the others too when none of those obeys the keys, as it may be an enemy's. */
+  private static List<Tried> mayBeX(List<Tried> cells) {
+    List<Tried> pass = cells.stream().filter(PlayerChoice::passesAsX).toList();
+    return pass.stream().anyMatch(cell -> obeys(cell) >= MARGIN) ? pass : cells.stream().filter(PlayerChoice::mayBeX).toList();
+  }
+
+  private static boolean movesAcross(Tried cell) {
+    return (cell.role() == Role.X || cell.role() == Role.BOTH) && cell.reach() >= X_REACH && cell.purity() >= X_PURITY;
   }
 
   /** Of two or more, only those that move as a person moves them, when some does; all, when one of the others obeys the keys much more than any of those. */
   private static List<Tried> asAPerson(List<Tried> cells, Set<Integer> people) {
     List<Tried> moved = cells.size() < 2 ? List.of() : cells.stream().filter(cell -> people.contains(cell.cell())).toList();
     return moved.isEmpty() || mostObeys(cells) - mostObeys(moved) >= MARGIN ? cells : moved;
+  }
+
+  /** Without those that are a copy as the frame begins, when some is not: of a place written and copied to another, the one the game goes on from. */
+  private static List<Tried> notCopied(List<Tried> cells) {
+    List<Tried> own = cells.stream().filter(cell -> !cell.copied()).toList();
+    return own.isEmpty() ? cells : own;
+  }
+
+  /**
+   * Those a key takes up and another down, when some is: what goes on by itself changes too when the keys are let go, as the game
+   * may go faster, but no key takes it back.
+   */
+  private static List<Tried> bothWays(List<Tried> cells, Set<Integer> bothWays) {
+    List<Tried> taken = cells.stream().filter(cell -> bothWays.contains(cell.cell())).toList();
+    return taken.isEmpty() ? cells : taken;
   }
 
   private static double mostObeys(List<Tried> cells) {
@@ -109,12 +139,17 @@ final class PlayerChoice {
 
   /** Whether there are two or more to choose from, for the X or for the Y. */
   static boolean contested(CellTrials.Pass pass) {
-    return pass.cells().stream().filter(PlayerChoice::passesAsX).count() > 1 || pass.cells().stream().filter(cell -> cell.role() == Role.Y).count() > 1;
+    return pass.cells().stream().filter(PlayerChoice::mayBeX).count() > 1 || pass.cells().stream().filter(cell -> cell.role() == Role.Y).count() > 1;
   }
 
   /** @param people the cells that move as a person moves them, here and below: they only settle a choice, and never leave out the only one */
   static Chosen x(List<Tried> cells, Set<Integer> people) {
-    List<Tried> pass = asAPerson(cells.stream().filter(PlayerChoice::passesAsX).toList(), people);
+    return x(cells, people, Set.of());
+  }
+
+  /** @param bothWays the cells a key takes up and another down, here and below */
+  static Chosen x(List<Tried> cells, Set<Integer> people, Set<Integer> bothWays) {
+    List<Tried> pass = asAPerson(bothWays(notCopied(mayBeX(cells)), bothWays), people);
     if (pass.isEmpty())
       return new Chosen(null, "ninguna celda corre el dibujo de costado");
     Tried moves = most(pass, Comparator.comparingDouble(PlayerChoice::points).thenComparingDouble(cell -> cell.player() * cell.purity())),
@@ -220,7 +255,7 @@ final class PlayerChoice {
     Map<Integer, Tried> last = new LinkedHashMap<>();
     for (CellTrials.Pass pass : passes) {
       pass.cells().forEach(cell -> last.put(cell.cell(), cell));
-      if (pass.cells().stream().anyMatch(cell -> cell.cell() == xCell && passesAsX(cell) && list(pass.cells(), cell) != 0))
+      if (pass.cells().stream().anyMatch(cell -> cell.cell() == xCell && mayBeX(cell) && list(pass.cells(), cell) != 0))
         return null;
     }
     Map<Integer, KeyedCell> byCell = keyed.stream().collect(Collectors.toMap(KeyedCell::address, cell -> cell));
@@ -271,14 +306,55 @@ final class PlayerChoice {
     return Math.abs(cell.cell() - from.cell());
   }
 
-  /** In a list, X and Y come from the same thing: the best that has both. */
+  /** How many bytes apart the things of a list are, and how far from the X of each its Y is. */
+  private record Thing(int size, int toItsY) {
+  }
+
+  /**
+   * Where the things of a list keep their Y, by the cells that move the drawing across as the X does and those that move it down,
+   * though no more than a part of the time it is the player: he may go from one thing to another. The distance the most things
+   * have a Y at, and the nearest of them; null when two do not agree, or only two do and the one of this X was not seen to be a Y.
+   */
+  private static Thing thing(List<Tried> cells, Tried x) {
+    if (x.role() != Role.X)
+      return null;
+    Set<Integer> across = cells.stream().filter(cell -> cell.role() == Role.X && cell.perUnit() == x.perUnit() && cell.reach() >= X_REACH).map(Tried::cell).collect(Collectors.toCollection(TreeSet::new)),
+        down = cells.stream().filter(cell -> cell.role() == Role.Y && cell.reach() >= Y_REACH && cell.purity() >= Y_PURITY).map(Tried::cell).collect(Collectors.toSet()),
+        tried = cells.stream().map(Tried::cell).collect(Collectors.toSet());
+    Thing best = null;
+    long most = 1;
+    for (int size : across.stream().map(cell -> Math.abs(cell - x.cell())).filter(away -> away >= 4 && away <= 128).collect(Collectors.toCollection(TreeSet::new))) {
+      List<Integer> things = across.stream().filter(cell -> (cell - x.cell()) % size == 0).toList();
+      for (int away = 1; away < size; away++)
+        for (int toItsY : new int[]{away, -away}) {
+          long agree = things.stream().filter(cell -> down.contains(cell + toItsY)).count();
+          if (tried.contains(x.cell() + toItsY) && (agree >= 3 || down.contains(x.cell() + toItsY))
+              && (agree > most || agree == most && best != null && away < Math.abs(best.toItsY))) {
+            most = agree;
+            best = new Thing(size, toItsY);
+          }
+        }
+    }
+    return best;
+  }
+
+  /** X and Y come from the same thing, when there are several: when the Y there is another than the one chosen, it is the one. */
   static Pair pair(List<Tried> cells, Tried x, IntFunction<Exact> exact, Set<Integer> people) {
+    Pair pair = chosenPair(cells, x, exact, people);
+    Thing thing = thing(cells, pair.x);
+    if (thing == null || pair.y != null && pair.y.cell() == pair.x.cell() + thing.toItsY)
+      return pair;
+    return new Pair(pair.x, cells.stream().filter(cell -> cell.cell() == pair.x.cell() + thing.toItsY).findFirst().orElseThrow(), thing.size, "la Y de su ficha", null);
+  }
+
+  /** In a list, the best thing that has both; of those that pass when x does. */
+  private static Pair chosenPair(List<Tried> cells, Tried x, IntFunction<Exact> exact, Set<Integer> people) {
     int size = list(cells, x);
     if (size == 0) {
       Chosen y = y(cells, x, exact, FAR, people);
       return new Pair(x, y.cell, 0, y.note, y.doubt);
     }
-    List<Tried> things = asAPerson(cells.stream().filter(cell -> cell.role() == x.role() && cell.perUnit() == x.perUnit() && (cell.cell() - x.cell()) % size == 0 && passesAsX(cell))
+    List<Tried> things = asAPerson(cells.stream().filter(cell -> cell.role() == x.role() && cell.perUnit() == x.perUnit() && (cell.cell() - x.cell()) % size == 0 && (passesAsX(x) ? passesAsX(cell) : mayBeX(cell)))
         .sorted(Comparator.comparingDouble(cell -> -points(cell))).toList(), people);
     for (Tried thing : things) {
       Chosen y = y(cells, thing, exact, size - 1, people);
@@ -289,16 +365,20 @@ final class PlayerChoice {
   }
 
   static Said said(CellTrials.Pass pass, Set<Integer> people) {
-    Chosen x = x(pass.cells(), people);
+    return said(pass, people, Set.of());
+  }
+
+  static Said said(CellTrials.Pass pass, Set<Integer> people, Set<Integer> bothWays) {
+    Chosen x = x(pass.cells(), people, bothWays);
     if (x.cell == null)
       return new Said(null, null, x.note);
     Pair pair = pair(pass.cells(), x.cell, cell -> exact(pass.changes(), cell), people);
     String list = pair.size == 0 ? "" : "lista de fichas de " + pair.size + " bytes: el lugar puede cambiar";
     CellTrials.Grid grid = pair.y == pair.x ? pass.grids().get(pair.x.cell()) : null;
     if (grid != null && grid.parts() != null)
-      return new Said(grid.parts().column(), grid.parts().row(), String.format("la columna y la fila de %04X, un lugar en un mapa de %d columnas", pair.x.cell(), grid.width()), pair.size != 0, false, null);
+      return new Said(grid.parts().column(), grid.parts().row(), String.format("la columna y la fila de %04X, un lugar en un mapa de %d columnas", pair.x.cell(), grid.width()), pair.size != 0, false, null, !passesAsX(pair.x));
     String map = grid == null ? "" : "es un lugar en un mapa de " + grid.width() + " columnas" + (Math.abs(grid.height()) == 8 ? "" : " y filas de " + Math.abs(grid.height()) + " pixeles");
-    return new Said(pair.x.cell(), pair.y == null ? null : pair.y.cell(), Stream.of(pair.note, map, list).filter(text -> !text.isEmpty()).collect(Collectors.joining("; ")), pair.size != 0, grid != null, pair.ofTheY);
+    return new Said(pair.x.cell(), pair.y == null ? null : pair.y.cell(), Stream.of(pair.note, map, list).filter(text -> !text.isEmpty()).collect(Collectors.joining("; ")), pair.size != 0, grid != null, pair.ofTheY, !passesAsX(pair.x));
   }
 
   /** @param pass what pass 1, 2 or 3 -the one with more moments- says; null when it was not made or had nothing to try */
@@ -308,10 +388,12 @@ final class PlayerChoice {
       Said said = pass.apply(p);
       if (said == null)
         continue;
-      if (said.x != null && said.y != null)
+      if (said.x != null && said.y != null && !said.partly)
         return new Resolved(said, p, 0);
       if (said.x != null || said.note.contains("obedece")) {
         Said more = pass.apply(3);
+        if (more != null && said.partly)
+          return new Resolved(more, more.x == null ? 0 : 3, 0);
         if (more != null && more.x != null && (more.y != null || said.x == null))
           return new Resolved(more, 3, 0);
         return new Resolved(said, p, more == null ? p : 0);

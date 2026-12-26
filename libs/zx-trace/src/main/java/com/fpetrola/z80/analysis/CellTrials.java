@@ -50,8 +50,15 @@ final class CellTrials {
   /** What a cell was seen to do: X and Y one axis, BOTH the two, COPY that the game writes over what was added. */
   enum Role {X, Y, BOTH, COPY, NOTHING, DOUBTFUL}
 
-  /** How a cell stands after being changed; the numbers rounded as they are told, which is what they are compared by. */
-  record Tried(int cell, Role role, int moments, double perUnit, double player, double reach, double purity, int obeys, int letGo) {
+  /**
+   * How a cell stands after being changed; the numbers rounded as they are told, which is what they are compared by.
+   *
+   * @param copied whether it is a copy as the frame begins, and moves the drawing only changed right after it is written
+   */
+  record Tried(int cell, Role role, int moments, double perUnit, double player, double reach, double purity, int obeys, int letGo, boolean copied) {
+    Tried(int cell, Role role, int moments, double perUnit, double player, double reach, double purity, int obeys, int letGo) {
+      this(cell, role, moments, perUnit, player, reach, purity, obeys, letGo, false);
+    }
   }
 
   /** One change of a cell at a moment, and the shift of the screen in each frame looked at; null where it did not change. */
@@ -192,7 +199,7 @@ final class CellTrials {
       }
     }
     return new Pass(results.stream().map(it -> new Tried(cells[it.k], it.vote.role, it.vote.total, it.unit, it.player < 0 ? -1 : rounded("%.2f", it.player),
-        rounded("%.0f", distinct(it.k) * Math.abs(it.unit)), rounded("%.2f", it.purity), obeys[it.k], letGo.length)).toList(), changes, drawn, grids, places(results, grids));
+        rounded("%.0f", distinct(it.k) * Math.abs(it.unit)), rounded("%.2f", it.purity), obeys[it.k], letGo.length, it.copied)).toList(), changes, drawn, grids, places(results, grids));
   }
 
   private Map<Integer, DrawnInAMap> places(List<Result> results, Map<Integer, Grid> grids) {
@@ -433,7 +440,11 @@ final class CellTrials {
   private record Row(int width, int height) {
   }
 
-  private record Result(int k, Vote vote, double unit, double player, double reach, double purity, Row row) {
+  private record Result(int k, Vote vote, double unit, double player, double reach, double purity, Row row, boolean copied) {
+    private Result whenCopied(boolean copied) {
+      return new Result(k, vote, unit, player, reach, purity, row, copied);
+    }
+
     private boolean moves() {
       return vote.role == Role.X || vote.role == Role.Y || vote.role == Role.BOTH;
     }
@@ -452,7 +463,7 @@ final class CellTrials {
     if (before.moves() || before.vote.role == Role.NOTHING || before.vote.total < 3)
       return before;
     Result after = tried(k, true);
-    return after.moves() ? after : before;
+    return after.moves() ? after.whenCopied(before.vote.role == Role.COPY) : before;
   }
 
   private Result tried(int k, boolean onceWritten) {
@@ -500,7 +511,7 @@ final class CellTrials {
         row = gone;
       }
     }
-    return new Result(k, vote, unit, players.isEmpty() ? -1 : mean(players), distinct(k) * Math.abs(unit), mean(purities), row);
+    return new Result(k, vote, unit, players.isEmpty() ? -1 : mean(players), distinct(k) * Math.abs(unit), mean(purities), row, false);
   }
 
   /**
