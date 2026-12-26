@@ -17,13 +17,13 @@
 
 package com.fpetrola.oozx.formats;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
-import com.fpetrola.emulation.helpers.snapshots.SnapshotException;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.Speccy;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.speccy.machine.Spectrum;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
 
+import java.io.IOException;
 import java.io.File;
 import java.util.List;
 import java.util.Locale;
@@ -65,7 +65,7 @@ public abstract class DeclaredFormat implements SnapshotFormat {
   }
 
   @Override
-  public final void read(byte[] bytes, Speccy speccy, Consumer<String> notes) throws SnapshotException {
+  public final void read(byte[] bytes, Speccy speccy, Consumer<String> notes) throws IOException {
     SnapshotFile file = understood(bytes);
     become(speccy, file);
     List<Mapping> mappings = mappings();
@@ -108,20 +108,20 @@ public abstract class DeclaredFormat implements SnapshotFormat {
       java.io.ByteArrayOutputStream ram = new java.io.ByteArrayOutputStream();
       which.apply(file).forEach(bank -> ram.writeBytes(file.pageOrZeros(bank)));
       return java.util.Optional.of(ram.toByteArray());
-    } catch (SnapshotException unreadable) {
+    } catch (IOException unreadable) {
       return java.util.Optional.empty();
     }
   }
 
   /** The file whole, or refused: until this answers, the machine has not been touched. */
-  public final SnapshotFile understood(byte[] bytes) throws SnapshotException {
+  public final SnapshotFile understood(byte[] bytes) throws IOException {
     try {
       byte[] laidOut = unwrapped(bytes);
       return shapeOf(Cursor.over(laidOut)).parse(laidOut);
     } catch (Refused refused) {
-      throw new SnapshotException(label() + ": " + refused.getMessage(), refused);
+      throw new IOException(label() + ": " + refused.getMessage(), refused);
     } catch (RuntimeException fall) {
-      throw new SnapshotException(label() + " that could not be read: " + fall, fall);
+      throw new IOException(label() + " that could not be read: " + fall, fall);
     }
   }
 
@@ -130,18 +130,18 @@ public abstract class DeclaredFormat implements SnapshotFormat {
   public java.util.Map<String, byte[]> carried(byte[] bytes) {
     try {
       return understood(bytes).carried();
-    } catch (SnapshotException unreadable) {
+    } catch (IOException unreadable) {
       return java.util.Map.of();
     }
   }
 
   @Override
-  public final byte[] write(Speccy speccy, Consumer<String> notes) throws SnapshotException {
+  public final byte[] write(Speccy speccy, Consumer<String> notes) throws IOException {
     return write(speccy, java.util.Map.of(), notes);
   }
 
   @Override
-  public final byte[] write(Speccy speccy, java.util.Map<String, byte[]> carrying, Consumer<String> notes) throws SnapshotException {
+  public final byte[] write(Speccy speccy, java.util.Map<String, byte[]> carrying, Consumer<String> notes) throws IOException {
     if (!writesFiles()) {
       return SnapshotFormat.super.write(speccy, notes);
     }
@@ -149,7 +149,7 @@ public abstract class DeclaredFormat implements SnapshotFormat {
     SnapshotFile file = shape.empty();
     carrying.forEach(file::carry);
     if (speccy.machine.current.snapshotModel() != shape.machine()) {
-      file.note("written as: " + shape.machine().getLongModelName());
+      file.note("written as: " + shape.machine());
     }
     Bindings bindings = bindingsWith(mappings());
     speccy.accept(part -> bindings.apply(part, Direction.writing(file)));
@@ -158,7 +158,7 @@ public abstract class DeclaredFormat implements SnapshotFormat {
       file.notes().forEach(notes);
       return bytes;
     } catch (Refused refused) {
-      throw new SnapshotException(label() + ": " + refused.getMessage(), refused);
+      throw new IOException(label() + ": " + refused.getMessage(), refused);
     }
   }
 
@@ -174,14 +174,14 @@ public abstract class DeclaredFormat implements SnapshotFormat {
    * this did: a recording taken on a +2A still opens where there is no +2A.
    */
   private void become(Speccy speccy, SnapshotFile file) {
-    MachineTypes wanted = file.shape().machine();
+    SnapshotModel wanted = file.shape().machine();
     java.util.Optional<Spectrum> model = speccy.machine.forSnapshotModel(wanted);
     if (model.isEmpty()) {
       String running = speccy.machine.current == null ? "machine" : speccy.machine.current.getName();
-      file.note("this build has no " + wanted.getLongModelName() + ": loaded into the " + running + " that was running");
+      file.note("this build has no " + wanted + ": loaded into the " + running + " that was running");
       dev.plugdesk.app.TellsThePerson.thisBuildCannot(("This snapshot was taken on a %s, and this build carries no machine that runs its code. "
           + "It was loaded into the %s that was already running, where it will most likely show nothing at all.")
-          .formatted(wanted.getLongModelName(), running), wanted.name());
+          .formatted(wanted, running), wanted.name());
     } else if (speccy.machine.current != model.get()) {
       speccy.machine.select(model.get());
     }

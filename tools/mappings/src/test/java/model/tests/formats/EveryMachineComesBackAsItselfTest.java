@@ -17,10 +17,9 @@
 
 package model.tests.formats;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.formats.CoreFields;
-import com.fpetrola.oozx.formats.Shape;
 import com.fpetrola.oozx.snapshots.SzxFormat;
 import com.fpetrola.oozx.speccy.machine.RomNotLoadedException;
 import com.fpetrola.oozx.speccy.machine.Spec128;
@@ -69,7 +68,7 @@ class EveryMachineComesBackAsItselfTest {
     }
   }
 
-  private static void comesBack(Class<? extends Spectrum> model, MachineTypes type) throws Exception {
+  private static void comesBack(Class<? extends Spectrum> model, SnapshotModel type) throws Exception {
     Speccy kept = machine(), opened = machine();
     try {
       try {
@@ -77,7 +76,7 @@ class EveryMachineComesBackAsItselfTest {
       } catch (RomNotLoadedException noRom) {
         Assumptions.abort("it cannot be switched on here: " + noRom.getMessage());
       }
-      for (int bank : Shape.banksOf(type)) {
+      for (int bank : type.banks()) {
         byte[] page = new byte[16384];
         Arrays.fill(page, (byte) (bank + 1));
         CoreFields.PAGE.set(kept.banks, bank, page);
@@ -87,14 +86,14 @@ class EveryMachineComesBackAsItselfTest {
       new SzxFormat().read(file, opened, note -> { });
 
       assertEquals(model, opened.machine.current.getClass());
-      for (int bank : Shape.banksOf(type)) {
+      for (int bank : type.banks()) {
         byte[] page = new byte[16384];
         Arrays.fill(page, (byte) (bank + 1));
         assertArrayEquals(page, CoreFields.PAGE.get(opened.banks, bank), "bank " + bank);
       }
       if (Reference.present()) {
         String read = Reference.read(file, "szx").toString();
-        assertTrue(read.contains("machine = " + type.name() + "\n"), "libspectrum reads it as " + read.lines().findFirst().orElse("nothing"));
+        assertTrue(read.contains("machine = " + type.name().replace("_", "") + "\n"), "libspectrum reads it as " + read.lines().findFirst().orElse("nothing"));
       }
     } finally {
       kept.end();

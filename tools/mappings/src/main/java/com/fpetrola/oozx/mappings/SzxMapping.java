@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.mappings;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.config.RomFiles;
 import com.fpetrola.oozx.formats.Bindings;
@@ -65,12 +65,12 @@ public final class SzxMapping implements Mapping {
           && !isTheBuilds(machine));
 
   /** How long libspectrum reads the ROM of each machine, -1 for the ones whose ROM it refuses. */
-  static int romLength(MachineTypes machine) {
+  static int romLength(SnapshotModel machine) {
     return switch (machine) {
-      case SPECTRUM16K, SPECTRUM48K, TC2048 -> 0x4000;
-      case SPECTRUM128K, SPECTRUMPLUS2, PENTAGON128, SPECTRUMSE -> 0x8000;
-      case SPECTRUMPLUS2A, SPECTRUMPLUS3, SPECTRUMPLUS3E, SCORPION, PENTAGON512, PENTAGON1024 -> 0x10000;
-      case TC2068, TS2068 -> 0x6000;
+      case SPECTRUM_16K, SPECTRUM_48K, TC_2048 -> 0x4000;
+      case SPECTRUM_128K, SPECTRUM_PLUS_2, PENTAGON_128, SPECTRUM_SE -> 0x8000;
+      case SPECTRUM_PLUS_2A, SPECTRUM_PLUS_3, SPECTRUM_PLUS_3E, SCORPION, PENTAGON_512, PENTAGON_1024 -> 0x10000;
+      case TC_2068, TS_2068 -> 0x6000;
       default -> -1;
     };
   }

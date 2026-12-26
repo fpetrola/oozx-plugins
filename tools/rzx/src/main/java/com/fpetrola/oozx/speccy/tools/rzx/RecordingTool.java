@@ -17,7 +17,6 @@
 
 package com.fpetrola.oozx.speccy.tools.rzx;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotException;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.games.GameData;
 import com.fpetrola.oozx.games.TheGame;
@@ -222,7 +221,7 @@ public class RecordingTool implements MachineTool {
   private static Optional<byte[]> machineOn(Session session, EmulatorWindow window, String otherwise) {
     try {
       return Optional.of(session.write(window));
-    } catch (SnapshotException | RuntimeException cannot) {
+    } catch (IOException | RuntimeException cannot) {
       say(otherwise + Widgets.reason(cannot));
       return Optional.empty();
     }

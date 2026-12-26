@@ -250,7 +250,7 @@ class TheColoursOfTheSameGameTest extends MachineTest {
 
     load(exolon.toString());
 
-    assertArrayEquals(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), gfx());
+    assertArrayEquals(model.harness.Carried.in(exolon.toFile()).get("gfx"), gfx());
     assertEquals(List.of(), OtherCopiesAsATestSays.asked(), "nobody asked");
     assertEquals("colours inside: exolon.gfx", session().coloursSaid());
   }

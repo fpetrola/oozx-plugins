@@ -17,7 +17,7 @@
 
 package model.tests.machine;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.speccy.machine.SpecPlus3;
 import com.fpetrola.oozx.speccy.machine.SpecPlus2A;
 import com.fpetrola.oozx.speccy.machine.SpecPlus2;
@@ -52,7 +52,7 @@ class SnapshotChoosesItsMachineTest {
     return speccy;
   }
 
-  private void goesTo(Spectrum expected, MachineTypes model, Speccy speccy) {
+  private void goesTo(Spectrum expected, SnapshotModel model, Speccy speccy) {
     assertSame(expected, speccy.machine.forSnapshotModel(model).orElse(null),
         "a " + model + " snapshot");
   }
@@ -61,12 +61,12 @@ class SnapshotChoosesItsMachineTest {
   void everyModelASnapshotCanNameHasItsMachine() {
     Speccy speccy = speccy();
 
-    goesTo(speccy.machine.model(Spec16.class), MachineTypes.SPECTRUM16K, speccy);
-    goesTo(speccy.machine.model(Spec48.class), MachineTypes.SPECTRUM48K, speccy);
-    goesTo(speccy.machine.model(Spec128.class), MachineTypes.SPECTRUM128K, speccy);
-    goesTo(speccy.machine.model(SpecPlus2.class), MachineTypes.SPECTRUMPLUS2, speccy);
-    goesTo(speccy.machine.model(SpecPlus2A.class), MachineTypes.SPECTRUMPLUS2A, speccy);
-    goesTo(speccy.machine.model(SpecPlus3.class), MachineTypes.SPECTRUMPLUS3, speccy);
+    goesTo(speccy.machine.model(Spec16.class), SnapshotModel.SPECTRUM_16K, speccy);
+    goesTo(speccy.machine.model(Spec48.class), SnapshotModel.SPECTRUM_48K, speccy);
+    goesTo(speccy.machine.model(Spec128.class), SnapshotModel.SPECTRUM_128K, speccy);
+    goesTo(speccy.machine.model(SpecPlus2.class), SnapshotModel.SPECTRUM_PLUS_2, speccy);
+    goesTo(speccy.machine.model(SpecPlus2A.class), SnapshotModel.SPECTRUM_PLUS_2A, speccy);
+    goesTo(speccy.machine.model(SpecPlus3.class), SnapshotModel.SPECTRUM_PLUS_3, speccy);
   }
 
   /** A machine is also reachable by its short name, previously a switch over Speccy's fields
@@ -94,9 +94,9 @@ class SnapshotChoosesItsMachineTest {
    * or the +3e as well as the 48K, and only clones it has no name for claim none. */
   @Test
   void noTwoMachinesAnswerForTheSameModel() {
-    Set<MachineTypes> claimed = new HashSet<>();
+    Set<SnapshotModel> claimed = new HashSet<>();
     for (Spectrum machine : speccy().machine.getMachineTypes()) {
-      MachineTypes model = machine.snapshotModel();
+      SnapshotModel model = machine.snapshotModel();
       if (model != null) {
         assertTrue(claimed.add(model),
             machine.getName() + " claims " + model + ", which another machine already answers for");

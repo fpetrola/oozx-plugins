@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.snapshots;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.formats.Bindings;
 import com.fpetrola.oozx.formats.Bytes;
 import com.fpetrola.oozx.formats.Cursor;
@@ -31,7 +31,7 @@ import com.fpetrola.oozx.formats.Refused;
 import com.fpetrola.oozx.formats.Rule;
 import com.fpetrola.oozx.formats.Shape;
 import com.fpetrola.oozx.formats.SnapshotFile;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.speccy.machine.Paging128;
 import com.fpetrola.oozx.speccy.machine.PagingPlus3;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
@@ -97,8 +97,8 @@ public final class Z80Format extends DeclaredFormat implements SnapshotFormat {
     }
   };
 
-  static final Shape V1_RAW = Shape.of(MachineTypes.SPECTRUM48K, HEADER, Pages.of(5, 2, 0)).with(BYTE_12);
-  static final Shape V1_PACKED = Shape.of(MachineTypes.SPECTRUM48K, HEADER, new Z80PackedMemory()).with(BYTE_12);
+  static final Shape V1_RAW = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER, Pages.of(5, 2, 0)).with(BYTE_12);
+  static final Shape V1_PACKED = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER, new Z80PackedMemory()).with(BYTE_12);
 
   @Override
   protected List<String> extensions() {
@@ -124,10 +124,10 @@ public final class Z80Format extends DeclaredFormat implements SnapshotFormat {
 
   @Override
   protected Shape shapeFor(SpectrumMachine machine) {
-    MachineTypes model = machine.nearestModel();
+    SnapshotModel model = machine.nearestModel();
     Hardware hardware = Hardware.forWriting(model);
     Version version = machine instanceof PagingPlus3 ? Version.V3_WITH_1FFD : Version.V3;
-    boolean modified = model == MachineTypes.SPECTRUM16K;
+    boolean modified = model == SnapshotModel.SPECTRUM_16K;
     return version.shape(hardware.machine(modified), hardware, modified);
   }
 
@@ -155,7 +155,7 @@ public final class Z80Format extends DeclaredFormat implements SnapshotFormat {
       throw new Refused("an extended header of " + length + " bytes");
     }
 
-    Shape shape(MachineTypes machine, Hardware hardware, boolean modified) {
+    Shape shape(SnapshotModel machine, Hardware hardware, boolean modified) {
       return Shape.of(machine, HEADER, EXTENDED.upTo(32 + length), new Z80Pages())
           .with(new Extended(this, hardware, modified));
     }
@@ -180,28 +180,28 @@ public final class Z80Format extends DeclaredFormat implements SnapshotFormat {
 
   /** Byte 34, as libspectrum reads it: version 2 and 3 number the first rows differently, and agree from 7 on. */
   enum Hardware {
-    FORTY_EIGHT(0, 0, MachineTypes.SPECTRUM48K),
-    FORTY_EIGHT_IF1(1, 1, MachineTypes.SPECTRUM48K),
-    FORTY_EIGHT_SAMRAM(2, 2, MachineTypes.SPECTRUM48K),
-    FORTY_EIGHT_MGT(-1, 3, MachineTypes.SPECTRUM48K),
-    ONE_TWENTY_EIGHT(3, 4, MachineTypes.SPECTRUM128K),
-    ONE_TWENTY_EIGHT_IF1(4, 5, MachineTypes.SPECTRUM128K),
-    ONE_TWENTY_EIGHT_MGT(-1, 6, MachineTypes.SPECTRUM128K),
-    PLUS_3(7, 7, MachineTypes.SPECTRUMPLUS3),
-    PLUS_3_XZX(8, 8, MachineTypes.SPECTRUMPLUS3),
-    PENTAGON(9, 9, MachineTypes.PENTAGON128),
-    SCORPION(10, 10, MachineTypes.SCORPION),
-    PLUS_2(12, 12, MachineTypes.SPECTRUMPLUS2),
-    PLUS_2A(13, 13, MachineTypes.SPECTRUMPLUS2A),
-    TC2048(14, 14, MachineTypes.TC2048),
-    TC2068(15, 15, MachineTypes.TC2068),
-    TS2068(128, 128, MachineTypes.TS2068);
+    FORTY_EIGHT(0, 0, SnapshotModel.SPECTRUM_48K),
+    FORTY_EIGHT_IF1(1, 1, SnapshotModel.SPECTRUM_48K),
+    FORTY_EIGHT_SAMRAM(2, 2, SnapshotModel.SPECTRUM_48K),
+    FORTY_EIGHT_MGT(-1, 3, SnapshotModel.SPECTRUM_48K),
+    ONE_TWENTY_EIGHT(3, 4, SnapshotModel.SPECTRUM_128K),
+    ONE_TWENTY_EIGHT_IF1(4, 5, SnapshotModel.SPECTRUM_128K),
+    ONE_TWENTY_EIGHT_MGT(-1, 6, SnapshotModel.SPECTRUM_128K),
+    PLUS_3(7, 7, SnapshotModel.SPECTRUM_PLUS_3),
+    PLUS_3_XZX(8, 8, SnapshotModel.SPECTRUM_PLUS_3),
+    PENTAGON(9, 9, SnapshotModel.PENTAGON_128),
+    SCORPION(10, 10, SnapshotModel.SCORPION),
+    PLUS_2(12, 12, SnapshotModel.SPECTRUM_PLUS_2),
+    PLUS_2A(13, 13, SnapshotModel.SPECTRUM_PLUS_2A),
+    TC2048(14, 14, SnapshotModel.TC_2048),
+    TC2068(15, 15, SnapshotModel.TC_2068),
+    TS2068(128, 128, SnapshotModel.TS_2068);
 
     final int v2;
     final int v3;
-    final MachineTypes machine;
+    final SnapshotModel machine;
 
-    Hardware(int v2, int v3, MachineTypes machine) {
+    Hardware(int v2, int v3, SnapshotModel machine) {
       this.v2 = v2;
       this.v3 = v3;
       this.machine = machine;
@@ -215,29 +215,29 @@ public final class Z80Format extends DeclaredFormat implements SnapshotFormat {
     }
 
     /** Bit 7 of byte 37: the 48 was a 16, the 128 a +2, the +3 a +2A. */
-    MachineTypes machine(boolean modified) {
+    SnapshotModel machine(boolean modified) {
       if (!modified) return machine;
       return switch (machine) {
-        case SPECTRUM48K -> MachineTypes.SPECTRUM16K;
-        case SPECTRUM128K -> MachineTypes.SPECTRUMPLUS2;
-        case SPECTRUMPLUS3 -> MachineTypes.SPECTRUMPLUS2A;
+        case SPECTRUM_48K -> SnapshotModel.SPECTRUM_16K;
+        case SPECTRUM_128K -> SnapshotModel.SPECTRUM_PLUS_2;
+        case SPECTRUM_PLUS_3 -> SnapshotModel.SPECTRUM_PLUS_2A;
         default -> machine;
       };
     }
 
     /** A machine a Z80 has no number for is written as the nearest one, as libspectrum writes it. */
-    static Hardware forWriting(MachineTypes machine) {
+    static Hardware forWriting(SnapshotModel machine) {
       return switch (machine) {
-        case SPECTRUM16K, SPECTRUM48K, SPECTRUM48KNTSC -> FORTY_EIGHT;
-        case SPECTRUM128K, SPECTRUMSE, SPECTRUM128KE -> ONE_TWENTY_EIGHT;
-        case SPECTRUMPLUS2 -> PLUS_2;
-        case SPECTRUMPLUS2A -> PLUS_2A;
-        case SPECTRUMPLUS3, SPECTRUMPLUS3E -> PLUS_3;
-        case PENTAGON128, PENTAGON512, PENTAGON1024 -> PENTAGON;
+        case SPECTRUM_16K, SPECTRUM_48K, SPECTRUM_48K_NTSC -> FORTY_EIGHT;
+        case SPECTRUM_128K, SPECTRUM_SE, SPECTRUM_128KE -> ONE_TWENTY_EIGHT;
+        case SPECTRUM_PLUS_2 -> PLUS_2;
+        case SPECTRUM_PLUS_2A -> PLUS_2A;
+        case SPECTRUM_PLUS_3, SPECTRUM_PLUS_3E -> PLUS_3;
+        case PENTAGON_128, PENTAGON_512, PENTAGON_1024 -> PENTAGON;
         case SCORPION -> SCORPION;
-        case TC2048 -> TC2048;
-        case TC2068 -> TC2068;
-        case TS2068 -> TS2068;
+        case TC_2048 -> TC2048;
+        case TC_2068 -> TC2068;
+        case TS_2068 -> TS2068;
       };
     }
   }
@@ -246,17 +246,29 @@ public final class Z80Format extends DeclaredFormat implements SnapshotFormat {
   static final class FrameCounter implements Encoding<SpectrumZ80Clock> {
     /** What a version 1 or 2, which has no counter, is given: 224 short of a 48K frame, as libspectrum does. */
     static final int WITHOUT_COUNTER = 69664;
+    /** What byte 57 says in the quarter the interrupt starts; it goes up from there, modulo 4. */
+    private static final int FIRST_QUARTER = 3;
+
+    /** A quarter of the frame the counter counts in: the low bytes go down from one less than this to 0. */
+    private static int quarter(SnapshotModel model) {
+      return switch (model) {
+        case SPECTRUM_128K, SPECTRUM_PLUS_2, SPECTRUM_PLUS_2A, SPECTRUM_PLUS_3 -> 17727;
+        case PENTAGON_128 -> 17920;
+        case TS_2068 -> 14672;
+        default -> 17472;
+      };
+    }
 
     public void read(Bytes bytes, SpectrumZ80Clock clock, SnapshotFile file) {
-      int quarter = file.shape().machine().tstatesFrame / 4;
-      int tstates = ((bytes.u8(57) + 1) % 4 + 1) * quarter - (bytes.u16(55) + 1);
-      TSTATES.set(clock, tstates);
+      int quarter = quarter(file.shape().machine());
+      int quarterInFrame = Math.floorMod(bytes.u8(57) - FIRST_QUARTER, 4);
+      TSTATES.set(clock, (quarterInFrame + 1) * quarter - 1 - bytes.u16(55));
     }
 
     public void write(SpectrumZ80Clock clock, Bytes bytes, SnapshotFile file) {
-      int quarter = file.shape().machine().tstatesFrame / 4;
+      int quarter = quarter(file.shape().machine());
       int tstates = TSTATES.get(clock);
-      bytes.u16(55, quarter - tstates % quarter - 1).u8(57, (tstates / quarter + 3) % 4);
+      bytes.u16(55, quarter - 1 - tstates % quarter).u8(57, (FIRST_QUARTER + tstates / quarter) % 4);
     }
 
     public List<Object> fields() {

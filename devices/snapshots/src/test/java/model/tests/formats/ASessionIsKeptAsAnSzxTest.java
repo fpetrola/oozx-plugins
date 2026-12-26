@@ -17,10 +17,10 @@
 
 package model.tests.formats;
 
-import com.fpetrola.emulation.PackedSnapshot;
+import model.harness.PackedText;
 import com.fpetrola.emulation.helpers.snapshots.SnapshotSaver;
 import com.fpetrola.oozx.Speccy;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.snapshots.SzxFormat;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice;
@@ -54,7 +54,7 @@ class ASessionIsKeptAsAnSzxTest {
   void aMachineKeptAndOpenedAgainIsTheSameMachine() throws Exception {
     Speccy kept = machine();
     Snapshots.of(kept).load(Path.of("src/test/resources/snapshots/banks.z80").toString());
-    String session = "szx:" + PackedSnapshot.of(new SzxFormat().write(kept, note -> { })).text();
+    String session = "szx:" + PackedText.of(new SzxFormat().write(kept, note -> { }));
 
     Speccy opened = machine();
     Snapshots.of(opened).loadPacked(session);
@@ -84,11 +84,11 @@ class ASessionIsKeptAsAnSzxTest {
   }
 
   @Test
-  void aSessionKeptBeforeAsAZ80StillOpens() {
+  void aSessionKeptBeforeAsAZ80StillOpens() throws Exception {
     Speccy kept = machine();
     Snapshots.of(kept).load(Path.of("src/test/resources/snapshots/manicminer.z80").toString());
     RegistersBase registers = new RegistersBase(kept.cpu.getOoz80().getState());
-    String old = SnapshotSaver.getSnapshotAsUnicodePacked(registers, kept.cpu.getOoz80().getState());
+    String old = PackedText.of(SnapshotSaver.getSnapshotAsBytes(registers, kept.cpu.getOoz80().getState()));
 
     Speccy opened = machine();
     Snapshots.of(opened).loadPacked(old);

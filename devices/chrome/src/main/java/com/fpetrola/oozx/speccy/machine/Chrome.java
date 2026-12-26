@@ -17,7 +17,6 @@
 
 package com.fpetrola.oozx.speccy.machine;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.fpetrola.oozx.speccy.devices.ay.AyPeripheral;
 import com.fpetrola.oozx.speccy.devices.memory.SpecPlus3MemoryPeripheral;
 import com.fpetrola.oozx.speccy.modules.display.Display;
@@ -143,13 +142,13 @@ public class Chrome extends Spec128 implements PagingPlus3 {
   }
 
   @Override
-  public MachineTypes snapshotModel() {
+  public SnapshotModel snapshotModel() {
     return null;
   }
 
   @Override
-  public MachineTypes nearestModel() {
-    return MachineTypes.SPECTRUM128K;
+  public SnapshotModel nearestModel() {
+    return SnapshotModel.SPECTRUM_128K;
   }
 
   @Override

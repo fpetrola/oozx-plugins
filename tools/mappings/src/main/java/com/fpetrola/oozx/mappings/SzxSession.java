@@ -17,7 +17,6 @@
 
 package com.fpetrola.oozx.mappings;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotException;
 import com.fpetrola.oozx.EmulatorControl;
 import com.fpetrola.oozx.Speccy;
 import dev.plugdesk.app.Configuration;
@@ -39,6 +38,7 @@ import com.fpetrola.oozx.speccy.screen.SpeccyScreen;
 import com.fpetrola.oozx.speccy.windows.AttachedFrame;
 import com.google.inject.Inject;
 
+import java.io.IOException;
 import javax.swing.JInternalFrame;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -89,7 +89,7 @@ public final class SzxSession implements Session {
   }
 
   @Override
-  public byte[] write(EmulatorWindow window) throws SnapshotException {
+  public byte[] write(EmulatorWindow window) throws IOException {
     Map<String, String> around = new TreeMap<>();
     Speccy speccy = window.machine();
     if (window.picture() instanceof SpeccyScreen screen) {

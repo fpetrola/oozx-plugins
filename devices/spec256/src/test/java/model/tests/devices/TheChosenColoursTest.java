@@ -321,7 +321,7 @@ class TheChosenColoursTest extends MachineTest {
     assertEquals(List.of(), said);
     assertEquals("Spec256", speccy.processors.current());
     assertEquals("chosen before: exolon.ezx", String.valueOf(session().colouredBy()));
-    assertTakenWhereTheyHaveAPicture(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), session().files().get("gfx"));
+    assertTakenWhereTheyHaveAPicture(model.harness.Carried.in(exolon.toFile()).get("gfx"), session().files().get("gfx"));
   }
 
   @Test

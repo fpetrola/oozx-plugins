@@ -17,38 +17,29 @@
 
 package com.fpetrola.oozx.formats;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.IntStream;
 
 /**
  * How one file of a format is laid out: the machine it is of, its stretches in order, the rules
  * that cross them, and the banks of RAM that machine has.
  */
-public record Shape(MachineTypes machine, List<Region> regions, List<Rule> rules, List<Integer> banks) {
+public record Shape(SnapshotModel machine, List<Region> regions, List<Rule> rules) {
 
-  public static Shape of(MachineTypes machine, Region... regions) {
-    return new Shape(machine, List.of(regions), List.of(), banksOf(machine));
+  public static Shape of(SnapshotModel machine, Region... regions) {
+    return new Shape(machine, List.of(regions), List.of());
   }
 
-  /** The banks a machine has: the 16K one, the 48K three, the rest as many as it pages. */
-  public static List<Integer> banksOf(MachineTypes machine) {
-    if (machine == MachineTypes.SPECTRUM16K) return List.of(5);
-    if (machine.codeModel == MachineTypes.CodeModel.SPECTRUM48K) return List.of(5, 2, 0);
-    return IntStream.range(0, machine.ramBanks()).boxed().toList();
+  public List<Integer> banks() {
+    return machine.banks();
   }
 
   public Shape with(Rule... more) {
     List<Rule> all = new ArrayList<>(rules);
     all.addAll(List.of(more));
-    return new Shape(machine, regions, all, banks);
-  }
-
-  /** The same layout, as another machine. */
-  public Shape as(MachineTypes other) {
-    return new Shape(other, regions, rules, banksOf(other));
+    return new Shape(machine, regions, all);
   }
 
   /** The file understood whole: every stretch read, the rules run, and what is left over noted. */

@@ -18,7 +18,7 @@
 package model.tests.formats;
 
 import com.fpetrola.oozx.Speccy;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.snapshots.SzxFormat;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.snapshots.Z80Format;

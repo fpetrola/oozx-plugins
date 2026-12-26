@@ -17,7 +17,6 @@
 
 package com.fpetrola.oozx.speccy.modules.tape;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
 import com.fpetrola.oozx.speccy.modules.scheduler.Scheduler;
@@ -74,7 +73,7 @@ public class Tape extends AbstractPeripheral {
 
     private File file;
     private Cassette cassette;
-    private MachineTypes model = MachineTypes.SPECTRUM48K;
+    private boolean pages;
     /** How fast the machine it is in runs, which is how many T-states a sample of tape lasts. */
     private long processorSpeed = 3500000;
     private int earBit = EAR_OFF;
@@ -125,9 +124,7 @@ public class Tape extends AbstractPeripheral {
     /** A stop-if-48K block asks this. */
     @Override
     public void activate(SpectrumMachine machine) {
-        if (machine.nearestModel() != null) {
-            model = machine.nearestModel();
-        }
+        pages = machine.pagesThrough7ffd();
         processorSpeed = machine.getTimings().processorSpeed();
     }
 
@@ -509,7 +506,7 @@ public class Tape extends AbstractPeripheral {
 
         public Boolean stopIf48K(StopIf48K b) {
             block++;
-            return model.codeModel != MachineTypes.CodeModel.SPECTRUM48K;
+            return pages;
         }
 
         public Boolean signalLevel(SignalLevel b) {

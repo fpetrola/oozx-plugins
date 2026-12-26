@@ -36,7 +36,6 @@ import com.fpetrola.oozx.speccy.modules.display.Display;
 import com.fpetrola.oozx.speccy.modules.scheduler.Scheduler;
 import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.fasterxml.jackson.annotation.JsonMerge;
 
 @Singleton
@@ -63,8 +62,8 @@ public class Spec128 extends Spectrum implements Paging128 {
   }
 
   @Override
-  public MachineTypes snapshotModel() {
-    return MachineTypes.SPECTRUM128K;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.SPECTRUM_128K;
   }
 
   @Override

@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.snapshots;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.formats.Bindings;
 import com.fpetrola.oozx.formats.Cursor;
 import com.fpetrola.oozx.formats.DeclaredFormat;
@@ -28,7 +28,7 @@ import com.fpetrola.oozx.formats.Refused;
 import com.fpetrola.oozx.formats.Rule;
 import com.fpetrola.oozx.formats.Shape;
 import com.fpetrola.oozx.formats.SnapshotFile;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.speccy.machine.Paging128;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
 import com.fpetrola.oozx.speccy.modules.display.Border;
@@ -72,8 +72,8 @@ public final class SnaFormat extends DeclaredFormat implements SnapshotFormat {
       .on(Cpu.class, CPU).on(Border.class, BORDER_TABLE).on(Paging128.class, PAGING).on(SpectrumMemory.class, RAM)
       .quiet(Quiet.PARTS);
 
-  static final Shape FORTY_EIGHT = Shape.of(MachineTypes.SPECTRUM48K, HEADER, STACKED, Pages.of(5, 2, 0)).with(new PcOnTheStack());
-  static final Shape ONE_TWENTY_EIGHT = Shape.of(MachineTypes.SPECTRUM128K,
+  static final Shape FORTY_EIGHT = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER, STACKED, Pages.of(5, 2, 0)).with(new PcOnTheStack());
+  static final Shape ONE_TWENTY_EIGHT = Shape.of(SnapshotModel.SPECTRUM_128K,
       HEADER, Pages.of(5, 2), Pages.bankAtTop(TAIL, 2), TAIL, Pages.remaining());
 
   @Override

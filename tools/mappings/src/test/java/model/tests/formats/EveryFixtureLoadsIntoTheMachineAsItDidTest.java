@@ -22,7 +22,7 @@ import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice;
 import com.fpetrola.oozx.speccy.modules.sound.SoundCard;
 import com.fpetrola.oozx.speccy.modules.z80.SpectrumZ80Clock;
-import com.fpetrola.emulation.PackedSnapshot;
+import model.harness.PackedText;
 import com.fpetrola.oozx.speccy.devices.ay.AyPeripheral;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -62,7 +62,7 @@ class EveryFixtureLoadsIntoTheMachineAsItDidTest {
   @Test
   void anOldSessionOfA128KComesBackPagedAndWithItsSoundChip() throws Exception {
     Speccy speccy = AMachineComesBackWithItsWindowTest.machine();
-    Snapshots.of(speccy).loadPacked(PackedSnapshot.of(Files.readAllBytes(Fixtures.HERE.resolve("banks.z80"))).text());
+    Snapshots.of(speccy).loadPacked(PackedText.of(Files.readAllBytes(Fixtures.HERE.resolve("banks.z80"))));
     assertEquals(Fixtures.text(Fixtures.golden(Fixtures.HERE.resolve("banks.z80"), "machine")), MachineDescription.of(speccy));
     AyPeripheral chip = (AyPeripheral) speccy.peripheralRegistry.find(AyPeripheral.class);
     assertEquals(0x07, chip.selected());

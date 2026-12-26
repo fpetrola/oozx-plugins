@@ -36,7 +36,7 @@ import com.google.inject.Inject;
 import dev.plugdesk.app.Configuration;
 import com.google.inject.Singleton;
 
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import java.io.File;
 import java.util.stream.Stream;
 import java.util.Objects;
@@ -155,7 +155,8 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    */
   public static boolean hasColours(String url) {
     File file = new File(url);
-    return BesideTheGame.kindsBeside(file).contains(COLOURS) || SnapshotFormat.carriedBy(file).containsKey(COLOURS);
+    return BesideTheGame.kindsBeside(file).contains(COLOURS) || dev.plugdesk.app.Plugins.found(SnapshotFormat.class).stream()
+        .anyMatch(format -> format.carriedIn(file).containsKey(COLOURS));
   }
 
   @Override

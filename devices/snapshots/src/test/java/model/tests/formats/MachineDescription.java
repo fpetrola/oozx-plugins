@@ -17,11 +17,10 @@
 
 package model.tests.formats;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.formats.CoreFields;
 import com.fpetrola.oozx.formats.Field;
-import com.fpetrola.oozx.formats.Shape;
 import com.fpetrola.oozx.speccy.devices.ay.AyPeripheral;
 import com.fpetrola.oozx.speccy.machine.Paging128;
 import com.fpetrola.oozx.speccy.machine.PagingPlus3;
@@ -66,10 +65,10 @@ final class MachineDescription {
 
   private void say(Visitable part) {
     if (part instanceof Machine machine) {
-      MachineTypes model = machine.current.snapshotModel();
-      line("machine", model == null ? "none" : model.name());
+      SnapshotModel model = machine.current.snapshotModel();
+      line("machine", model == null ? "none" : model.name().replace("_", ""));
       line("issue2", CoreFields.ISSUE_2.get(machine));
-      banks = model == null ? List.of() : Shape.banksOf(model);
+      banks = model == null ? List.of() : model.banks();
     } else if (part instanceof Paging128 paging) {
       line("port7ffd", hex(CoreFields.PORT_7FFD.get(paging), 8));
       if (paging instanceof PagingPlus3 plus3) line("port1ffd", hex(CoreFields.PORT_1FFD.get(plus3), 8));

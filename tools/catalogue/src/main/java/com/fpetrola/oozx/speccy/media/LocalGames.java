@@ -137,8 +137,8 @@ public class LocalGames {
 
   /** What a snapshot carries inside that a game otherwise keeps beside it, under the same endings. */
   public static java.util.List<String> carried(Path file) {
-    return com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(file.toFile()).keySet().stream()
-        .map(String::toLowerCase).sorted().toList();
+    return dev.plugdesk.app.Plugins.found(com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat.class).stream()
+        .flatMap(format -> format.carriedIn(file.toFile()).keySet().stream()).map(String::toLowerCase).sorted().toList();
   }
 
   public static GameSummary whoIs(Path file) {

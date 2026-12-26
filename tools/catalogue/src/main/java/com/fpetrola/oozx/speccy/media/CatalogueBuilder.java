@@ -20,7 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fpetrola.oozx.api.GameFingerprint;
 import com.fpetrola.oozx.api.AdditionalDownload;
 import com.fpetrola.oozx.api.GameEntry;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import dev.plugdesk.app.Plugins;
 import com.fpetrola.oozx.api.GameSummary;
 import com.fpetrola.oozx.api.Screen;

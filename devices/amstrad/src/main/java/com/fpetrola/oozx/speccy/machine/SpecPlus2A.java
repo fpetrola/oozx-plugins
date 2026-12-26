@@ -36,7 +36,6 @@ import com.fpetrola.oozx.speccy.modules.display.Display;
 import com.fpetrola.oozx.speccy.modules.scheduler.Scheduler;
 import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 
 @Singleton
 @dev.crystal.plugins.api.Offers(value = "Machines/Spectrum Plus 2A", description = "Amstrad's black +2: the +3's board without the disk drive", known = "zxdb:1000490", icon = "device-desktop")
@@ -56,8 +55,8 @@ public class SpecPlus2A extends SpecPlus3 {
     return "+2A";
   }
 
-  public MachineTypes snapshotModel() {
-    return MachineTypes.SPECTRUMPLUS2A;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.SPECTRUM_PLUS_2A;
   }
 
   public int reset() {

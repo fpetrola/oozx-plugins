@@ -31,7 +31,6 @@ import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
 import com.fpetrola.oozx.speccy.peripherals.Peripheral;
 import com.fpetrola.oozx.speccy.peripherals.PeripheralRegistry;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 
@@ -92,13 +91,13 @@ public class Chloe280Se extends SpecSe {
   }
 
   @Override
-  public MachineTypes snapshotModel() {
+  public SnapshotModel snapshotModel() {
     return null;
   }
 
   @Override
-  public MachineTypes nearestModel() {
-    return MachineTypes.SPECTRUMSE;
+  public SnapshotModel nearestModel() {
+    return SnapshotModel.SPECTRUM_SE;
   }
 
   @Override

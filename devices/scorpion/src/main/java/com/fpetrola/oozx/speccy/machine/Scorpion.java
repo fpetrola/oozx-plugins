@@ -29,7 +29,6 @@ import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
 import com.fpetrola.oozx.speccy.peripherals.Peripheral;
 import com.fpetrola.oozx.speccy.peripherals.PeripheralRegistry;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 
@@ -104,8 +103,8 @@ public class Scorpion extends SpecPlus3 {
   }
 
   @Override
-  public MachineTypes snapshotModel() {
-    return MachineTypes.SCORPION;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.SCORPION;
   }
 
   @Override

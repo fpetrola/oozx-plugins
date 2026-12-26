@@ -29,7 +29,6 @@ import com.fpetrola.oozx.speccy.modules.display.Display;
 import com.fpetrola.oozx.speccy.modules.scheduler.Scheduler;
 import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 
 @Singleton
 @dev.crystal.plugins.api.Offers(value = "Machines/Spectrum Plus 2", description = "The 128K in Amstrad's grey case, with a tape deck built in", known = "zxdb:1000489", icon = "device-desktop")
@@ -43,8 +42,8 @@ public class SpecPlus2 extends Spec128 {
     return "+2";
   }
 
-  public MachineTypes snapshotModel() {
-    return MachineTypes.SPECTRUMPLUS2;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.SPECTRUM_PLUS_2;
   }
 
   public int reset() {

@@ -18,7 +18,7 @@
 package model.tests.formats;
 
 import com.fpetrola.oozx.Speccy;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import dev.plugdesk.app.Plugins;
 import com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice;
 import com.fpetrola.oozx.speccy.modules.sound.SoundCard;
@@ -65,13 +65,13 @@ class WhatAFormatWritesLoadsTheSameTest {
     try {
       try {
         reader.read(Fixtures.bytes(fixture), first, note -> { });
-      } catch (com.fpetrola.emulation.helpers.snapshots.SnapshotException refused) {
+      } catch (java.io.IOException refused) {
         return;
       }
       byte[] once;
       try {
         once = writer.write(first, note -> { });
-      } catch (com.fpetrola.emulation.helpers.snapshots.SnapshotException cannotBeWrittenThere) {
+      } catch (java.io.IOException cannotBeWrittenThere) {
         return;
       }
       writer.read(once, second, note -> { });
