@@ -72,6 +72,27 @@ class NoSightWhileThePlayerIsLookedForTest {
     assertFalse(LiveMap.waits(nothing, true, DRAWN));
   }
 
+  /** It takes half a minute and grows with what was played: the answer would wait for it. */
+  @Test
+  void theScreenIsNotAskedUntilItCounts() {
+    KeysFollowed before = new KeysFollowed(null, true, () -> null);
+    assertFalse(LiveMap.asksTheScreen(before, false));
+    assertTrue(LiveMap.asksTheScreen(before, true), "the search ended with no player");
+    assertFalse(LiveMap.asksTheScreen(keys(OptionalInt.of(X), OptionalInt.of(Y)), false));
+    assertTrue(LiveMap.asksTheScreen(keys(OptionalInt.of(X), NONE), false), "the Y may be the screen's");
+    assertTrue(LiveMap.asksTheScreen(new KeysFollowed(null), false), "the old way, always");
+  }
+
+  /** At full speed much more was played by the time it begins, and the answer would take as much longer. */
+  @Test
+  void theFirstSearchLooksAtFewFramesHoweverManyWerePlayed() {
+    assertEquals(KeysFollowed.FIRST, KeysFollowed.toLookAt(true, 14000, 0));
+    assertEquals(3000, KeysFollowed.toLookAt(true, 3000, 0));
+    assertEquals(14000, KeysFollowed.toLookAt(true, 14000, 3000));
+    assertEquals(KeysFollowed.MOST, KeysFollowed.toLookAt(true, 40000, 3000));
+    assertEquals(40000, KeysFollowed.toLookAt(false, 40000, 0), "the old way, all of it");
+  }
+
   @Test
   void theOldWayWaitsForNothing() {
     assertFalse(LiveMap.waits(new KeysFollowed(null), false, DRAWN));
@@ -115,6 +136,7 @@ class NoSightWhileThePlayerIsLookedForTest {
       for (int frame = 0; frame < 50 && session.playFrame(); frame++) {
       }
       assertTrue(live.looking());
+      assertEquals(0, live.timesTheScreenWasAsked());
       assertNull(Sighting.map());
       assertNull(live.leaps());
       assertTrue(Sighting.all().isEmpty());

@@ -79,6 +79,18 @@ class AKnownPlaceIsReadTest {
     assertArrayEquals(new int[]{12, 2, 96, 16}, seen.box(12, 13));
   }
 
+  /** With the player told no other cell is read: asked only of theirs it says of them the same as asked of all, in far less time. */
+  @Test
+  void askedOnlyOfSomeCellsItSaysTheSameOfThem() {
+    for (boolean copied : new boolean[]{false, true})
+      for (int drawn : new int[]{7, 10}) {
+        Timeline game = theGame(copied, drawn);
+        for (int cell : new int[]{EARLIER, X, X + 1})
+          assertEquals(offered(new ScreenAxis(), game, cell).toString(), offered(new ScreenAxis(cell), game, cell).toString());
+      }
+    assertEquals(1, offered(theGame(true, 10), EARLIER).size());
+  }
+
   /** Drawn as it is read: what was seen changes nothing, though it says some other size. */
   @Test
   void aPlaceTheScreenReadsAtItsStepStaysAsItWas() {
@@ -108,7 +120,11 @@ class AKnownPlaceIsReadTest {
   };
 
   private static List<Fact> offered(Timeline game, int cell) {
-    return new ScreenAxis().run(Capture.ofTimeline(game), told()).facts().stream().filter(fact -> fact.lo() == cell).toList();
+    return offered(new ScreenAxis(), game, cell);
+  }
+
+  private static List<Fact> offered(ScreenAxis axis, Timeline game, int cell) {
+    return axis.run(Capture.ofTimeline(game), told()).facts().stream().filter(fact -> fact.lo() == cell).toList();
   }
 
   private static String read(Timeline game) {

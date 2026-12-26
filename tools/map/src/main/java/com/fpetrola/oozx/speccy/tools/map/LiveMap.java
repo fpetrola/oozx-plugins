@@ -92,6 +92,9 @@ final class LiveMap {
   private final Thread leaping;
   /** How long the map by leaps waits before it is made again: it is made from the whole timeline each time; only a cell of the player not given up for its copy is held from the leaps before ({@link HeldAnswer}). */
   private static final int LEAPS_EVERY_MILLIS = 500;
+  private final Object turn = new Object();
+  private boolean due;
+  private volatile int screenAsked;
   private volatile LeapMap leaps;
   private volatile PlayerPosition.Kept kept;
   /** The answer the map by leaps is made from, leap after leap. */
@@ -119,6 +122,7 @@ final class LiveMap {
     playerVariable = new PlayerVariable(machine.memory::peek);
     recorder = new RzxRecorder(machine);
     keys = KeysFollowed.asked(recorder, this::played);
+    if (keys.byTrial()) keys.whenOver(this::leapNow);
     colours = new ByColour(twins::colouredBoxes);
     mapper = new Mapper(roomVariable, playerVariable, rooms, new Mapper.Listener() {
     });
@@ -158,12 +162,29 @@ final class LiveMap {
       if (again.caughtUpAt < 0) again.caughtUpAt = recorder.frames();
     }
     mapAgainIfReady();
+    // as soon as there are frames enough, whatever the map is at
+    if (keys.byTrial()) keys.again();
+  }
+
+  /** The next leap is due now, not when its turn comes: there is an answer to show. */
+  private void leapNow() {
+    synchronized (turn) {
+      due = true;
+      turn.notifyAll();
+    }
+  }
+
+  private void waitForTheTurn() throws InterruptedException {
+    synchronized (turn) {
+      if (!due) turn.wait(LEAPS_EVERY_MILLIS);
+      due = false;
+    }
   }
 
   private void leapAgainAndAgain() {
     while (!Thread.currentThread().isInterrupted())
       try {
-        Thread.sleep(LEAPS_EVERY_MILLIS);
+        waitForTheTurn();
         leapAgain();
         if (asksTheKeys(settled, copied, keys)) keys.again();
         colours.again(recorder, twins::game, keyWritten(keys));
@@ -200,14 +221,19 @@ final class LiveMap {
   synchronized void leapAgain() {
     Timeline timeline = clocks.build();
     if (timeline == null || timeline.ticks() < 2) return;
+    // asked before who the player is: once it is over, that is the last word
+    boolean over = keys.finished();
     KeysFollowed.Player byKeys = keys.player();
-    PlayerAndRoom byTheScreen = byKeys == null ? PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET)
-        : PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET, byKeys.x(), byKeys.y().orElse(-1));
-    PlayerAndRoom byTrial = byTrial(timeline, byKeys);
-    PlayerAndRoom found = keys.byTrial() ? byTheScreen : withTheKeys(byTheScreen, byKeys, (x, y) -> PlayerAndRoom.told(timeline, Deduced.QUIET, x, y));
-    settled = byTheScreen.settled();
-    copied = byTheScreen.hasACopy();
-    PlayerAndRoom heldChosen = byTrial != null ? byTrial : held.choose(found, byKeys);
+    PlayerAndRoom byTrial = byTrial(timeline, byKeys), byTheScreen = null, found = null;
+    if (byTrial == null && asksTheScreen(keys, over)) {
+      screenAsked++;
+      byTheScreen = byKeys == null ? PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET)
+          : PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET, byKeys.x(), byKeys.y().orElse(-1));
+      found = keys.byTrial() ? byTheScreen : withTheKeys(byTheScreen, byKeys, (x, y) -> PlayerAndRoom.told(timeline, Deduced.QUIET, x, y));
+      settled = byTheScreen.settled();
+      copied = byTheScreen.hasACopy();
+    }
+    PlayerAndRoom heldChosen = byTrial != null ? byTrial : found == null ? null : held.choose(found, byKeys);
     PlayerAndRoom chosen = byTrial != null ? byTrial : colours.preferred(twins.takesTheColours(), heldChosen, (x, y) -> {
       PlayerAndRoom given = PlayerAndRoom.told(timeline, Deduced.QUIET, x, y);
       return given.kept() == null ? null : given;
@@ -217,7 +243,7 @@ final class LiveMap {
       return;
     }
     // the colours are taken only when it is asked for them to be: nothing to wait for
-    if (byTrial == null && chosen == heldChosen && waits(keys, keys.finished(), chosen.kept().xCell())) return;
+    if (byTrial == null && chosen == heldChosen && waits(keys, over, chosen.kept().xCell())) return;
     LeapMap map = new LeapMap(timeline, chosen.kept(), chosen.room());
     while (map.advance()) {
     }
@@ -254,6 +280,20 @@ final class LiveMap {
   static boolean waits(KeysFollowed keys, boolean finished, int screenX) {
     KeysFollowed.Player byKeys = keys.player();
     return keys.byTrial() && !finished && !(byKeys != null && byKeys.y().isEmpty() && byKeys.x() == screenX);
+  }
+
+  /**
+   * Whether what the screen says is worth working out, that takes longer the more was played: by trial, not while the search
+   * may still say it all, so that its answer does not wait for this to end; the X alone is told by it whose Y is.
+   */
+  static boolean asksTheScreen(KeysFollowed keys, boolean finished) {
+    KeysFollowed.Player byKeys = keys.player();
+    return !keys.byTrial() || finished || byKeys != null && byKeys.y().isEmpty();
+  }
+
+  /** How many times the screen was asked who the player is. */
+  int timesTheScreenWasAsked() {
+    return screenAsked;
   }
 
   /** How the screen's player is told: in doubt when the search by trial did not say the same. */

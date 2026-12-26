@@ -28,6 +28,7 @@ import com.fpetrola.z80.method.Technique;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
  * THE PLAYER, TOLD FROM OUTSIDE: another algorithm -{@link PlayerByKeys}, or somebody- says which cells keep them, and
@@ -44,6 +45,8 @@ public final class PlayerTold implements Technique {
       .says("the cells said to keep the player, each read as the place on the screen that follows it best")
       .witness("jsw", "85D3 and 85CF")
       .frozenIn("PlayerByKeysTest");
+  /** the X may turn out to be the byte after it, once a round. */
+  private static final int BYTES_AFTER = 8;
   private int x, y;
   private final DrawnAt across, down;
 
@@ -91,6 +94,11 @@ public final class PlayerTold implements Technique {
 
   private static double followed(Fact line) {
     return (double) (Integer) line.proof().evidence().get("hits") / (Integer) line.proof().evidence().get("samples");
+  }
+
+  /** The only cells it reads the lines of. */
+  int[] cells() {
+    return IntStream.concat(IntStream.of(y), IntStream.rangeClosed(x, x + BYTES_AFTER)).map(cell -> cell & 0xffff).toArray();
   }
 
   public Decl decl() {

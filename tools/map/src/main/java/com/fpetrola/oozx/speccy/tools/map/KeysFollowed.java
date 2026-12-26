@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /**
@@ -82,7 +83,12 @@ final class KeysFollowed {
   private volatile Trials trials;
   private volatile int chosenAt;
   private volatile Player player;
-  private volatile boolean following, stopped, saidNothing;
+  private volatile boolean stopped, saidNothing;
+  /** one search at a time, whoever asks for it. */
+  private final AtomicBoolean following = new AtomicBoolean();
+  /** told each time a search is over. */
+  private volatile Runnable over = () -> {
+  };
   private volatile int followed;
   private volatile String failed = "";
 
@@ -161,7 +167,7 @@ final class KeysFollowed {
 
   /** Whether nothing more is to be searched by trial: the most frames there are to look at were, and the last search is over. */
   boolean finished() {
-    return finished(followed, following || !doing.isEmpty());
+    return finished(followed, following.get() || !doing.isEmpty());
   }
 
   static boolean finished(int followed, boolean searching) {
@@ -173,18 +179,29 @@ final class KeysFollowed {
     return followed <= 0 || followed >= MOST ? "" : "; looked for again at " + Math.min(2 * followed, MOST) + " frames";
   }
 
+  /** How many of the frames played to look at: the first search by trial few, for the answer not to take longer when it is played at full speed. */
+  static int toLookAt(boolean byTrial, int played, int followed) {
+    return !byTrial ? played : Math.min(played, followed == 0 ? FIRST : MOST);
+  }
+
+  /** To be told each time a search is over, whatever it said. */
+  void whenOver(Runnable told) {
+    over = told;
+  }
+
   /** Follows what has been recorded so far, if it is worth it yet. */
   void again() {
-    if (following || stopped || !recorder.started()) return;
+    if (following.get() || stopped || !recorder.started()) return;
     boolean search = worthIt(byTrial, recorder.frames(), followed);
     if (!search && !worthChoosing(recorder.frames())) return;
-    following = true;
+    if (!following.compareAndSet(false, true)) return;
     Thread thread = new Thread(() -> {
       try {
         if (search) follow();
         else chooseAgain();
       } finally {
-        following = false;
+        following.set(false);
+        over.run();
       }
     }, "map-keys");
     thread.setDaemon(true);
@@ -194,7 +211,7 @@ final class KeysFollowed {
 
   /** Once nothing more is searched, what was tried is chosen from again each time twice as much was played: how a cell moves takes long to tell. */
   private boolean worthChoosing(int frames) {
-    return byTrial && followed >= MOST && trials != null && trials.contested() && frames >= 2 * chosenAt;
+    return byTrial && followed >= MOST && frames >= 2 * chosenAt && trials != null && trials.contested();
   }
 
   private synchronized void chooseAgain() {
@@ -226,7 +243,7 @@ final class KeysFollowed {
     int frames = recording.getInputRecordingBlock().frames.size();
     // before the frames followed: the search is not over because the last one begins
     if (byTrial) doing = "starting";
-    followed = Math.max(1, byTrial ? Math.min(frames, MOST) : frames);
+    followed = Math.max(1, toLookAt(byTrial, frames, followed));
     try {
       if (byTrial) {
         chosenAt = frames;
@@ -317,7 +334,7 @@ final class KeysFollowed {
 
   /** What is worth saying of it: that it is being done, or why it could not be. */
   String told() {
-    return byTrial ? toldByTrial() : following ? "following the keys" : failed;
+    return byTrial ? toldByTrial() : following.get() ? "following the keys" : failed;
   }
 
   /** What is being done now, or else what came of the last search, or how long there is to the first. */

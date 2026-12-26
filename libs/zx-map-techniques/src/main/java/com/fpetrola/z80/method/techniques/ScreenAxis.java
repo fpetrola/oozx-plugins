@@ -79,6 +79,19 @@ public final class ScreenAxis implements Technique {
   }
 
   private final Screen.Remembered remembered = new Screen.Remembered();
+  /** the only cells asked about; null when all are. */
+  private final BitSet only;
+
+  public ScreenAxis() {
+    only = null;
+  }
+
+  /** Asked only of some cells, and it says of them the same: to go over the whole memory grows with what was played -half a minute-. */
+  public ScreenAxis(int... cells) {
+    only = new BitSet(0x10000);
+    for (int cell : cells)
+      only.set(cell & 0xffff);
+  }
 
   public Decl decl() {
     return DECL;
@@ -104,6 +117,8 @@ public final class ScreenAxis implements Technique {
     Map<Integer, int[]> told = new LinkedHashMap<>();
     for (int cell = Screen.END; cell < 0x10000; cell++) {
       int[] changes = timeline.changesOf(cell);
+      if (only != null && !only.get(cell) && !holdsWhatOneAskedHolds(timeline, cell, changes))
+        continue;
       if (copies.get(cell) || changes.length < DECL.knob("changes.minimum").value() || valuesOf(changes) < DECL.knob("values.minimum").value())
         continue;
       int same = -1;
@@ -127,6 +142,11 @@ public final class ScreenAxis implements Technique {
     data.put("columns", facts.stream().filter(f -> f.type().equals("screen_column")).count());
     data.put("rows", facts.stream().filter(f -> f.type().equals("screen_row")).count());
     return Result.of(facts, data, report.toString());
+  }
+
+  /** whether it always holds what a later cell asked about holds: then that one is not offered, for this one is. */
+  private boolean holdsWhatOneAskedHolds(Timeline timeline, int cell, int[] changes) {
+    return only.stream().anyMatch(asked -> asked > cell && Arrays.equals(timeline.changesOf(asked), changes));
   }
 
   /**

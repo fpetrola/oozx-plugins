@@ -61,7 +61,7 @@ public final class CoordinatesScenario implements Scenario {
   public void declare(Setup setup) {
     if (told != null) {
       setup.phase(2, "what is a copy of the screen, and when all of it is drawn").with(new ScreenCopies()).with(new Redraws()).and()
-          .phase(4, "what the screen follows").with(new ScreenAxis()).and()
+          .phase(4, "what the screen follows").with(new ScreenAxis(told.cells())).and()
           .phase(7, "the player").with(told).and()
           .phase(8, "the room").with(new RoomCell()).and()
           .fixedPoint(6, "each phase reads the one before off the previous round's board")
