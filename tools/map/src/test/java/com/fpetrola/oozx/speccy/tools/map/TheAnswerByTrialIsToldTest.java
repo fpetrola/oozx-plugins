@@ -290,4 +290,11 @@ class TheAnswerByTrialIsToldTest {
     nothing.outOfMemory(0, 3000);
     assertEquals("not enough memory to follow the keys through 3000 frames", nothing.told());
   }
+
+  @Test
+  void oneThatHardlyObeysTheKeysIsToCheckAndSaysSo() {
+    KeysFollowed keys = new KeysFollowed(null, true, () -> null);
+    keys.answered(new PlayerByTrial.Answer(OptionalInt.of(0xBEA7), OptionalInt.of(0xBEA8), by(1), by(1), 1, "", List.of(0xBEA7), Set.of(PlayerByTrial.Doubt.HARDLY_OBEYS), PlayerByTrial.Way.USUAL), 15000);
+    assertEquals("to check, the X hardly obeys the keys", keys.sureness());
+  }
 }

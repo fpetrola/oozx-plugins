@@ -133,11 +133,12 @@ final class KeysFollowed {
         list = !doubts.contains(PlayerByTrial.Doubt.IN_A_LIST) ? "" : ", one of a list of things alike",
         moves = !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? "" : ", chosen by how it moves",
         map = !doubts.contains(PlayerByTrial.Doubt.OWN_MAP) ? "" : ", one place in a map of its own",
+        hardly = !doubts.contains(PlayerByTrial.Doubt.HARDLY_OBEYS) ? "" : ", the X hardly obeys the keys",
         older = olderY ? ", the Y is from an earlier search" : "", search = switch (way) {
       case USUAL -> "";
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
-    }, all = search + several + moves + far + last + back + list + map + older;
+    }, all = search + several + hardly + moves + far + last + back + list + map + older;
     return all.isEmpty() ? "sure" : "to check" + all;
   }
 

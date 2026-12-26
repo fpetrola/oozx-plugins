@@ -36,7 +36,7 @@ import java.util.stream.Stream;
 /** Who keeps the player across and down, among the cells tried. Nothing here depends on the game. */
 final class PlayerChoice {
   private static final double X_REACH = 24, X_PLAYER = .7, X_PURITY = .15;
-  /** another candidate that obeys the keys this much more leaves the X unknown. */
+  /** another candidate that obeys the keys this much more leaves the X unknown, and is not left out by how it moves; one that obeys less than this is in doubt. */
   private static final double MARGIN = .3;
   private static final double Y_REACH = 12, Y_PLAYER = .7, Y_PURITY = .35;
   static final int FAR = 64;
@@ -92,10 +92,19 @@ final class PlayerChoice {
     return (cell.role() == Role.X || cell.role() == Role.BOTH) && cell.reach() >= X_REACH && cell.player() >= X_PLAYER && cell.purity() >= X_PURITY;
   }
 
-  /** Of two or more, only those that move as a person moves them, when some does. */
+  /** Of two or more, only those that move as a person moves them, when some does; all, when one of the others obeys the keys much more than any of those. */
   private static List<Tried> asAPerson(List<Tried> cells, Set<Integer> people) {
     List<Tried> moved = cells.size() < 2 ? List.of() : cells.stream().filter(cell -> people.contains(cell.cell())).toList();
-    return moved.isEmpty() ? cells : moved;
+    return moved.isEmpty() || mostObeys(cells) - mostObeys(moved) >= MARGIN ? cells : moved;
+  }
+
+  private static double mostObeys(List<Tried> cells) {
+    return cells.stream().mapToDouble(PlayerChoice::obeys).max().orElse(0);
+  }
+
+  /** Whether the cell, by the last of these passes that tried it, does something else so seldom when the keys are let go that it may not be the player's. */
+  static boolean hardlyObeys(int address, Collection<CellTrials.Pass> passes) {
+    return passes.stream().flatMap(pass -> pass.cells().stream()).filter(cell -> cell.cell() == address).reduce((before, last) -> last).filter(cell -> obeys(cell) < MARGIN).isPresent();
   }
 
   /** Whether there are two or more to choose from, for the X or for the Y. */

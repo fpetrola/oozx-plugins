@@ -70,6 +70,7 @@ public final class Trials {
     if (said.ofTheY() != null) doubts.add(said.ofTheY());
     if (said.ofItsOwnMap()) doubts.add(Doubt.OWN_MAP);
     if (!Objects.equals(said.x(), without.x()) || !Objects.equals(said.y(), without.y())) doubts.add(Doubt.BY_ITS_MOVES);
+    if (said.x() != null && PlayerChoice.hardlyObeys(said.x(), passes.values())) doubts.add(Doubt.HARDLY_OBEYS);
     List<Integer> passed = List.copyOf(PlayerChoice.passed(passes.values()));
     CellTrials.Tried far = said.x() == null || said.y() != null ? null : PlayerChoice.farY(said.x(), passes.values(), cells);
     if (far != null) {

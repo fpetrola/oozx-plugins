@@ -79,6 +79,8 @@ public final class PlayerByTrial {
     IN_A_LIST,
     /** several passed, and how they move over the whole game chose others than the trial alone. */
     BY_ITS_MOVES,
+    /** letting go of the keys seldom changes what the X does: it may be an enemy that is drawn to the player. */
+    HARDLY_OBEYS,
     /** X and Y are one place in a map that is not as wide as the screen, or whose rows are higher: it is not read as the others are. */
     OWN_MAP
   }
@@ -198,9 +200,18 @@ public final class PlayerByTrial {
   private Set<Integer> moving() {
     if (people == null && passes.values().stream().anyMatch(PlayerChoice::contested)) {
       doing.accept("looking at how the cells move");
-      people = asAPerson.get();
+      people = orNobody(asAPerson);
     }
     return people == null ? Set.of() : people;
+  }
+
+  /** None when there is no memory to tell it: what was tried is chosen from without it, and not lost. */
+  static Set<Integer> orNobody(Supplier<Set<Integer>> asAPerson) {
+    try {
+      return asAPerson.get();
+    } catch (OutOfMemoryError tooLong) {
+      return Set.of();
+    }
   }
 
   private KeyedCell.Moved follow(boolean byLaps, int[] labelled) {

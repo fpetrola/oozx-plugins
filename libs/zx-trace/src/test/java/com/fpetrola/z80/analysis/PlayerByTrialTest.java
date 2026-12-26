@@ -463,6 +463,34 @@ class PlayerByTrialTest {
     assertTrue(trials.choose(Set.of(0x1234)).sure());
   }
 
+  /** The Snowman's: where the player was moves as a person moves it, and where he is was taken for one of a table; but this one obeys the keys twice as much. */
+  @Test
+  void howTheyMoveDoesNotLeaveOutOneThatObeysTheKeysMuchMore() {
+    Trials trials = trials(x(0x6FB7, .46, 10), cell(0x6FB4, Role.Y), x(0x6FB3, .34, 20));
+    assertEquals("6FB3 6FB4", chosen(trials, 0x6FB7));
+    Trials alike = trials(x(0xBA02, .3, 19), x(0xBA00, .28, 13));
+    assertEquals("BA00 0000 by its moves", chosen(alike, 0xBA00), "Kong's: not by so little");
+  }
+
+  /** Comando Quatro's: the only one that passed, though it did something else in 2 of the 24 moments the keys were let go. */
+  @Test
+  void oneThatHardlyObeysTheKeysIsNeverSure() {
+    PlayerByTrial.Answer hardly = trials(x(0xBEA7, .88, 2), cell(0xBEA8, Role.Y)).choose(Set.of());
+    assertEquals(0xBEA7, hardly.x().getAsInt());
+    assertEquals(Set.of(PlayerByTrial.Doubt.HARDLY_OBEYS), hardly.doubts());
+    assertFalse(hardly.sure());
+    assertTrue(trials(x(0xBEA7, .88, 8), cell(0xBEA8, Role.Y)).choose(Set.of()).sure());
+  }
+
+  /** Brick Rick's: there was no memory to play it whole, and the answer already found was lost with it. */
+  @Test
+  void withNoMemoryToTellHowTheyMoveItIsChosenWithoutIt() {
+    assertEquals(Set.of(), PlayerByTrial.orNobody(() -> {
+      throw new OutOfMemoryError("Java heap space");
+    }));
+    assertEquals(Set.of(0x8000), PlayerByTrial.orNobody(() -> Set.of(0x8000)));
+  }
+
   @Test
   void ofSeveralYsTheOneThatMovesAsAPersonIsTakenThoughAnotherIsNearer() {
     Trials trials = trials(x(0x8000, .9, 20), cell(0x8001, Role.Y), cell(0x8010, Role.Y));
