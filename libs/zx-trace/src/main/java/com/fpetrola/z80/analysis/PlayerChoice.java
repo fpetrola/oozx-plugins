@@ -57,10 +57,10 @@ final class PlayerChoice {
   record Pair(Tried x, Tried y, int size, String note) {
   }
 
-  /** What a pass says: the cells, null when not known; and whether the X is one of a list. */
-  record Said(Integer x, Integer y, String note, boolean inAList) {
+  /** What a pass says: the cells, null when not known; and whether the X is one of a list, or X and Y one place in a map that is not the screen's. */
+  record Said(Integer x, Integer y, String note, boolean inAList, boolean ofItsOwnMap) {
     Said(Integer x, Integer y, String note) {
-      this(x, y, note, false);
+      this(x, y, note, false, false);
     }
   }
 
@@ -219,6 +219,19 @@ final class PlayerChoice {
     return own.size() == 1 ? own.get(0) : null;
   }
 
+  /**
+   * The Y when no cell passed as one, nor far: of those near that move the player down the screen and obey the keys, the one that
+   * does it best. Each is judged by the last pass that tried it. Null when there is none, or when one near does pass.
+   */
+  static Tried lastY(int xCell, Collection<CellTrials.Pass> passes) {
+    Map<Integer, Tried> last = new LinkedHashMap<>();
+    passes.forEach(pass -> pass.cells().forEach(cell -> last.put(cell.cell(), cell)));
+    List<Tried> near = last.values().stream().filter(cell -> cell.role() == Role.Y && cell.cell() != xCell && Math.abs(cell.cell() - xCell) <= FAR).toList();
+    if (near.stream().anyMatch(PlayerChoice::passesAsY))
+      return null;
+    return near.stream().filter(cell -> cell.player() >= BESIDE_PLAYER && cell.obeys() >= 1).max(Comparator.comparingDouble(cell -> cell.player() * cell.purity())).orElse(null);
+  }
+
   /** The keys that take the X one way or the other, though only one way was seen; when none does it surely, all that moved it. */
   private static long keysOf(KeyedCell x) {
     if (x == null)
@@ -254,7 +267,11 @@ final class PlayerChoice {
       return new Said(null, null, x.note);
     Pair pair = pair(pass.cells(), x.cell, cell -> exact(pass.changes(), cell), people);
     String list = pair.size == 0 ? "" : "lista de fichas de " + pair.size + " bytes: el lugar puede cambiar";
-    return new Said(pair.x.cell(), pair.y == null ? null : pair.y.cell(), Stream.of(pair.note, list).filter(text -> !text.isEmpty()).collect(Collectors.joining("; ")), pair.size != 0);
+    CellTrials.Grid grid = pair.y == pair.x ? pass.grids().get(pair.x.cell()) : null;
+    if (grid != null && grid.parts() != null)
+      return new Said(grid.parts().column(), grid.parts().row(), String.format("la columna y la fila de %04X, un lugar en un mapa de %d columnas", pair.x.cell(), grid.width()), pair.size != 0, false);
+    String map = grid == null ? "" : "es un lugar en un mapa de " + grid.width() + " columnas" + (Math.abs(grid.height()) == 8 ? "" : " y filas de " + Math.abs(grid.height()) + " pixeles");
+    return new Said(pair.x.cell(), pair.y == null ? null : pair.y.cell(), Stream.of(pair.note, map, list).filter(text -> !text.isEmpty()).collect(Collectors.joining("; ")), pair.size != 0, grid != null);
   }
 
   /** @param pass what pass 1, 2 or 3 -the one with more moments- says; null when it was not made or had nothing to try */

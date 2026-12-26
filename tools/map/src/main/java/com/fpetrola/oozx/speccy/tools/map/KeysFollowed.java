@@ -26,6 +26,7 @@ import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.DrawnAt;
+import com.fpetrola.z80.method.techniques.PlaceInAMap;
 import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.HumanMoves;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
@@ -99,6 +100,7 @@ final class KeysFollowed {
   private volatile Set<PlayerByTrial.Doubt> doubts = Set.of();
   private volatile PlayerByTrial.Way way = PlayerByTrial.Way.USUAL;
   private volatile DrawnAt across = DrawnAt.UNKNOWN, down = DrawnAt.UNKNOWN;
+  private volatile PlaceInAMap place;
   private volatile String doing = "", said = "";
 
   /** The old way. */
@@ -126,14 +128,26 @@ final class KeysFollowed {
   String sureness() {
     if (passed.isEmpty()) return "";
     String several = passed.size() == 1 ? "" : ", " + passed.size() + " cells passed: " + hex(passed), far = !doubts.contains(PlayerByTrial.Doubt.FAR_Y) ? "" : ", the Y is far from the X",
+        last = !lastResort() ? "" : ", the Y is a last resort",
         list = !doubts.contains(PlayerByTrial.Doubt.IN_A_LIST) ? "" : ", one of a list of things alike",
         moves = !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? "" : ", chosen by how it moves",
+        map = !doubts.contains(PlayerByTrial.Doubt.OWN_MAP) ? "" : ", one place in a map of its own",
         older = olderY ? ", the Y is from an earlier search" : "", search = switch (way) {
       case USUAL -> "";
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
-    }, all = search + several + moves + far + list + older;
+    }, all = search + several + moves + far + last + list + map + older;
     return all.isEmpty() ? "sure" : "to check" + all;
+  }
+
+  /** Whether the cells said are one place in a map that is not the screen's: they are right, and no line of the screen reads them: see {@link #place}. */
+  boolean inAMapOfItsOwn() {
+    return doubts.contains(PlayerByTrial.Doubt.OWN_MAP);
+  }
+
+  /** How the place in a map of its own is read; null when there is none, or it does not agree with where the player was seen. */
+  PlaceInAMap place() {
+    return place;
   }
 
   /** By trial, the pixels the player moves for each unit of the X and of the Y; 0 what is not known. */
@@ -168,6 +182,11 @@ final class KeysFollowed {
   /** Whether nothing more is to be searched by trial: the most frames there are to look at were, and the last search is over. */
   boolean finished() {
     return finished(followed, following.get() || !doing.isEmpty());
+  }
+
+  /** Whether a search is being done now. */
+  boolean searching() {
+    return following.get();
   }
 
   static boolean finished(int followed, boolean searching) {
@@ -277,7 +296,11 @@ final class KeysFollowed {
    * had, and another X counts only when it comes with its own, or when how the cells move chose it and not the one before.
    */
   void answered(PlayerByTrial.Answer answer, int frames) {
-    Player before = player, found = answer.x().isEmpty() ? null : new Player(answer.x().getAsInt(), answer.y());
+    Player before = player;
+    if (before != null && answer.y().isPresent() && answer.doubts().contains(PlayerByTrial.Doubt.LAST_RESORT)
+        && (before.x() == answer.x().getAsInt() ? before.y().isPresent() && !lastResort() : !answer.doubts().contains(PlayerByTrial.Doubt.BY_ITS_MOVES)))
+      answer = withoutItsY(answer);
+    Player found = answer.x().isEmpty() ? null : new Player(answer.x().getAsInt(), answer.y());
     said = (found == null ? "not known in " + frames + " frames"
         : hex(List.of(found.x())) + (found.y().isEmpty() ? ", the Y not known" : " and " + hex(List.of(found.y().getAsInt()))) + " in " + frames + " frames")
         + (answer.note().isEmpty() ? "" : ": " + answer.note());
@@ -296,16 +319,30 @@ final class KeysFollowed {
       }
       passed = answer.passed();
       across = answer.across();
+      place = answer.place() == null ? null : PlaceInAMap.of(answer.place());
       if (!keepsY) down = answer.down();
       boolean farY = (keepsY ? doubts : answer.doubts()).contains(PlayerByTrial.Doubt.FAR_Y);
       EnumSet<PlayerByTrial.Doubt> now = EnumSet.noneOf(PlayerByTrial.Doubt.class);
       now.addAll(answer.doubts());
       if (farY) now.add(PlayerByTrial.Doubt.FAR_Y);
+      if (keepsY && lastResort()) now.add(PlayerByTrial.Doubt.LAST_RESORT);
       doubts = now;
       olderY = keepsY;
       way = answer.way();
     }
     answered(found);
+  }
+
+  /** The same X alone: a Y of last resort takes the place of none that passed, nor makes another X count. */
+  private static PlayerByTrial.Answer withoutItsY(PlayerByTrial.Answer answer) {
+    EnumSet<PlayerByTrial.Doubt> doubts = EnumSet.copyOf(answer.doubts());
+    doubts.remove(PlayerByTrial.Doubt.LAST_RESORT);
+    return new PlayerByTrial.Answer(answer.x(), OptionalInt.empty(), answer.across(), DrawnAt.UNKNOWN, answer.pass(), "sin Y", answer.passed(), doubts, answer.way());
+  }
+
+  /** Whether no Y passed, and the one there is was the nearest to it. */
+  boolean lastResort() {
+    return doubts.contains(PlayerByTrial.Doubt.LAST_RESORT);
   }
 
   /** Whether following was done to the end, at some time, and said no player. */

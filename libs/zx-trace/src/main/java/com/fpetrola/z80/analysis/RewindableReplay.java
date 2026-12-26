@@ -90,7 +90,7 @@ final class RewindableReplay implements IO {
   private final int[] writes = new int[0x10000];
   /** what is owed to a cell: added as soon as the game writes it, as if it had written another value; -1 when nothing is. */
   private int owedTo = -1, owed, owedWrites;
-  private boolean owedWritten;
+  private boolean owedWritten, owedToAWord;
 
   RewindableReplay(RzxFile recording, RecordingStart start, int upTo, BooleanSupplier goOn) {
     this.goOn = goOn;
@@ -139,8 +139,20 @@ final class RewindableReplay implements IO {
     data[cell] = data[cell] + sum & 0xff;
   }
 
-  /** Adds to the cell right after the game next writes it. */
-  void addOnceWritten(int cell, int sum) {
+  /** The same to the cell and the one after it, that is its high byte. */
+  void addToWord(int cell, int sum) {
+    addToWord(data, cell, sum);
+  }
+
+  static void addToWord(int[] memory, int cell, int sum) {
+    int word = (memory[cell] & 0xff | (memory[cell + 1] & 0xff) << 8) + sum;
+    memory[cell] = word & 0xff;
+    memory[cell + 1] = word >> 8 & 0xff;
+  }
+
+  /** Adds to the cell -or to the word it is the low byte of- right after the game next writes it. */
+  void addOnceWritten(int cell, int sum, boolean word) {
+    owedToAWord = word;
     owedTo = cell;
     owed = sum;
     owedWrites = writes[cell];
@@ -159,7 +171,10 @@ final class RewindableReplay implements IO {
   private void step() {
     cpu.execute();
     if (owedWritten) {
-      data[owedTo] = data[owedTo] + owed & 0xff;
+      if (owedToAWord)
+        addToWord(owedTo, owed);
+      else
+        add(owedTo, owed);
       writes[owedTo] = owedWrites;
       owedTo = -1;
       owedWritten = false;

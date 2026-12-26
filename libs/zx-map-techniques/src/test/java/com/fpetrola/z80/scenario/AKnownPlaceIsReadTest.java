@@ -108,7 +108,7 @@ class AKnownPlaceIsReadTest {
     assertArrayEquals(blind.box(80, 50), seen.box(80, 50));
   }
 
-  private static final Store QUIET = new Store() {
+  static final Store QUIET = new Store() {
     public void intermediates(int round, Blackboard board) {
     }
 

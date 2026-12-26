@@ -119,6 +119,8 @@ public final class PlayerPosition implements Technique {
     List<Fact> xs = board.ofType("player_x"), ys = board.ofType("player_y");
     if (xs.isEmpty() || ys.isEmpty())
       return null;
+    if (xs.get(0).proof().evidence().get(PlaceInAMap.class.getSimpleName()) instanceof PlaceInAMap place)
+      return place;
     int xCell = xs.get(0).lo(), yCell = ys.get(0).lo();
     Line column = lineOf(board, "screen_column", xCell), row = lineOf(board, "screen_row", yCell);
     return new Kept() {

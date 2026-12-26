@@ -20,6 +20,7 @@ package com.fpetrola.z80.analysis;
 import com.fpetrola.oozx.rzx.RecordingStart;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.method.DrawnAt;
+import com.fpetrola.z80.method.DrawnInAMap;
 
 import java.util.Arrays;
 import java.util.List;
@@ -51,8 +52,13 @@ public final class PlayerByTrial {
    * @param passed  every cell that passed the trial as X: one alone is a sure answer
    * @param doubts  why it is not sure, though one passed alone
    * @param way     the search it came from: only the usual one gives a sure answer
+   * @param place   where the player was seen drawn when X and Y are one place in a map of the game's own; null when they are not
    */
-  public record Answer(OptionalInt x, OptionalInt y, DrawnAt across, DrawnAt down, int pass, String note, List<Integer> passed, Set<Doubt> doubts, Way way) {
+  public record Answer(OptionalInt x, OptionalInt y, DrawnAt across, DrawnAt down, int pass, String note, List<Integer> passed, Set<Doubt> doubts, Way way, DrawnInAMap place) {
+    public Answer(OptionalInt x, OptionalInt y, DrawnAt across, DrawnAt down, int pass, String note, List<Integer> passed, Set<Doubt> doubts, Way way) {
+      this(x, y, across, down, pass, note, passed, doubts, way, null);
+    }
+
     public Answer(OptionalInt x, OptionalInt y, DrawnAt across, DrawnAt down, int pass, String note, List<Integer> passed) {
       this(x, y, across, down, pass, note, passed, Set.of(), Way.USUAL);
     }
@@ -65,10 +71,14 @@ public final class PlayerByTrial {
   public enum Doubt {
     /** the Y is one far from the X, taken as the last resort. */
     FAR_Y,
+    /** no Y passed: the one near the X that comes closest to it. */
+    LAST_RESORT,
     /** the X is one of a list of things alike, and the player may be another of them. */
     IN_A_LIST,
     /** several passed, and how they move over the whole game chose others than the trial alone. */
-    BY_ITS_MOVES
+    BY_ITS_MOVES,
+    /** X and Y are one place in a map that is not as wide as the screen, or whose rows are higher: it is not read as the others are. */
+    OWN_MAP
   }
 
   /** The searches, in the order they are made: each only when the ones before gave no X. */
@@ -213,7 +223,7 @@ public final class PlayerByTrial {
 
   private void make(int pass, int[] cells, int moments) {
     if (cells.length > 0) {
-      CellTrials.Pass tried = CellTrials.of(recording, start, frames, cells, moments, goOn, what -> doing.accept("pass " + pass + way.told + ", " + what));
+      CellTrials.Pass tried = CellTrials.of(recording, start, frames, cells, this.cells.stream().mapToInt(KeyedCell::address).toArray(), moments, goOn, what -> doing.accept("pass " + pass + way.told + ", " + what));
       passes.put(pass, tried);
       watcher.tried(way, pass, this.cells.size(), tried);
     }

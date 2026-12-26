@@ -20,6 +20,7 @@ package com.fpetrola.z80.analysis;
 import com.fpetrola.oozx.rzx.RecordingStart;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.method.DrawnAt;
+import com.fpetrola.z80.method.DrawnInAMap;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,9 +34,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
+import java.util.function.IntUnaryOperator;
 
 /**
  * What each cell does, by changing it. The recording is played once, kept every so many frames; from there it is taken back to
@@ -54,15 +58,31 @@ final class CellTrials {
   record Change(int cell, int frame, int sum, List<ScreenShift> shifts) {
   }
 
-  /** All that was tried in a pass, and where the drawing each cell moves was. */
-  record Pass(List<Tried> cells, List<Change> changes, Map<Integer, DrawnAt> drawn) {
+  /** The cells that keep apart the column and the row of a place in a map. */
+  record Parts(int column, int row) {
+  }
+
+  /** The map a cell is a place in, when it is not the screen's own of 32 columns by lines of 8: how many cells a row has and the pixels it is high; {@code parts} null when they are not kept apart. */
+  record Grid(int width, int height, Parts parts) {
+  }
+
+  /** All that was tried in a pass, where the drawing each cell moves was, and the maps of those that are a place in one, with where the drawing was in it. */
+  record Pass(List<Tried> cells, List<Change> changes, Map<Integer, DrawnAt> drawn, Map<Integer, Grid> grids, Map<Integer, DrawnInAMap> places) {
+    Pass(List<Tried> cells, List<Change> changes, Map<Integer, DrawnAt> drawn, Map<Integer, Grid> grids) {
+      this(cells, changes, drawn, grids, Map.of());
+    }
+
     Pass(List<Tried> cells, List<Change> changes) {
-      this(cells, changes, Map.of());
+      this(cells, changes, Map.of(), Map.of());
     }
   }
 
   /** The drawing a change moved, where it was without the change and what the cell held then; {@code unit}: the pixels moved for each unit added. */
   record Sight(double unit, boolean across, int value, int from, int size) {
+  }
+
+  /** A sight, and the frame it was in. */
+  private record Shown(Sight sight, int frame) {
   }
 
   record Vote(Role role, int total) {
@@ -82,6 +102,8 @@ final class CellTrials {
   private static final int EVERY = 25, ON = 24, NEIGHBOURS = 4;
   /** how many it takes to say where a drawing is. */
   private static final int SIGHTS = 3;
+  /** how many times a step has to be seen each way to be taken for a row. */
+  private static final int ROWS_SEEN = 3;
   private static final int[] LOOK_AT = {2, 4, 6, 8, 12, 16, 20, 24}, SUMS = {1, 4, 8, -8}, A_ROW = {32, -32};
 
   /** Played on from a moment: the screen in each frame of {@link #LOOK_AT}, and the cells frame by frame. */
@@ -100,20 +122,31 @@ final class CellTrials {
   private final Map<Integer, Run> asPlayed = new HashMap<>(), withoutKeys = new HashMap<>();
   private final List<Change> changes = new ArrayList<>();
   private final Map<Integer, List<Sight>> sights = new HashMap<>();
+  private final Map<Integer, List<Shown>> shown = new HashMap<>();
+  /** the cells only looked at as it was played, to find which keep a column or a row; what each held in each frame. */
+  private final int[] beside;
+  private final byte[][] besideHeld;
+  private final Map<Integer, int[]> rowSteps = new HashMap<>();
   private int last;
 
-  private CellTrials(RzxFile recording, RecordingStart start, int upTo, int[] cells, int moments, BooleanSupplier goOn) {
+  private CellTrials(RzxFile recording, RecordingStart start, int upTo, int[] cells, int[] beside, int moments, BooleanSupplier goOn) {
     replay = new RewindableReplay(recording, start, upTo, goOn);
     asked = cells.length;
     this.cells = withNeighbours(cells);
     this.moments = moments;
     frames = Math.min(upTo, replay.frames() - 1);
     values = new int[frames + 1][];
+    this.beside = Arrays.stream(beside).filter(cell -> Arrays.stream(this.cells).noneMatch(each -> each == cell)).distinct().toArray();
+    besideHeld = new byte[frames + 1][];
   }
 
-  /** Tries the cells, and those next to one that turns out to move the player across, in case the other axis was not among them. */
-  static Pass of(RzxFile recording, RecordingStart start, int frames, int[] cells, int moments, BooleanSupplier goOn, Consumer<String> doing) {
-    CellTrials trials = new CellTrials(recording, start, frames, cells, moments, goOn);
+  /**
+   * Tries the cells, and those next to one that turns out to move the player across, in case the other axis was not among them.
+   *
+   * @param beside others that may keep the column or the row of a place, that are not tried
+   */
+  static Pass of(RzxFile recording, RecordingStart start, int frames, int[] cells, int[] beside, int moments, BooleanSupplier goOn, Consumer<String> doing) {
+    CellTrials trials = new CellTrials(recording, start, frames, cells, beside, moments, goOn);
     trials.play();
     return trials.all(doing);
   }
@@ -121,6 +154,9 @@ final class CellTrials {
   private void play() {
     for (int f = 1; f <= frames && replay.playTo(f); f++) {
       values[f] = held();
+      besideHeld[f] = new byte[beside.length];
+      for (int k = 0; k < beside.length; k++)
+        besideHeld[f][k] = (byte) replay.read(beside[k]);
       last = f;
       if (f % EVERY == 0)
         kept.add(replay.moment());
@@ -146,8 +182,201 @@ final class CellTrials {
           }
     doing.accept("letting go of the keys");
     int letGo[] = keysHeld(), obeys[] = obey(letGo);
+    Map<Integer, Grid> grids = grids(results);
+    Map<Integer, DrawnAt> drawn = drawn(results);
+    for (Result result : results) {
+      Grid grid = grids.get(cells[result.k]);
+      if (grid != null && grid.parts != null) {
+        drawn.putIfAbsent(grid.parts.column, drawnBy(true, 8, seen(result.k, true, 8, f -> heldAt(grid.parts.column, f))));
+        drawn.putIfAbsent(grid.parts.row, drawnBy(false, grid.height, seen(result.k, false, grid.height / (double) grid.width, f -> heldAt(grid.parts.row, f))));
+      }
+    }
     return new Pass(results.stream().map(it -> new Tried(cells[it.k], it.vote.role, it.vote.total, it.unit, it.player < 0 ? -1 : rounded("%.2f", it.player),
-        rounded("%.0f", distinct(it.k) * Math.abs(it.unit)), rounded("%.2f", it.purity), obeys[it.k], letGo.length)).toList(), changes, drawn(results));
+        rounded("%.0f", distinct(it.k) * Math.abs(it.unit)), rounded("%.2f", it.purity), obeys[it.k], letGo.length)).toList(), changes, drawn, grids, places(results, grids));
+  }
+
+  private Map<Integer, DrawnInAMap> places(List<Result> results, Map<Integer, Grid> grids) {
+    Map<Integer, DrawnInAMap> places = new HashMap<>();
+    for (Result result : results) {
+      Grid grid = grids.get(cells[result.k]);
+      if (grid == null || grid.parts != null)
+        continue;
+      int[] held = words(result.k);
+      places.put(cells[result.k], new DrawnInAMap(cells[result.k], isAWord(heldBy(result.k), highOf(result.k)), grid.width, grid.height,
+          seen(result.k, true, 8, f -> held[f - 1]), seen(result.k, false, grid.height / (double) grid.width, f -> held[f - 1])));
+    }
+    return places;
+  }
+
+  /** Where the drawing was by the sights of a cell moving it that way by that unit, and what was held in those frames. */
+  private List<DrawnInAMap.Seen> seen(int k, boolean across, double unit, IntUnaryOperator held) {
+    return shown.getOrDefault(k, List.of()).stream().filter(it -> it.sight.across == across && it.sight.unit == unit)
+        .map(it -> new DrawnInAMap.Seen(held.applyAsInt(it.frame), it.sight.from, it.sight.size)).toList();
+  }
+
+  /** Where it is drawn by the column or the row kept apart, though those were not the ones changed. */
+  private static DrawnAt drawnBy(boolean across, int unit, List<DrawnInAMap.Seen> seen) {
+    return drawnAt(unit, across, seen.stream().map(it -> new Sight(unit, across, it.held(), it.from(), it.size())).toList());
+  }
+
+  /** What a cell tried or looked at held in that frame, as it was played. */
+  private int heldAt(int cell, int frame) {
+    int k = indexOf(cell);
+    if (k >= 0)
+      return values[frame][k];
+    for (int other = 0; other < beside.length; other++)
+      if (beside[other] == cell)
+        return besideHeld[frame][other] & 0xff;
+    throw new IllegalArgumentException(String.format("%04X is not looked at", cell));
+  }
+
+  private int indexOf(int cell) {
+    for (int k = 0; k < cells.length; k++)
+      if (cells[k] == cell)
+        return k;
+    return -1;
+  }
+
+  private Map<Integer, Grid> grids(List<Result> results) {
+    Map<Integer, Grid> grids = new HashMap<>();
+    for (Result result : results)
+      if (result.vote.role == Role.BOTH && result.row.width != 0 && !(result.row.width == A_ROW[0] && result.row.height == A_ROW[0] / 4)) {
+        Map<Integer, int[]> held = new TreeMap<>();
+        for (int k = 0; k < cells.length; k++)
+          held.put(cells[k], heldBy(k));
+        for (int k = 0; k < beside.length; k++) {
+          int[] its = new int[last];
+          for (int f = 1; f <= last; f++)
+            its[f - 1] = besideHeld[f][k] & 0xff;
+          held.put(beside[k], its);
+        }
+        grids.put(cells[result.k], new Grid(result.row.width, result.row.height, parts(cells[result.k], words(result.k), result.row.width, held)));
+      }
+    return grids;
+  }
+
+  private int[] heldBy(int k) {
+    int[] held = new int[last];
+    for (int f = 1; f <= last; f++)
+      held[f - 1] = values[f][k];
+    return held;
+  }
+
+  /** What the cell held in each frame, with its high byte when it has one. */
+  private int[] words(int k) {
+    int[] low = heldBy(k), high = highOf(k);
+    if (isAWord(low, high))
+      for (int f = 0; f < low.length; f++)
+        low[f] |= high[f] << 8;
+    return low;
+  }
+
+  /** What the byte after held; all 0 at the end of the memory. */
+  private int[] highOf(int k) {
+    int after = indexOf(cells[k] + 1);
+    return after < 0 ? new int[last] : heldBy(after);
+  }
+
+  // ---------------- a place in a map of its own ----------------
+
+  /** Whether the byte after goes as the high one of the same number: it changes only as this one does, and mostly by a carry. */
+  static boolean isAWord(int[] low, int[] high) {
+    int changes = 0, together = 0, near = 0;
+    for (int f = 1; f < low.length; f++)
+      if (high[f] != high[f - 1]) {
+        changes++;
+        if (low[f] != low[f - 1])
+          together++;
+        if (low[f] != low[f - 1] && Math.abs((short) ((high[f] << 8 | low[f]) - (high[f - 1] << 8 | low[f - 1]))) < 128)
+          near++;
+      }
+    return changes > 0 && together >= .9 * changes && 2 * near > changes;
+  }
+
+  /**
+   * What the game adds and takes away the most to go a row down or up: the steps of more than one repeated the most both ways, at
+   * least {@link #ROWS_SEEN} times each; a second one when it is repeated half as much -a row and a column at once is seldom less-.
+   */
+  static int[] rowSteps(int[] low, int[] high) {
+    boolean word = isAWord(low, high);
+    Map<Integer, int[]> times = new TreeMap<>();
+    for (int f = 1; f < low.length; f++) {
+      int step = word ? (short) ((high[f] << 8 | low[f]) - (high[f - 1] << 8 | low[f - 1])) : (byte) (low[f] - low[f - 1]);
+      if (Math.abs(step) > 1 && Math.abs(step) < 128)
+        times.computeIfAbsent(Math.abs(step), each -> new int[2])[step > 0 ? 0 : 1]++;
+    }
+    List<Integer> steps = times.keySet().stream().filter(step -> bothWays(times.get(step)) >= ROWS_SEEN).sorted(Comparator.comparingInt(step -> -bothWays(times.get(step)))).toList();
+    return steps.stream().limit(2).filter(step -> 2 * bothWays(times.get(step)) >= bothWays(times.get(steps.get(0)))).mapToInt(step -> step).toArray();
+  }
+
+  private static int bothWays(int[] times) {
+    return Math.min(times[0], times[1]);
+  }
+
+  /**
+   * How many pixels down a row added takes the drawing, by what adding it and taking it away did: the same twice or more, with
+   * nothing aside; 0 when it is no row. The outcomes: of the sum and of the same taken away.
+   */
+  static int heightOfARow(int width, List<Outcome> outcomes) {
+    Map<Integer, Integer> times = new TreeMap<>();
+    for (int i = 0; i < outcomes.size(); i++)
+      for (Seen seen : outcomes.get(i).seen)
+        if (seen.dx == 0 && seen.dy != 0)
+          times.merge(i == 0 ? seen.dy : -seen.dy, 1, Integer::sum);
+    int most = times.values().stream().mapToInt(n -> n).max().orElse(0);
+    List<Integer> heights = times.keySet().stream().filter(height -> times.get(height) == most).toList();
+    return most >= 2 && heights.size() == 1 ? heights.get(0) : 0;
+  }
+
+  /** The vote with the moments a row of its own was seen; when those are too few to be both, the vote without them: an X is not lost for it. */
+  static Vote withRows(List<Role> votes) {
+    Vote vote = majority(votes);
+    return vote.role == Role.BOTH ? vote : majority(votes.stream().map(role -> role == Role.BOTH ? Role.X : role).toList());
+  }
+
+  /**
+   * The two cells that add up to the place in nearly every frame -place = column + width * row, and something that does not
+   * change-; the nearest to it of those that hold the same. Null when there are none.
+   */
+  static Parts parts(int cell, int[] place, int width, Map<Integer, int[]> held) {
+    List<Integer> columns = new ArrayList<>(), rows = new ArrayList<>();
+    held.forEach((other, its) -> {
+      if (other == cell)
+        return;
+      if (goesWith(place, its, 1))
+        columns.add(other);
+      if (goesWith(place, its, width))
+        rows.add(other);
+    });
+    Comparator<Integer> nearest = Comparator.comparingInt(other -> Math.abs(other - cell));
+    columns.sort(nearest);
+    rows.sort(nearest);
+    for (int column : columns)
+      for (int row : rows)
+        if (column != row && addsUp(place, held.get(column), held.get(row), width))
+          return new Parts(column, row);
+    return null;
+  }
+
+  /** Whether the other goes one up or down as the place goes that much, nearly always. */
+  private static boolean goesWith(int[] place, int[] other, int step) {
+    int times = 0, together = 0;
+    for (int f = 1; f < place.length; f++) {
+      int moved = place[f] - place[f - 1];
+      if (Math.abs(moved) == step) {
+        times++;
+        if ((byte) (other[f] - other[f - 1]) == Integer.signum(moved))
+          together++;
+      }
+    }
+    return times >= ROWS_SEEN && together >= .8 * times;
+  }
+
+  private static boolean addsUp(int[] place, int[] column, int[] row, int width) {
+    Map<Integer, Integer> rest = new HashMap<>();
+    for (int f = 0; f < place.length; f++)
+      rest.merge(place[f] - column[f] - width * row[f] & 0xffff, 1, Integer::sum);
+    return Collections.max(rest.values()) >= .9 * place.length;
   }
 
   private Map<Integer, DrawnAt> drawn(List<Result> results) {
@@ -195,7 +424,11 @@ final class CellTrials {
 
   // ---------------- one cell ----------------
 
-  private record Result(int k, Vote vote, double unit, double player, double reach, double purity) {
+  /** The row a cell was seen to go by when it is a place in a map; 0 when none was. */
+  private record Row(int width, int height) {
+  }
+
+  private record Result(int k, Vote vote, double unit, double player, double reach, double purity, Row row) {
     private boolean moves() {
       return vote.role == Role.X || vote.role == Role.Y || vote.role == Role.BOTH;
     }
@@ -220,18 +453,30 @@ final class CellTrials {
   private Result tried(int k, boolean onceWritten) {
     List<Role> votes = new ArrayList<>();
     List<AtAMoment> at = new ArrayList<>();
+    Map<Row, Integer> rows = new HashMap<>();
     for (int f : momentsOf(k)) {
       if (!prepared(f))
         continue;
       AtAMoment moment = moment(SUMS, changed(f, k, SUMS, onceWritten));
       Role role = moment.role;
       // a cell that is an address of the screen: a row added takes it 8 down, as one takes it 8 across
-      if (role == Role.X && Math.abs(moment.unit) == 8 && distinct(k) > 40 && isARow(changed(f, k, A_ROW, onceWritten)))
-        role = Role.BOTH;
+      if (role == Role.X && Math.abs(moment.unit) == 8 && distinct(k) > 40)
+        if (isARow(changed(f, k, A_ROW, onceWritten))) {
+          role = Role.BOTH;
+          rows.merge(new Row(A_ROW[0], A_ROW[0] / 4), 1, Integer::sum);
+        } else {
+          Row own = ownRow(f, k, onceWritten);
+          if (own != null) {
+            role = Role.BOTH;
+            rows.merge(own, 1, Integer::sum);
+          }
+        }
       votes.add(role);
       at.add(moment);
     }
-    Vote vote = majority(votes);
+    Vote vote = rows.keySet().stream().allMatch(row -> row.width == A_ROW[0] && row.height == A_ROW[0] / 4) ? majority(votes) : withRows(votes);
+    if (vote.role != Role.BOTH && !rows.isEmpty() && vote.equals(withRows(votes)))
+      votes.replaceAll(role -> role == Role.BOTH ? Role.X : role);
     List<Double> units = new ArrayList<>(), players = new ArrayList<>(), purities = new ArrayList<>();
     for (int i = 0; i < at.size(); i++)
       if (at.get(i).seen > 0 && (votes.get(i) == vote.role || vote.role == Role.BOTH)) {
@@ -242,7 +487,60 @@ final class CellTrials {
       }
     Collections.sort(units);
     double unit = units.isEmpty() ? 0 : units.get(units.size() / 2);
-    return new Result(k, vote, unit, players.isEmpty() ? -1 : mean(players), distinct(k) * Math.abs(unit), mean(purities));
+    Row row = rows.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(new Row(0, 0));
+    if (vote.role == Role.X && Math.abs(unit) == 8 && distinct(k) > 40) {
+      Row gone = rowWhereItGoes(k, onceWritten);
+      if (gone != null) {
+        vote = new Vote(Role.BOTH, vote.total);
+        row = gone;
+      }
+    }
+    return new Result(k, vote, unit, players.isEmpty() ? -1 : mean(players), distinct(k) * Math.abs(unit), mean(purities), row);
+  }
+
+  /**
+   * The row of a cell that walking only goes across: many games put a player that walks back on the floor, and a row added to it is
+   * gone at once. So it is added where the game itself goes from a row to another, with a key. Null when that says no row.
+   */
+  private Row rowWhereItGoes(int k, boolean onceWritten) {
+    int[] low = heldBy(k), high = highOf(k);
+    boolean word = isAWord(low, high);
+    for (int width : ownSteps(k)) {
+      List<Integer> heights = new ArrayList<>();
+      for (int f : momentsOf(f -> Math.abs(word ? (short) ((high[f] << 8 | low[f]) - (high[f - 1] << 8 | low[f - 1])) : (byte) (low[f] - low[f - 1])) == width))
+        if (prepared(f))
+          heights.add(heightOfARow(width, changed(f, k, new int[]{width, -width}, onceWritten, word)));
+      int height = agreed(heights);
+      if (height != 0)
+        return new Row(width, height);
+    }
+    return null;
+  }
+
+  /** The height that three moments or more say, and twice as many as say another; 0 when none, as is each that says nothing. */
+  static int agreed(List<Integer> heights) {
+    List<Integer> said = heights.stream().filter(height -> height != 0).toList();
+    for (int height : said) {
+      int its = Collections.frequency(said, height);
+      if (its >= 3 && its >= 2 * (said.size() - its))
+        return height;
+    }
+    return 0;
+  }
+
+  private int[] ownSteps(int k) {
+    return rowSteps.computeIfAbsent(k, each -> rowSteps(heldBy(k), highOf(k)));
+  }
+
+  /** The row the game itself goes by, when adding it takes the drawing up or down; null when not. */
+  private Row ownRow(int f, int k, boolean onceWritten) {
+    boolean word = isAWord(heldBy(k), highOf(k));
+    for (int width : ownSteps(k)) {
+      int height = heightOfARow(width, changed(f, k, new int[]{width, -width}, onceWritten, word));
+      if (height != 0)
+        return new Row(width, height);
+    }
+    return null;
   }
 
   private static double mean(List<Double> numbers) {
@@ -250,19 +548,27 @@ final class CellTrials {
   }
 
   private List<Outcome> changed(int f, int k, int[] sums, boolean onceWritten) {
+    return changed(f, k, sums, onceWritten, false);
+  }
+
+  private List<Outcome> changed(int f, int k, int[] sums, boolean onceWritten, boolean word) {
     List<Outcome> outcomes = new ArrayList<>();
     for (int sum : sums) {
       goTo(f);
       if (onceWritten)
-        replay.addOnceWritten(cells[k], sum);
+        replay.addOnceWritten(cells[k], sum, word);
+      else if (word)
+        replay.addToWord(cells[k], sum);
       else
         replay.add(cells[k], sum);
       Run played = asPlayed.get(f), after = playOn(f, cells[k]);
       Outcome outcome = judged(sum, k, played, after, withoutKeys.get(f));
       for (int j = 0; j < LOOK_AT.length; j++) {
         Sight sight = sight(outcome.shifts.get(j), played.screens[j], after.screens[j], sum, played.values[LOOK_AT[j]][k]);
-        if (sight != null)
+        if (sight != null) {
           sights.computeIfAbsent(k, each -> new ArrayList<>()).add(sight);
+          shown.computeIfAbsent(k, each -> new ArrayList<>()).add(new Shown(sight, f + LOOK_AT[j]));
+        }
       }
       changes.add(new Change(cells[k], f, sum, outcome.shifts));
       outcomes.add(outcome);
@@ -369,15 +675,22 @@ final class CellTrials {
 
   // ---------------- the moments ----------------
 
-  /** Frames in which the cell changes a little with a key pressed in that frame, or up to 25 before when those are not enough: a jump. */
+  /** Those in which the cell changes a little. */
   private List<Integer> momentsOf(int k) {
+    return momentsOf(f -> {
+      int step = (byte) (values[f + 1][k] - values[f][k]);
+      return step != 0 && Math.abs(step) <= 8;
+    });
+  }
+
+  /** Frames before that change with a key pressed in that frame, or up to 25 before when those are not enough: a jump. */
+  private List<Integer> momentsOf(IntPredicate changes) {
     List<Integer> now = new ArrayList<>(), lately = new ArrayList<>();
     int key = -999;
     for (int f = 1; f < last - ON - 1; f++) {
       if (replay.readsAKey(f))
         key = f;
-      int step = (byte) (values[f + 1][k] - values[f][k]);
-      if (f < 2 * EVERY || step == 0 || Math.abs(step) > 8)
+      if (f < 2 * EVERY || !changes.test(f))
         continue;
       if (key == f)
         now.add(f);

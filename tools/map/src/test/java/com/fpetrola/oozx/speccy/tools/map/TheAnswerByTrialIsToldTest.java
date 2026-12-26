@@ -226,4 +226,27 @@ class TheAnswerByTrialIsToldTest {
   private static DrawnAt by(double step) {
     return new DrawnAt(step, 0, 0);
   }
+
+  private static PlayerByTrial.Answer lastResort(int x, int y) {
+    return new PlayerByTrial.Answer(OptionalInt.of(x), OptionalInt.of(y), by(1), by(2), 3, "Y de ultimo recurso", List.of(x), Set.of(PlayerByTrial.Doubt.LAST_RESORT), PlayerByTrial.Way.USUAL);
+  }
+
+  @Test
+  void aYOfLastResortIsToCheckAndTakesNoBetterOnesPlace() {
+    KeysFollowed keys = new KeysFollowed(null, true, () -> null);
+    keys.answered(lastResort(0xA13D, 0xA140), 3000);
+    assertEquals(new KeysFollowed.Player(0xA13D, 0xA140), keys.player());
+    assertEquals("to check, the Y is a last resort", keys.sureness());
+    assertTrue(keys.lastResort());
+    keys.answered(said(OptionalInt.of(0xA13D), NONE, 1, 0, false), 6000);
+    assertEquals("to check, the Y is a last resort, the Y is from an earlier search", keys.sureness());
+    keys.answered(lastResort(0x9000, 0x9001), 6000);
+    assertEquals(new KeysFollowed.Player(0xA13D, 0xA140), keys.player(), "another X needs a Y that passed");
+    keys.answered(said(OptionalInt.of(0xA13D), OptionalInt.of(0xA195), 1, -1, false), 12000);
+    assertEquals("sure", keys.sureness());
+    keys.answered(lastResort(0xA13D, 0xA140), 15000);
+    assertEquals(new KeysFollowed.Player(0xA13D, 0xA195), keys.player());
+    assertEquals("to check, the Y is from an earlier search", keys.sureness());
+    assertFalse(keys.lastResort());
+  }
 }

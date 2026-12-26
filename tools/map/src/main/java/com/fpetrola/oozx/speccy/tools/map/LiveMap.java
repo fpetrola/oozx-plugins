@@ -31,6 +31,7 @@ import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.colour.ColouredBoxes;
+import com.fpetrola.z80.method.techniques.PlaceInAMap;
 import com.fpetrola.z80.method.techniques.PlayerAndRoom;
 import com.fpetrola.z80.method.techniques.PlayerPosition;
 import com.fpetrola.oozx.speccy.modules.z80.PcTraps;
@@ -94,6 +95,13 @@ final class LiveMap {
   private final Thread leaping, watchingTheScreen;
   /** How long the map by leaps waits before it is made again: it is made from the whole timeline each time; only a cell of the player not given up for its copy is held from the leaps before ({@link HeldAnswer}). */
   private static final int LEAPS_EVERY_MILLIS = 500;
+  /** An answer of the screen may be wrong: it is not left longer than this without being asked again. */
+  private static final int RESTS_AT_MOST_MILLIS = 15_000;
+  /** What the screen last said, of how many ticks, and what was made of it. */
+  private PlayerAndRoom screenSaid;
+  private volatile PlayerAndRoom shownByTheScreen;
+  private int screenSaidOf;
+  private volatile int screenAsked;
   private final Object turn = new Object();
   private boolean due;
   private volatile LeapMap leaps;
@@ -204,11 +212,32 @@ final class LiveMap {
       }
   }
 
+  /** How long the screen is let be before it is asked again: once there is a map, while the search goes on, most of the time is the search's. */
+  static long rest(boolean shown, boolean searching, long took) {
+    return shown && searching ? Math.max(LEAPS_EVERY_MILLIS, Math.min(3 * took, RESTS_AT_MOST_MILLIS)) : LEAPS_EVERY_MILLIS;
+  }
+
+  /**
+   * What to show for now: not what is not settled in the place of what was, until the search has ended without a player and
+   * nothing else is to come.
+   */
+  static PlayerAndRoom keepingTheSettled(PlayerAndRoom before, PlayerAndRoom now, boolean finished) {
+    return !finished && before != null && before.settled() && (now == null || !now.settled()) ? before : now;
+  }
+
+  /** How many times the screen was asked who the player is. */
+  int timesTheScreenWasAsked() {
+    return screenAsked;
+  }
+
   private void watchTheScreenAgainAndAgain() {
+    long took = 0;
     while (!Thread.currentThread().isInterrupted())
       try {
-        Thread.sleep(LEAPS_EVERY_MILLIS);
+        Thread.sleep(rest(leaps != null, keys.searching(), took));
+        long from = System.nanoTime();
         leapByTheScreen();
+        took = (System.nanoTime() - from) / 1_000_000;
       } catch (InterruptedException stopped) {
         return;
       } catch (Exception | LinkageError failed) {
@@ -248,7 +277,7 @@ final class LiveMap {
       KeysFollowed.Player byKeys = keys.player();
       Timeline timeline = !keys.byTrial() || byKeys == null || byKeys.y().isEmpty() ? null : clocks.build();
       PlayerAndRoom byTrial = timeline == null || timeline.ticks() < 2 ? null : byTrial(timeline, byKeys);
-      if (byTrial == null) {
+      if (byTrial == null || leftToTheScreen(keys, shownByTheScreen)) {
         readByTrial = false;
         return false;
       }
@@ -257,19 +286,31 @@ final class LiveMap {
     }
   }
 
-  /** The map by the player the screen tells, or the old way the keys; not once the one found by trial is read. */
+  /** Whether the screen's player stays though there is one found by trial: it is settled, and the Y of the other is only the last resort. */
+  static boolean leftToTheScreen(KeysFollowed keys, PlayerAndRoom byTheScreen) {
+    return keys.lastResort() && byTheScreen != null && byTheScreen.settled();
+  }
+
+  /** The map by the player the screen tells, or the old way the keys; not once the one found by trial is read, unless its Y is only the last resort and the screen's gets settled. */
   synchronized void leapByTheScreen() {
-    if (readByTrial) return;
+    if (readByTrial && !keys.lastResort()) return;
     Timeline timeline = clocks.build();
     if (timeline == null || timeline.ticks() < 2) return;
     // by trial the screen is asked by itself: an X found without its Y is no reason to give up the two cells there are -Saboteur's-
     KeysFollowed.Player byKeys = keys.byTrial() ? null : keys.player();
-    PlayerAndRoom byTheScreen = byKeys == null ? PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET)
+    // by trial, with nothing more played it says the same: paused, or the recording over, the search is not held up for it
+    boolean same = keys.byTrial() && screenSaid != null && screenSaidOf == timeline.ticks();
+    if (!same) screenAsked++;
+    PlayerAndRoom byTheScreen = same ? screenSaid : byKeys == null ? PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET)
         : PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET, byKeys.x(), byKeys.y().orElse(-1));
+    screenSaid = byTheScreen;
+    screenSaidOf = timeline.ticks();
     PlayerAndRoom found = withTheKeys(byTheScreen, byKeys, (x, y) -> PlayerAndRoom.told(timeline, Deduced.QUIET, x, y));
     settled = byTheScreen.settled();
     copied = byTheScreen.hasACopy();
-    PlayerAndRoom heldChosen = held.choose(found, byKeys);
+    PlayerAndRoom now = held.choose(found, byKeys), heldChosen = keys.byTrial() ? keepingTheSettled(shownByTheScreen, now, keys.finished()) : now;
+    shownByTheScreen = heldChosen;
+    if (readByTrial && !leftToTheScreen(keys, heldChosen)) return;
     PlayerAndRoom chosen = colours.preferred(twins.takesTheColours(), heldChosen, (x, y) -> {
       PlayerAndRoom given = PlayerAndRoom.told(timeline, Deduced.QUIET, x, y);
       return given.kept() == null ? null : given;
@@ -289,7 +330,7 @@ final class LiveMap {
     while (map.advance()) {
     }
     synchronized (told) {
-      if (!byTrial && readByTrial) return;
+      if (!byTrial && readByTrial && !leftToTheScreen(keys, shownByTheScreen)) return;
       readByTrial = byTrial;
       foundBy = by.get();
       kept = chosen.kept();
@@ -326,6 +367,7 @@ final class LiveMap {
     if (byKeys == null) return finished ? "the screen, doubtful: " + BY_TRIAL + " found no player" : FOR_NOW;
     if (byKeys.y().isEmpty())
       return byKeys.x() == x ? BY_TRIAL + " the X, " + keys.sureness() + "; the screen the Y" : String.format("the screen; %s found an X alone, %04X", BY_TRIAL, byKeys.x());
+    if (readable && keys.lastResort()) return String.format("the screen; %s found %04X and, as a last resort, %04X", BY_TRIAL, byKeys.x(), byKeys.y().getAsInt());
     return readable ? FOR_NOW : "the screen, doubtful: the cells of " + BY_TRIAL + " cannot be read";
   }
 
@@ -336,6 +378,11 @@ final class LiveMap {
 
   /** The map's cells found by trial, taken over the screen's; null when it did not find both, or the screen cannot be read by them. */
   private PlayerAndRoom byTrial(Timeline timeline, KeysFollowed.Player byKeys) {
+    if (keys.inAMapOfItsOwn()) {
+      PlaceInAMap place = keys.place();
+      unreadable = place != null ? "" : String.format("%04X is a place in a map of the game's own, and where the player was seen does not agree with it: the map is the screen's", byKeys.x());
+      return place == null ? null : PlayerAndRoom.told(timeline, Deduced.QUIET, place);
+    }
     PlayerAndRoom told = PlayerAndRoom.told(timeline, Deduced.QUIET, byKeys.x(), byKeys.y().getAsInt(), keys.across(), keys.down());
     unreadable = told.kept() != null ? misread(told.kept(), keys.steps())
         : String.format("%04X and %04X cannot be read as a place on the screen, the map is the screen's", byKeys.x(), byKeys.y().getAsInt());

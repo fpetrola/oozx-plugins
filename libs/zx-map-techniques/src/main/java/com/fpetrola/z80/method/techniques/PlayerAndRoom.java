@@ -61,7 +61,16 @@ public record PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure, 
 
   /** Knowing besides where the player was seen drawn by each cell. */
   public static PlayerAndRoom told(Timeline timeline, Store results, int x, int y, DrawnAt across, DrawnAt down) {
-    PlayerAndRoom answer = of(timeline, new CoordinatesScenario(results, new PlayerTold(x, y, across, down)));
+    return told(timeline, results, new PlayerTold(x, y, across, down));
+  }
+
+  /** With both kept in one cell, a place in a map of the game's own. */
+  public static PlayerAndRoom told(Timeline timeline, Store results, PlaceInAMap place) {
+    return told(timeline, results, new PlayerTold(place));
+  }
+
+  private static PlayerAndRoom told(Timeline timeline, Store results, PlayerTold told) {
+    PlayerAndRoom answer = of(timeline, new CoordinatesScenario(results, told));
     return new PlayerAndRoom(answer.kept, answer.room, false, answer.copies);
   }
 

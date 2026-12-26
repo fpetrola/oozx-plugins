@@ -347,6 +347,37 @@ class PlayerByTrialTest {
     assertEquals("USUAL", PlayerByTrial.firstWithAnX(way -> new PlayerByTrial.Found(new PlayerByTrial.Answer(none, none, by(0), by(0), 0, way.name(), List.of(), Set.of(), way), null)).answer().note());
   }
 
+  // ---------------- the Y of last resort ----------------
+
+  private static Tried weakY(int address, double player, double purity, int obeys) {
+    return cell(address, Role.Y, player, purity, obeys, 7, 8);
+  }
+
+  private static String last(Tried... besidesTheX) {
+    List<Tried> cells = new ArrayList<>(List.of(x(0x8000, .9, 20)));
+    cells.addAll(List.of(besidesTheX));
+    PlayerByTrial.Answer answer = trials(cells.toArray(Tried[]::new)).choose(Set.of());
+    return answer.y().isEmpty() ? "none" : String.format("%04X", answer.y().getAsInt()) + (answer.doubts().contains(PlayerByTrial.Doubt.LAST_RESORT) ? " to check" : "");
+  }
+
+  /** Bumpy's goes up and down seven pixels in all: too little to pass, and there is no other. */
+  @Test
+  void withNoYThatPassesTheBestOfThoseNearIsSaidInDoubt() {
+    assertEquals("8010 to check", last(weakY(0x8010, 1, .42, 5)));
+    assertEquals("8010 to check", last(weakY(0x8010, .8, .5, 5), weakY(0x8020, 1, .3, 5), weakY(0x8018, .7, .5, 5)));
+    assertEquals("8020", last(weakY(0x8010, 1, .9, 5), cell(0x8020, Role.Y)), "one that passes is the Y, and no doubt");
+  }
+
+  @Test
+  void aYOfLastResortIsNearGoesWithThePlayerAndObeysTheKeys() {
+    assertEquals("none", last(weakY(0x8041, 1, .4, 5)), "65 bytes away");
+    assertEquals("8040 to check", last(weakY(0x8040, 1, .4, 5)));
+    assertEquals("none", last(weakY(0x8010, .64, .4, 5)));
+    assertEquals("8010 to check", last(weakY(0x8010, .65, .4, 1)));
+    assertEquals("none", last(weakY(0x8010, 1, .4, 0)));
+    assertEquals("none", last(cell(0x8010, Role.DOUBTFUL)));
+  }
+
   // ---------------- how the cells move ----------------
 
   private static Trials trials(Tried... cells) {

@@ -49,6 +49,8 @@ public final class PlayerTold implements Technique {
   private static final int BYTES_AFTER = 8;
   private int x, y;
   private final DrawnAt across, down;
+  /** how the one cell that keeps both is read, when it is known; null otherwise. */
+  private final PlaceInAMap place;
 
   public PlayerTold(int x, int y) {
     this(x, y, DrawnAt.UNKNOWN, DrawnAt.UNKNOWN);
@@ -56,6 +58,16 @@ public final class PlayerTold implements Technique {
 
   /** Knowing besides where the player was seen drawn by each cell. */
   public PlayerTold(int x, int y, DrawnAt across, DrawnAt down) {
+    this(x, y, across, down, null);
+  }
+
+  /** Both in one cell, and how it is read: nothing is asked of the screen. */
+  public PlayerTold(PlaceInAMap place) {
+    this(place.cell(), place.cell(), DrawnAt.UNKNOWN, DrawnAt.UNKNOWN, place);
+  }
+
+  private PlayerTold(int x, int y, DrawnAt across, DrawnAt down, PlaceInAMap place) {
+    this.place = place;
     this.x = x;
     this.y = y;
     this.across = across;
@@ -108,6 +120,11 @@ public final class PlayerTold implements Technique {
   public Result run(Capture capture, Blackboard board) {
     if (capture.timeline() == null)
       return Result.noData("this run has no timeline");
+    if (place != null) {
+      Proof read = Proof.proven("told").with(PlaceInAMap.class.getSimpleName(), place);
+      return Result.of(List.of(Fact.of(7, DECL.name(), "player_x", String.format("%04X", x), x, x, read), Fact.of(7, DECL.name(), "player_y", String.format("%04X", y), y, y, read)),
+          Map.of("x", x, "y", y), String.format("===== PLAYER TOLD =====%n  %04X, a place in a map of %d columns%n", x, place.width()));
+    }
     List<Fact> facts = new ArrayList<>();
     int[] said = new int[2];
     for (boolean row : new boolean[]{false, true}) {

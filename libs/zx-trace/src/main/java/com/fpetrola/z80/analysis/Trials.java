@@ -67,16 +67,24 @@ public final class Trials {
     PlayerChoice.Said said = resolved.said(), without = people.isEmpty() ? said : last(Set.of()).said();
     EnumSet<Doubt> doubts = EnumSet.noneOf(Doubt.class);
     if (said.inAList()) doubts.add(Doubt.IN_A_LIST);
+    if (said.ofItsOwnMap()) doubts.add(Doubt.OWN_MAP);
     if (!Objects.equals(said.x(), without.x()) || !Objects.equals(said.y(), without.y())) doubts.add(Doubt.BY_ITS_MOVES);
     List<Integer> passed = List.copyOf(PlayerChoice.passed(passes.values()));
     CellTrials.Tried far = said.x() == null || said.y() != null ? null : PlayerChoice.farY(said.x(), passes.values(), cells);
     if (far != null) {
       doubts.add(Doubt.FAR_Y);
-      return new Answer(optional(said.x()), OptionalInt.of(far.cell()), drawn(resolved.pass(), said.x()), drawnFar(far.cell()), resolved.pass(),
+      return new Answer(optional(said.x()), OptionalInt.of(far.cell()), drawn(resolved.pass(), said.x()), drawnLast(far.cell()), resolved.pass(),
           "Y lejos de la X (" + Math.abs(far.cell() - said.x()) + " bytes)", passed, doubts, way);
     }
+    CellTrials.Tried lastResort = said.x() == null || said.y() != null ? null : PlayerChoice.lastY(said.x(), passes.values());
+    if (lastResort != null) {
+      doubts.add(Doubt.LAST_RESORT);
+      return new Answer(optional(said.x()), OptionalInt.of(lastResort.cell()), drawn(resolved.pass(), said.x()), drawnLast(lastResort.cell()), resolved.pass(),
+          "Y de ultimo recurso: ninguna paso", passed, doubts, way);
+    }
     return new Answer(optional(said.x()), optional(said.y()), drawn(resolved.pass(), said.x()),
-        Objects.equals(said.x(), said.y()) ? DrawnAt.UNKNOWN : drawn(resolved.pass(), said.y()), resolved.pass(), said.note(), passed, doubts, way);
+        Objects.equals(said.x(), said.y()) ? DrawnAt.UNKNOWN : drawn(resolved.pass(), said.y()), resolved.pass(), said.note(), passed, doubts, way,
+        said.ofItsOwnMap() ? passes.get(resolved.pass()).places().get(said.x()) : null);
   }
 
   private DrawnAt drawn(int pass, Integer cell) {
@@ -84,7 +92,7 @@ public final class Trials {
   }
 
   /** By the last pass that tried it, as it was judged by. */
-  private DrawnAt drawnFar(int cell) {
+  private DrawnAt drawnLast(int cell) {
     return passes.values().stream().map(pass -> pass.drawn().get(cell)).filter(Objects::nonNull).reduce(DrawnAt.UNKNOWN, (before, last) -> last);
   }
 
