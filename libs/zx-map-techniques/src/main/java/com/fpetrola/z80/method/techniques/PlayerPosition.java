@@ -194,7 +194,9 @@ public final class PlayerPosition implements Technique {
   }
 
   private static Line lineOf(Blackboard board, String type, int cell) {
-    return Line.of(board.ofType(type).stream().filter(f -> f.lo() == cell).findFirst().orElseThrow());
+    List<Fact> lines = board.ofType(type).stream().filter(f -> f.lo() == cell).toList();
+    // one told comes before the one the screen offers for the same cell
+    return Line.of(lines.stream().filter(f -> f.proof().evidence().containsKey("told")).findFirst().orElseGet(() -> lines.stream().findFirst().orElseThrow()));
   }
 
   public Result run(Capture capture, Blackboard board) {

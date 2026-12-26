@@ -20,6 +20,7 @@ package com.fpetrola.z80.method.techniques;
 import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Decl;
+import com.fpetrola.z80.method.DrawnAt;
 import com.fpetrola.z80.method.Fact;
 import com.fpetrola.z80.method.Proof;
 import com.fpetrola.z80.method.Technique;
@@ -32,6 +33,10 @@ import java.util.Map;
  * THE PLAYER, TOLD FROM OUTSIDE: another algorithm -{@link PlayerByKeys}, or somebody- says which cells keep them, and
  * all there is to work out is how the screen reads each as a place: the cell, or for the X the byte after it when that one
  * changes less often and the screen follows it better, for the cell was the fraction of a place kept in two. Says nothing when it follows neither.
+ *
+ * <p>A game may take the player off the screen before it reads the keys, which is when a tick is taken: then the screen never
+ * shows them and the cell seems to follow something else -Jungle Trouble, a fire-. When where they were seen drawn is told
+ * too and the line that fits best moves by another step, the line is the one they were seen by.
  */
 public final class PlayerTold implements Technique {
   private static final Decl DECL = Decl.phase(7)
@@ -40,10 +45,18 @@ public final class PlayerTold implements Technique {
       .witness("jsw", "85D3 and 85CF")
       .frozenIn("PlayerByKeysTest");
   private int x, y;
+  private final DrawnAt across, down;
 
   public PlayerTold(int x, int y) {
+    this(x, y, DrawnAt.UNKNOWN, DrawnAt.UNKNOWN);
+  }
+
+  /** Knowing besides where the player was seen drawn by each cell. */
+  public PlayerTold(int x, int y, DrawnAt across, DrawnAt down) {
     this.x = x;
     this.y = y;
+    this.across = across;
+    this.down = down;
   }
 
   /** The line the screen reads the cell by: the one the screen offers, or the one it follows it best by, told as such; null when none. */
@@ -54,6 +67,26 @@ public final class PlayerTold implements Technique {
       return offered;
     Fact line = ScreenAxis.placeOf(capture.timeline(), board, cell, row);
     return line == null ? null : Fact.of(line.phase(), line.technique(), line.type(), line.key(), line.lo(), line.hi(), line.proof().with("told", true));
+  }
+
+  /** Where it was seen drawn as a line over the value of the cell; null when that is not known or no line moves by its step. */
+  private static Screen.Line line(DrawnAt drawn, boolean rows) {
+    if (drawn.size() > 0)
+      for (int slope = 0; slope < Screen.Line.PACKED; slope++)
+        if (Screen.Line.pixelsAStep(rows, slope) == drawn.step()) {
+          int end = drawn.from() + drawn.size() - 1, first = rows ? drawn.from() : Math.floorDiv(drawn.from(), 8), last = rows ? end : Math.floorDiv(end, 8);
+          return new Screen.Line(rows, slope, first, last - first + 1);
+        }
+    return null;
+  }
+
+  /** The line the cell was seen to be drawn by, when the one that fits best moves by another step; null when there is nothing to mend. */
+  private static Fact seen(DrawnAt drawn, Fact read, int cell, boolean row) {
+    Screen.Line line = line(drawn, row);
+    if (line == null || read != null && Screen.Line.pixelsAStep(row, Screen.Line.of(read).slope()) == drawn.step())
+      return null;
+    return Fact.of(4, DECL.name(), row ? "screen_row" : "screen_column", String.format("%04X", cell), cell, cell, Proof.ambiguous("the player was seen drawn there")
+        .with("slope", line.slope()).with("offset", line.offset()).with("size", line.size()).with("hits", 0).with("samples", 1).with("told", true));
   }
 
   private static double followed(Fact line) {
@@ -82,6 +115,11 @@ public final class PlayerTold implements Technique {
           read = line;
           cell = byte_;
         }
+      }
+      Fact seen = seen(row ? down : across, read, told, row);
+      if (seen != null) {
+        read = seen;
+        cell = told;
       }
       if (read == null)
         return Result.noData(String.format("the screen does not follow %04X", row ? y : x));

@@ -44,6 +44,7 @@ class TheMapByLeapsIsTheSameAtAnySpeedTest {
    */
   private static String told(int pause) throws Exception {
     RzxSession session = Mapping.open(new File(System.getenv("HOME"), "detodo/spectrum/jsw/jsw-full.rzx"));
+    System.setProperty(KeysFollowed.OLD, "old");
     LiveMap live = new LiveMap(session.getSpeccy(), new LiveMap.Twins() {
       @Override
       public void started(Twin twin) {
@@ -57,6 +58,7 @@ class TheMapByLeapsIsTheSameAtAnySpeedTest {
       System.out.println("pause " + pause + ": " + live.leapsTold());
       return live.leapsTold();
     } finally {
+      System.clearProperty(KeysFollowed.OLD);
       live.stop();
       session.release();
     }

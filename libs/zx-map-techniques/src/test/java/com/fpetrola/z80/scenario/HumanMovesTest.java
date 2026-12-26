@@ -42,6 +42,7 @@ class HumanMovesTest {
     com.fpetrola.z80.method.Technique.Result result = new HumanMoves().run(Capture.ofTimeline(theGame()), Blackboard.EMPTY);
     assertEquals(List.of("9000"), result.facts().stream().filter(f -> f.type().equals("human_moves")).map(Fact::key).toList());
     assertEquals(List.of("9100", "9104", "9108", "910C"), result.facts().stream().filter(f -> f.type().equals("human_in_a_table")).map(Fact::key).toList());
+    assertEquals(java.util.Set.of(X), HumanMoves.cells(theGame()));
     assertEquals(CHASER_SLOTS, result.data().get("in tables"), "what chases the player moves as humanly as he does, but in a table");
   }
 

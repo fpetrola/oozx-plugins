@@ -20,21 +20,29 @@ package com.fpetrola.oozx.speccy.tools.map;
 import com.fpetrola.oozx.rzx.RzxRecorder;
 import com.fpetrola.z80.analysis.KeyTrace;
 import com.fpetrola.z80.analysis.KeyedTrace;
+import com.fpetrola.z80.analysis.PlayerByTrial;
+import com.fpetrola.z80.analysis.Trials;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
+import com.fpetrola.z80.method.DrawnAt;
+import com.fpetrola.z80.method.Timeline;
+import com.fpetrola.z80.method.techniques.HumanMoves;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import com.fpetrola.z80.method.techniques.PlayerByKeys;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.function.Supplier;
 
 /**
- * Who the player is by following the keys through the game's code, from the port they are read at to the address
- * of what is drawn. It is the game as recorded so far, replayed several times on bare processors, so it takes
+ * Who the player is by following the keys through the game's code to the cells they move, and changing those one by
+ * one to see which moves the player ({@link PlayerByTrial}, "version 4"); or, the old way ({@link #OLD}), to the address of what is
+ * drawn. It is the game as recorded so far, replayed several times on bare processors, so it takes
  * about as long as was played: it is done on a thread of its own, one at a time, and again only once twice as
  * much has been played as the last time.
  */
@@ -62,14 +70,83 @@ final class KeysFollowed {
 
   /** The share of the memory in use past which following is given up: what is left is the emulator's. */
   private static final double FULL = 7 / 8.0;
+  /** -Doozx.map.keys=old: the way before trying the cells, to compare. */
+  static final String OLD = "oozx.map.keys";
+  /** By trial, the frames played before the first search, and the most of them looked at. */
+  static final int FIRST = 3000, MOST = 15000;
   private final RzxRecorder recorder;
+  private final boolean byTrial;
+  /** the game as played so far, to tell how its cells move. */
+  private final Supplier<Timeline> played;
+  /** what the last search that answered tried, and how much was played when it was last chosen from. */
+  private volatile Trials trials;
+  private volatile int chosenAt;
   private volatile Player player;
   private volatile boolean following, stopped, saidNothing;
   private volatile int followed;
   private volatile String failed = "";
 
+  /** By what was said by trial, the cells that passed; empty when nothing was, or the old way. */
+  private volatile List<Integer> passed = List.of();
+  /** whether the Y is one kept from an earlier search, what else is in doubt, and the search the X came from. */
+  private volatile boolean olderY;
+  private volatile Set<PlayerByTrial.Doubt> doubts = Set.of();
+  private volatile PlayerByTrial.Way way = PlayerByTrial.Way.USUAL;
+  private volatile DrawnAt across = DrawnAt.UNKNOWN, down = DrawnAt.UNKNOWN;
+  private volatile String doing = "", said = "";
+
+  /** The old way. */
   KeysFollowed(RzxRecorder recorder) {
+    this(recorder, false, () -> null);
+  }
+
+  KeysFollowed(RzxRecorder recorder, boolean byTrial, Supplier<Timeline> played) {
+    this.played = played;
     this.recorder = recorder;
+    this.byTrial = byTrial;
+  }
+
+  /** The way asked for: by trial unless {@link #OLD} says the old one. */
+  static KeysFollowed asked(RzxRecorder recorder, Supplier<Timeline> played) {
+    return new KeysFollowed(recorder, !"old".equals(System.getProperty(OLD)), played);
+  }
+
+  /** Whether the cells are found by trying them: their answer is taken over the screen's. */
+  boolean byTrial() {
+    return byTrial;
+  }
+
+  /** How sure the answer by trial is; empty without one. */
+  String sureness() {
+    if (passed.isEmpty()) return "";
+    String several = passed.size() == 1 ? "" : ", " + passed.size() + " cells passed: " + hex(passed), far = !doubts.contains(PlayerByTrial.Doubt.FAR_Y) ? "" : ", the Y is far from the X",
+        list = !doubts.contains(PlayerByTrial.Doubt.IN_A_LIST) ? "" : ", one of a list of things alike",
+        moves = !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? "" : ", chosen by how it moves",
+        older = olderY ? ", the Y is from an earlier search" : "", search = switch (way) {
+      case USUAL -> "";
+      case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
+      case BY_LABEL -> ", by the third search: the cells followed by a label";
+    }, all = search + several + moves + far + list + older;
+    return all.isEmpty() ? "sure" : "to check" + all;
+  }
+
+  /** By trial, the pixels the player moves for each unit of the X and of the Y; 0 what is not known. */
+  double[] steps() {
+    return new double[]{across.step(), down.step()};
+  }
+
+  /** By trial, where the player was seen drawn by the X; not known before an answer. */
+  DrawnAt across() {
+    return across;
+  }
+
+  /** The same by the Y. */
+  DrawnAt down() {
+    return down;
+  }
+
+  private static String hex(List<Integer> cells) {
+    return String.join(" ", cells.stream().map(cell -> String.format("%04X", cell)).toList());
   }
 
   /** The last answer; null while there is none. */
@@ -77,13 +154,35 @@ final class KeysFollowed {
     return player;
   }
 
+  /** Twice as much as the last time; by trial, not before {@link #FIRST} frames nor again once {@link #MOST} were looked at. */
+  static boolean worthIt(boolean byTrial, int played, int followed) {
+    return byTrial ? followed < MOST && played >= Math.max(FIRST, Math.min(2 * followed, MOST)) : played >= 2 * followed;
+  }
+
+  /** Whether nothing more is to be searched by trial: the most frames there are to look at were, and the last search is over. */
+  boolean finished() {
+    return finished(followed, following || !doing.isEmpty());
+  }
+
+  static boolean finished(int followed, boolean searching) {
+    return followed >= MOST && !searching;
+  }
+
+  /** When the player is looked for again after a search of so many frames; empty when it is not, or none was done. */
+  static String next(int followed) {
+    return followed <= 0 || followed >= MOST ? "" : "; looked for again at " + Math.min(2 * followed, MOST) + " frames";
+  }
+
   /** Follows what has been recorded so far, if it is worth it yet. */
   void again() {
-    if (following || stopped || !recorder.started() || recorder.frames() < 2 * followed) return;
+    if (following || stopped || !recorder.started()) return;
+    boolean search = worthIt(byTrial, recorder.frames(), followed);
+    if (!search && !worthChoosing(recorder.frames())) return;
     following = true;
     Thread thread = new Thread(() -> {
       try {
-        follow();
+        if (search) follow();
+        else chooseAgain();
       } finally {
         following = false;
       }
@@ -93,17 +192,54 @@ final class KeysFollowed {
     thread.start();
   }
 
+  /** Once nothing more is searched, what was tried is chosen from again each time twice as much was played: how a cell moves takes long to tell. */
+  private boolean worthChoosing(int frames) {
+    return byTrial && followed >= MOST && trials != null && trials.contested() && frames >= 2 * chosenAt;
+  }
+
+  private synchronized void chooseAgain() {
+    try {
+      doing = "looking at how the cells move";
+      choseAgain(recorder.frames());
+    } catch (RuntimeException | LinkageError broken) {
+      failed = "how the cells move could not be told: " + broken;
+    } finally {
+      doing = "";
+    }
+  }
+
+  void choseAgain(int frames) {
+    chosenAt = frames;
+    answered(trials.choose(HumanMoves.cells(played.get())), followed);
+  }
+
+  /** What a search found, kept to choose from it again. */
+  void found(PlayerByTrial.Found found, int frames) {
+    if (found.answer().x().isPresent())
+      trials = found.trials();
+    answered(found.answer(), frames);
+  }
+
   /** The same, here and now, after the one being done if there is any. */
   synchronized void follow() {
     RzxFile recording = recorder.recordedSoFar();
-    followed = Math.max(1, recording.getInputRecordingBlock().frames.size());
+    int frames = recording.getInputRecordingBlock().frames.size();
+    // before the frames followed: the search is not over because the last one begins
+    if (byTrial) doing = "starting";
+    followed = Math.max(1, byTrial ? Math.min(frames, MOST) : frames);
     try {
-      answered(in(new KeyTrace(recording, () -> !stopped && !full())));
+      if (byTrial) {
+        chosenAt = frames;
+        found(PlayerByTrial.of(recording, followed, () -> HumanMoves.cells(played.get()), () -> !stopped && !full(), what -> doing = what), followed);
+      } else
+        answered(in(new KeyTrace(recording, () -> !stopped && !full())));
       failed = "";
     } catch (CancellationException gaveUp) {
       failed = stopped ? "" : "not enough memory to follow the keys through " + followed + " frames";
     } catch (RuntimeException | LinkageError broken) {
       failed = "the keys could not be followed: " + broken;
+    } finally {
+      doing = "";
     }
   }
 
@@ -117,6 +253,42 @@ final class KeysFollowed {
       player = found;
     else
       saidNothing = true;
+  }
+
+  /**
+   * The same by trial, where a longer search does not make the answer worse: the X it had, now without a Y, keeps the Y it
+   * had, and another X counts only when it comes with its own, or when how the cells move chose it and not the one before.
+   */
+  void answered(PlayerByTrial.Answer answer, int frames) {
+    Player before = player, found = answer.x().isEmpty() ? null : new Player(answer.x().getAsInt(), answer.y());
+    said = (found == null ? "not known in " + frames + " frames"
+        : hex(List.of(found.x())) + (found.y().isEmpty() ? ", the Y not known" : " and " + hex(List.of(found.y().getAsInt()))) + " in " + frames + " frames")
+        + (answer.note().isEmpty() ? "" : ": " + answer.note());
+    boolean less = before != null && (found == null || found.y().isEmpty()), sameX = less && found != null && found.x() == before.x(),
+        weaker = before != null && found != null && found.x() != before.x() && answer.way() != PlayerByTrial.Way.USUAL && way == PlayerByTrial.Way.USUAL,
+        moves = found != null && answer.doubts().contains(PlayerByTrial.Doubt.BY_ITS_MOVES) && !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES);
+    if (less && !sameX && !moves || weaker) {
+      said += "; kept the answer of before, " + hex(before.y().isEmpty() ? List.of(before.x()) : List.of(before.x(), before.y().getAsInt()));
+      return;
+    }
+    if (found != null) {
+      boolean keepsY = sameX && before.y().isPresent();
+      if (keepsY) {
+        found = before;
+        said += "; kept the Y of before, " + hex(List.of(before.y().getAsInt()));
+      }
+      passed = answer.passed();
+      across = answer.across();
+      if (!keepsY) down = answer.down();
+      boolean farY = (keepsY ? doubts : answer.doubts()).contains(PlayerByTrial.Doubt.FAR_Y);
+      EnumSet<PlayerByTrial.Doubt> now = EnumSet.noneOf(PlayerByTrial.Doubt.class);
+      now.addAll(answer.doubts());
+      if (farY) now.add(PlayerByTrial.Doubt.FAR_Y);
+      doubts = now;
+      olderY = keepsY;
+      way = answer.way();
+    }
+    answered(found);
   }
 
   /** Whether following was done to the end, at some time, and said no player. */
@@ -145,7 +317,19 @@ final class KeysFollowed {
 
   /** What is worth saying of it: that it is being done, or why it could not be. */
   String told() {
-    return following ? "following the keys" : failed;
+    return byTrial ? toldByTrial() : following ? "following the keys" : failed;
+  }
+
+  /** What is being done now, or else what came of the last search, or how long there is to the first. */
+  private String toldByTrial() {
+    String now = doing;
+    if (!now.isEmpty()) return "searching: " + now;
+    Player found = player;
+    String again = found == null || found.y().isEmpty() ? next(followed) : "";
+    if (!failed.isEmpty()) return failed + again;
+    if (!said.isEmpty()) return said + again;
+    int played = recorder == null || !recorder.started() ? 0 : recorder.frames();
+    return "waiting for frames (" + Math.min(played, FIRST) + "/" + FIRST + ")";
   }
 
   void stop() {

@@ -1,0 +1,449 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.analysis;
+
+import com.fpetrola.z80.analysis.CellTrials.Change;
+import com.fpetrola.z80.analysis.CellTrials.Outcome;
+import com.fpetrola.z80.analysis.CellTrials.Role;
+import com.fpetrola.z80.analysis.CellTrials.Seen;
+import com.fpetrola.z80.analysis.CellTrials.Tried;
+import com.fpetrola.z80.analysis.PlayerChoice.Exact;
+import com.fpetrola.z80.analysis.PlayerChoice.Said;
+import com.fpetrola.z80.method.DrawnAt;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The parts of finding the player by trial, each alone: which cells are tried, the shift of a screen, a moment, the vote and the choice. */
+class PlayerByTrialTest {
+  // ---------------- the shift ----------------
+
+  /** An uneven drawing of 16 by 16, the same for the same seed. */
+  private static long[] drawn(long[] screen, int x, int y, int seed) {
+    Random random = new Random(seed);
+    for (int j = 0; j < 16; j++)
+      for (int i = 0; i < 16; i++)
+        if (random.nextInt(100) < 55)
+          screen[(y + j) * 4 + (x + i >> 6)] |= 1L << 63 - (x + i & 63);
+    return screen;
+  }
+
+  private static long[] blank() {
+    return new long[ScreenShift.WORDS];
+  }
+
+  private static void moves(int dx, int dy, long[] a, long[] b) {
+    ScreenShift shift = ScreenShift.between(a, b);
+    assertTrue(shift.good());
+    assertEquals(dx + "," + dy, shift.dx() + "," + shift.dy());
+  }
+
+  @Test
+  void aDrawingMovedIsAShift() {
+    long[] here = drawn(blank(), 80, 80, 1);
+    moves(4, 0, here, drawn(blank(), 84, 80, 1));
+    moves(-8, 0, here, drawn(blank(), 72, 80, 1));
+    moves(64, 0, here, drawn(blank(), 144, 80, 1));
+    moves(0, 1, here, drawn(blank(), 80, 81, 1));
+    moves(0, -32, here, drawn(blank(), 80, 48, 1));
+    moves(4, 0, drawn(drawn(blank(), 10, 10, 7), 80, 80, 1), drawn(drawn(blank(), 10, 10, 7), 84, 80, 1));
+  }
+
+  @Test
+  void theSameScreenIsNoneAndAnotherDrawingOrNoneInItsPlaceIsNotGood() {
+    long[] here = drawn(blank(), 80, 80, 1);
+    assertNull(ScreenShift.between(here, drawn(blank(), 80, 80, 1)));
+    assertFalse(ScreenShift.between(here, drawn(blank(), 80, 80, 2)).score() >= .75);
+    assertFalse(ScreenShift.between(here, blank()).good());
+  }
+
+  // ---------------- a cell ----------------
+
+  @Test
+  void whatIsAddedIsGoneAtTheFirstWriteOfACopy() {
+    assertTrue(CellTrials.isWrittenOver(8, new int[]{8, 0, 0, 0}, new int[]{0, 1, 1, 1}));
+    assertFalse(CellTrials.isWrittenOver(8, new int[]{8, 8, 8, 8}, new int[]{1, 1, 1, 1}));
+    assertFalse(CellTrials.isWrittenOver(-8, new int[]{-8, -8, -8, 0}, new int[]{1, 1, 1, 1}));
+    assertFalse(CellTrials.isWrittenOver(8, new int[]{8, 8, 8, 8}, new int[4]));
+  }
+
+  private static Role vote(String votes) {
+    return CellTrials.majority(Arrays.stream(votes.split(" ")).map(Role::valueOf).toList()).role();
+  }
+
+  @Test
+  void theMomentsThatSaySomethingRule() {
+    assertEquals(Role.X, vote("X X X NOTHING X NOTHING"));
+    assertEquals(Role.Y, vote("Y Y NOTHING NOTHING NOTHING Y"));
+    assertEquals(Role.DOUBTFUL, vote("X NOTHING NOTHING NOTHING NOTHING NOTHING"));
+    assertEquals(Role.DOUBTFUL, vote("X X X Y Y Y"));
+    assertEquals(Role.COPY, vote("COPY COPY COPY COPY X COPY"));
+    assertEquals(Role.NOTHING, vote("NOTHING NOTHING NOTHING"));
+    assertEquals(Role.DOUBTFUL, vote("X X"));
+    assertEquals(Role.BOTH, vote("BOTH BOTH X BOTH BOTH NOTHING"));
+  }
+
+  /** for the sums 1, 4, 8 and -8, two shifts each: x,y,x,y */
+  private static Role moment(int[]... shifts) {
+    List<Outcome> outcomes = new ArrayList<>();
+    for (int[] two : shifts)
+      outcomes.add(new Outcome(false, List.of(new Seen(two[0], two[1], 1), new Seen(two[2], two[3], 1)), false, List.of()));
+    return CellTrials.moment(new int[]{1, 4, 8, -8}, outcomes).role();
+  }
+
+  @Test
+  void aPlaceMovesTheDrawingAsMuchAsIsAdded() {
+    int[] none = {0, 0, 0, 0};
+    assertEquals(Role.X, moment(new int[]{1, 0, 1, 0}, new int[]{4, 0, 4, 0}, new int[]{8, 0, 5, 3}, new int[]{0, 7, 0, 9}));
+    assertEquals(Role.X, moment(new int[]{8, 0, 8, 0}, new int[]{32, 0, 32, 0}, none, none));
+    assertEquals(Role.Y, moment(none, new int[]{0, 2, 0, 2}, new int[]{0, 4, 0, 4}, new int[]{0, -4, 0, -4}));
+    assertEquals(Role.DOUBTFUL, moment(new int[]{3, 0, 3, 0}, new int[]{3, 0, 3, 0}, new int[]{3, 0, 3, 0}, new int[]{3, 0, 3, 0}));
+    assertEquals(Role.DOUBTFUL, moment(none, new int[]{4, 0, 4, 0}, none, none));
+    assertEquals(Role.DOUBTFUL, moment(none, new int[]{4, 0, 0, 0}, new int[]{8, 0, 0, 0}, none));
+  }
+
+  @Test
+  void theMomentsAreSpreadOverTheTime() {
+    List<Integer> spread = CellTrials.spread(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 500, 1000, 2000, 3000), 4);
+    assertEquals(4, spread.size());
+    assertTrue(spread.get(3) - spread.get(0) > 1900);
+    assertEquals(List.of(7), CellTrials.spread(List.of(7), 4));
+  }
+
+  @Test
+  void aKeyIsHeldUntilAnotherReadSaysNot() {
+    int[][] ports = {{0xFEFE}, {}, {}, {0xFEFE}, {}, {}, {}}, values = {{0xFE}, {}, {}, {0xFF}, {}, {}, {}};
+    assertArrayEquals(new boolean[]{true, true, true, false, false, false, false}, RewindableReplay.held(ports, values, 7));
+  }
+
+  // ---------------- the cells to try ----------------
+
+  private static KeyedCell keyed(int address, int up, int down, int small, int values) {
+    int[] ups = new int[64], downs = new int[64];
+    ups[1] = up;
+    downs[2] = down;
+    return new KeyedCell(address, up + down, small, up, down, values, ups, downs);
+  }
+
+  @Test
+  void theCellsAKeyTakesUpAndAnotherDownAndTheirNeighboursAreTriedFirst() {
+    List<KeyedCell> cells = List.of(keyed(0x9000, 5, 5, 10, 9), keyed(0x8001, 40, 0, 40, 40), keyed(0x8000, 30, 20, 50, 40), keyed(0x7FFF, 40, 0, 40, 40), keyed(0x8003, 9, 0, 9, 40));
+    assertArrayEquals(new int[]{0x8000, 0x9000, 0x8001, 0x7FFF}, CellsToTry.first(cells));
+    assertEquals(0, CellsToTry.first(List.of(keyed(0x8001, 40, 0, 40, 40))).length);
+  }
+
+  @Test
+  void theSecondListAddsTheOnesThatComeAndGo() {
+    KeyedCell both = new KeyedCell(0xA000, 60, 60, 30, 30, 40, new int[64], new int[64]), jumpy = new KeyedCell(0xA001, 60, 20, 30, 30, 40, new int[64], new int[64]);
+    assertArrayEquals(new int[]{0xA000}, CellsToTry.second(List.of(both, jumpy)));
+  }
+
+  // ---------------- the choice ----------------
+
+  private static Tried cell(int address, Role role, double player, double purity, int obeys, double reach, int moments) {
+    return new Tried(address, role, moments, 1, player, reach, purity, obeys, 24);
+  }
+
+  private static Tried cell(int address, Role role) {
+    return cell(address, role, 1, .8, 20, 100, 8);
+  }
+
+  private static final Set<Integer> NOBODY = Set.of();
+
+  private static Tried x(int address, double purity, int obeys) {
+    return cell(address, Role.X, 1, purity, obeys, 100, 8);
+  }
+
+  private static Integer y(List<Tried> cells, Exact exact) {
+    Tried y = PlayerChoice.y(cells, cells.get(0), address -> exact, PlayerChoice.FAR, NOBODY).cell();
+    return y == null ? null : y.cell();
+  }
+
+  @Test
+  void theXIsTheOneThatObeysTheKeys() {
+    assertEquals(0x9000, PlayerChoice.x(List.of(x(0x8000, .9, 2), x(0x9000, .7, 20)), NOBODY).cell().cell());
+    assertNull(PlayerChoice.x(List.of(cell(0x8000, Role.X, 1, .8, 20, 10, 8)), NOBODY).cell());
+    assertNull(PlayerChoice.x(List.of(x(0x8000, .9, 11), x(0x9000, .19, 20)), NOBODY).cell());
+  }
+
+  @Test
+  void theYIsBesideTheX() {
+    Tried x = cell(0x8000, Role.X), copy = cell(0x8001, Role.COPY);
+    assertEquals(0x8003, y(List.of(x, copy, cell(0x8003, Role.Y)), new Exact(8, 4)));
+    assertEquals(0x8001, y(List.of(x, copy), new Exact(7, 3)));
+    assertNull(y(List.of(x, copy), new Exact(2, 1)));
+    assertNull(y(List.of(x, cell(0x8100, Role.Y)), new Exact(8, 4)));
+    assertEquals(0x8000, y(List.of(cell(0x8000, Role.BOTH), cell(0x8003, Role.COPY)), new Exact(8, 4)));
+    assertEquals(0x8002, y(List.of(x, copy, cell(0x8002, Role.Y, .66, .22, 20, 100, 8)), new Exact(8, 4)));
+    assertNull(y(List.of(x, cell(0x8001, Role.X), cell(0x8002, Role.Y, 1, .1, 20, 10, 8)), new Exact(8, 4)));
+    assertNull(y(List.of(x, cell(0x8001, Role.COPY, 1, .8, 20, 100, 24)), new Exact(8, 4)));
+    assertEquals(0x8001, y(List.of(x, cell(0x8001, Role.COPY, 1, .8, 20, 100, 24)), new Exact(16, 4)));
+  }
+
+  /** Moved up by the first key and down by the second, that many steps each; a key of -1 moves it not. */
+  private static KeyedCell keyedBy(int address, int upKey, int up, int downKey, int down) {
+    int[] ups = new int[64], downs = new int[64];
+    if (upKey >= 0) ups[upKey] = up;
+    if (downKey >= 0) downs[downKey] = down;
+    return new KeyedCell(address, up + down, up + down, up, down, 40, ups, downs);
+  }
+
+  private static Integer farY(List<KeyedCell> keyed, List<Tried>... passes) {
+    Tried y = PlayerChoice.farY(0x8000, Arrays.stream(passes).map(cells -> new CellTrials.Pass(cells, List.of())).toList(), keyed);
+    return y == null ? null : y.cell();
+  }
+
+  private static final KeyedCell X_KEYS = keyedBy(0x8000, 7, 95, 6, 317), Y_KEYS = keyedBy(0x8100, 9, 22, 8, 19);
+
+  @Test
+  void theOnlyFarYWithKeysOfItsOwnIsTaken() {
+    List<Tried> cells = List.of(cell(0x8000, Role.X), cell(0x8100, Role.Y));
+    assertEquals(0x8100, farY(List.of(X_KEYS, Y_KEYS), cells));
+    assertNull(farY(List.of(X_KEYS, Y_KEYS, keyedBy(0x9000, 9, 22, 8, 19)), List.of(cells.get(0), cells.get(1), cell(0x9000, Role.Y))), "two of them");
+    assertEquals(0x8100, farY(List.of(X_KEYS, Y_KEYS, keyedBy(0x9000, 7, 22, 6, 19)), List.of(cells.get(0), cells.get(1), cell(0x9000, Role.Y))), "the other goes by the keys of the X");
+    assertNull(farY(List.of(X_KEYS, Y_KEYS), List.of(cells.get(0), cell(0x8100, Role.Y, 1, .3, 20, 100, 8))), "not pure enough");
+    assertNull(farY(List.of(X_KEYS, Y_KEYS), List.of(cells.get(0), cell(0x8100, Role.DOUBTFUL))), "not a Y");
+  }
+
+  @Test
+  void aFarYMovedByAKeyOfTheXOrNotBothWaysIsNot() {
+    List<Tried> cells = List.of(cell(0x8000, Role.X), cell(0x8100, Role.Y));
+    assertNull(farY(List.of(X_KEYS, keyedBy(0x8100, 9, 22, 6, 19)), cells), "6 moves the X too");
+    assertNull(farY(List.of(X_KEYS, keyedBy(0x8100, 9, 22, -1, 0)), cells), "nothing takes it down");
+    assertNull(farY(List.of(X_KEYS, keyedBy(0x8100, 9, 22, 9, 19)), cells), "the same key both ways");
+    assertNull(farY(List.of(X_KEYS), cells), "no key moves it");
+  }
+
+  @Test
+  void anXSeenGoingOneWayIsComparedByTheKeysThatMoveIt() {
+    List<Tried> cells = List.of(cell(0x8000, Role.X), cell(0x8100, Role.Y));
+    KeyedCell oneWay = keyedBy(0x8000, -1, 0, 6, 119), seldom = keyedBy(0x8000, 9, 2, 6, 1);
+    assertEquals(0x8100, farY(List.of(oneWay, Y_KEYS), cells));
+    assertNull(farY(List.of(oneWay, keyedBy(0x8100, 9, 22, 6, 19)), cells));
+    assertNull(farY(List.of(seldom, Y_KEYS), cells), "9 moved the X, though seldom");
+    assertNull(farY(List.of(Y_KEYS), cells), "no key is known to move the X: nothing to compare");
+  }
+
+  @Test
+  void thereIsNoFarYWithOneNearNorInAList() {
+    assertNull(farY(List.of(X_KEYS, Y_KEYS), List.of(cell(0x8000, Role.X), cell(0x8100, Role.Y), cell(0x8010, Role.Y))));
+    assertNull(farY(List.of(X_KEYS, Y_KEYS), List.of(cell(0x8000, Role.X), cell(0x8010, Role.X), cell(0x8020, Role.X), cell(0x8100, Role.Y))));
+  }
+
+  @Test
+  void aCellIsJudgedByTheLastPassThatTriedIt() {
+    Tried x = cell(0x8000, Role.X), y = cell(0x8100, Role.Y), not = cell(0x8100, Role.DOUBTFUL);
+    assertNull(farY(List.of(X_KEYS, Y_KEYS), List.of(x, y), List.of(x, not)));
+    assertEquals(0x8100, farY(List.of(X_KEYS, Y_KEYS), List.of(x, not), List.of(x, y)));
+  }
+
+  @Test
+  void anAnswerWithAFarYIsNeverSure() {
+    java.util.OptionalInt some = java.util.OptionalInt.of(1);
+    assertTrue(new PlayerByTrial.Answer(some, some, by(1), by(1), 1, "", List.of(1)).sure());
+    assertFalse(new PlayerByTrial.Answer(some, some, by(1), by(1), 1, "", List.of(1), Set.of(PlayerByTrial.Doubt.FAR_Y), PlayerByTrial.Way.USUAL).sure());
+  }
+
+  @Test
+  void threeEvenlyApartThatObeyAreAList() {
+    List<Tried> cells = List.of(cell(0x8F23, Role.X), cell(0x8F32, Role.X), cell(0x8F41, Role.X), cell(0x8F50, Role.X));
+    assertEquals(15, PlayerChoice.list(cells, cells.get(2)));
+    assertEquals(0, PlayerChoice.list(List.of(cell(0x8000, Role.X), cell(0x8010, Role.X), cell(0x8035, Role.X)), cell(0x8000, Role.X)));
+    assertEquals(0, PlayerChoice.list(List.of(x(0x8000, .8, 20), x(0x8010, .8, 1), x(0x8020, .8, 1)), x(0x8000, .8, 20)));
+  }
+
+  @Test
+  void inAListBothComeFromTheSameThing() {
+    List<Tried> cells = List.of(x(0x8000, .9, 20), cell(0x8010, Role.X), cell(0x8020, Role.X), cell(0x8021, Role.Y));
+    PlayerChoice.Pair pair = PlayerChoice.pair(cells, cells.get(0), address -> new Exact(0, 0), NOBODY);
+    assertEquals(List.of(0x8020, 0x8021, 16), List.of(pair.x().cell(), pair.y().cell(), pair.size()));
+    pair = PlayerChoice.pair(cells.subList(0, 3), cells.get(0), address -> new Exact(0, 0), NOBODY);
+    assertEquals(0x8000, pair.x().cell());
+    assertNull(pair.y());
+  }
+
+  @Test
+  void theExactShiftsAreCountedByMomentAndSum() {
+    List<Change> changes = List.of(new Change(0x8001, 10, 4, List.of(shift(0, 4, .9))), new Change(0x8001, 20, -8, List.of(shift(3, 1, .3), shift(-4, -8, .9))),
+        new Change(0x8001, 30, 4, List.of(shift(0, 5, .9))), new Change(0x8002, 30, 4, List.of(shift(0, 4, .9))));
+    assertEquals(new Exact(2, 2), PlayerChoice.exact(changes, 0x8001));
+    assertEquals(new Exact(0, 0), PlayerChoice.exact(changes, 0x9000));
+  }
+
+  private static ScreenShift shift(int dx, int dy, double score) {
+    return new ScreenShift(dx, dy, score, .1, 10, 20);
+  }
+
+  private static PlayerChoice.Resolved resolve(Map<Integer, Said> passes) {
+    return PlayerChoice.resolve(passes::get);
+  }
+
+  @Test
+  void moreMomentsAreAskedOnlyWhenSomethingIsMissing() {
+    Said both = new Said(1, 2, ""), xAlone = new Said(1, null, "n"), nothing = new Said(null, null, "x");
+    assertEquals(new PlayerChoice.Resolved(both, 1, 0), resolve(Map.of(1, both)));
+    assertEquals(1, resolve(Map.of(1, xAlone)).again());
+    assertEquals(2, resolve(Map.of(1, nothing, 2, new Said(null, null, "C corre mejor pero D obedece mas"))).again());
+    assertEquals(new PlayerChoice.Resolved(both, 3, 0), resolve(Map.of(1, xAlone, 3, both)));
+    assertEquals(new PlayerChoice.Resolved(xAlone, 1, 0), resolve(Map.of(1, xAlone, 3, new Said(3, null, ""))));
+    assertEquals(new PlayerChoice.Resolved(nothing, 0, 0), resolve(Map.of(1, nothing)));
+  }
+
+  /** With no X by either list, the longest of them is tried again with more moments, unless that was done already. */
+  @Test
+  void withNoXTheLongestListIsTriedWithMoreMoments() {
+    Said nothing = new Said(null, null, "x"), found = new Said(1, 2, "");
+    PlayerChoice.Resolved none = new PlayerChoice.Resolved(nothing, 0, 0);
+    assertEquals(2, PlayerChoice.lastTry(none, 5, 0));
+    assertEquals(1, PlayerChoice.lastTry(none, 0, 0));
+    assertEquals(2, PlayerChoice.lastTry(none, 5, 1), "it was the short one");
+    assertEquals(0, PlayerChoice.lastTry(none, 5, 2));
+    assertEquals(0, PlayerChoice.lastTry(new PlayerChoice.Resolved(new Said(1, null, ""), 1, 0), 5, 0), "there is an X");
+    assertEquals(new PlayerChoice.Resolved(found, 4, 0), PlayerChoice.lastResolved(none, found));
+    assertEquals(none, PlayerChoice.lastResolved(none, nothing));
+    assertEquals(none, PlayerChoice.lastResolved(none, null));
+  }
+
+  /** Each search is made only when the ones before say no X, and only the usual one is sure. */
+  @Test
+  void theOtherSearchesAreMadeOnlyWithoutAnX() {
+    java.util.OptionalInt some = java.util.OptionalInt.of(1), none = java.util.OptionalInt.empty();
+    for (PlayerByTrial.Way found : PlayerByTrial.Way.values()) {
+      List<PlayerByTrial.Way> made = new java.util.ArrayList<>();
+      PlayerByTrial.Answer answer = PlayerByTrial.firstWithAnX(way -> {
+        made.add(way);
+        return new PlayerByTrial.Found(new PlayerByTrial.Answer(way == found ? some : none, none, by(1), by(0), 1, way.name(), List.of(1), Set.of(), way), null);
+      }).answer();
+      assertEquals(List.of(PlayerByTrial.Way.values()).subList(0, found.ordinal() + 1), made);
+      assertEquals(found, answer.way());
+      assertEquals(found == PlayerByTrial.Way.USUAL, answer.sure());
+    }
+    assertEquals("USUAL", PlayerByTrial.firstWithAnX(way -> new PlayerByTrial.Found(new PlayerByTrial.Answer(none, none, by(0), by(0), 0, way.name(), List.of(), Set.of(), way), null)).answer().note());
+  }
+
+  // ---------------- how the cells move ----------------
+
+  private static Trials trials(Tried... cells) {
+    return new Trials(PlayerByTrial.Way.USUAL, Map.of(1, new CellTrials.Pass(List.of(cells), List.of())), List.of());
+  }
+
+  private static String chosen(Trials trials, Integer... people) {
+    PlayerByTrial.Answer answer = trials.choose(Set.of(people));
+    return String.format("%04X %04X", answer.x().orElse(0), answer.y().orElse(0)) + (answer.doubts().contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? " by its moves" : "");
+  }
+
+  /** Bear Bovver's: the counters measure better than the player, that is the only one that moves as a person moves it. */
+  @Test
+  void ofSeveralThatPassTheOnesThatMoveAsAPersonAreChosenFrom() {
+    Trials trials = trials(x(0x962F, .9, 20), cell(0x9630, Role.Y), x(0xCBB0, .5, 20), cell(0xCBB1, Role.Y));
+    assertTrue(trials.contested());
+    assertEquals("962F 9630", chosen(trials));
+    assertEquals("CBB0 CBB1 by its moves", chosen(trials, 0xCBB0));
+    assertEquals("962F 9630", chosen(trials, 0x1234), "none of them does: as without it");
+    assertEquals("962F 9630", chosen(trials, 0x962F, 0xCBB0), "both do: the one that measures better");
+    assertFalse(trials.choose(Set.of(0xCBB0)).sure());
+  }
+
+  /** Mummy Mummy's: an X alone at first; the longer pass finds one with a Y, that does not move as a person moves it. */
+  @Test
+  void whatALongerPassWouldHaveSaidCountsAsAnotherChoice() {
+    CellTrials.Pass first = new CellTrials.Pass(List.of(x(0x629F, .9, 20)), List.of()),
+        longer = new CellTrials.Pass(List.of(x(0x629F, .5, 20), x(0x63A0, .9, 20), cell(0x63A1, Role.Y)), List.of());
+    Trials trials = new Trials(PlayerByTrial.Way.USUAL, Map.of(1, first, Trials.WITH_MORE, longer), List.of());
+    assertEquals("63A0 63A1", chosen(trials));
+    assertEquals("629F 0000 by its moves", chosen(trials, 0x629F));
+  }
+
+  @Test
+  void theOnlyOneThatPassesIsNotLeftOutByHowItMoves() {
+    Trials trials = trials(x(0x962F, .9, 20), cell(0x9630, Role.Y));
+    assertFalse(trials.contested());
+    assertEquals("962F 9630", chosen(trials, 0x1234));
+    assertTrue(trials.choose(Set.of(0x1234)).sure());
+  }
+
+  @Test
+  void ofSeveralYsTheOneThatMovesAsAPersonIsTakenThoughAnotherIsNearer() {
+    Trials trials = trials(x(0x8000, .9, 20), cell(0x8001, Role.Y), cell(0x8010, Role.Y));
+    assertEquals("8000 8001", chosen(trials));
+    assertEquals("8000 8010 by its moves", chosen(trials, 0x8010));
+  }
+
+  @Test
+  void oneOfAListIsNeverSure() {
+    Trials alone = trials(cell(0x8000, Role.X), cell(0x8001, Role.Y));
+    assertTrue(alone.choose(Set.of()).sure());
+    Tried x = cell(0x8F2E, Role.X), second = cell(0x8F3D, Role.X, .3, .8, 100, 100, 8), third = cell(0x8F4C, Role.X, .3, .8, 100, 100, 8);
+    PlayerByTrial.Answer listed = trials(x, second, third, cell(0x8F2F, Role.Y)).choose(Set.of());
+    assertEquals(List.of(0x8F2E), listed.passed());
+    assertEquals(Set.of(PlayerByTrial.Doubt.IN_A_LIST), listed.doubts());
+    assertFalse(listed.sure());
+  }
+
+  // ---------------- where it is drawn ----------------
+
+  @Test
+  void theDrawingMovedSaysWhereItWas() {
+    long[] here = drawn(blank(), 80, 40, 1);
+    assertEquals(new CellTrials.Sight(8, true, 10, 80, 16), sight(here, drawn(blank(), 88, 40, 1), 1));
+    assertEquals(new CellTrials.Sight(1, true, 10, 80, 16), sight(here, drawn(blank(), 72, 40, 1), -8));
+    assertEquals(new CellTrials.Sight(-1, false, 10, 40, 16), sight(here, drawn(blank(), 80, 36, 1), 4));
+    long[] elsewhere = drawn(blank(), 88, 40, 1);
+    elsewhere[150 * 4] = 0xF0F0L;
+    assertEquals(new CellTrials.Sight(8, true, 10, 80, 16), sight(here, elsewhere, 1), "what else changed does not count");
+    assertNull(sight(here, blank(), 1), "gone, it was not moved");
+  }
+
+  private static CellTrials.Sight sight(long[] before, long[] after, int sum) {
+    return CellTrials.sight(ScreenShift.between(before, after), before, after, sum, 10);
+  }
+
+  @Test
+  void whereItIsDrawnForAValueOfZeroIsTheMiddleOfWhatWasSeen() {
+    List<CellTrials.Sight> seen = List.of(new CellTrials.Sight(8, false, 13, 96, 16), new CellTrials.Sight(8, false, 12, 88, 16), new CellTrials.Sight(8, false, 12, 96, 15),
+        new CellTrials.Sight(8, true, 12, 5, 16), new CellTrials.Sight(2, false, 12, 5, 16));
+    assertEquals(new DrawnAt(8, -8, 16), CellTrials.drawnAt(8, false, seen));
+    assertEquals(new DrawnAt(8, 0, 0), CellTrials.drawnAt(8, false, seen.subList(0, 2)), "too few to say");
+  }
+
+  // ---------------- a list of recordings ----------------
+
+  @Test
+  void anAnswerIsComparedWithTheOneBefore() {
+    PlayersOfAList.Told told = PlayersOfAList.Told.of(new PlayerByTrial.Answer(java.util.OptionalInt.of(0x5B98), java.util.OptionalInt.empty(), by(8), by(0), 1, "sin Y", List.of(0x5B98)));
+    assertEquals("same", told.against("a\tb\t7000\t5B98\t-\t5B98".split("\t")));
+    assertEquals("DIFFERENT: Y was 5B99 passed were 5B98 6000", told.against("a\tb\t7000\t5B98\t5B99\t5B98 6000".split("\t")));
+    assertEquals("", told.against("a\tb\t7000".split("\t")));
+  }
+
+  /** Seen to move by that step, but not where. */
+  private static DrawnAt by(double step) {
+    return new DrawnAt(step, 0, 0);
+  }
+}

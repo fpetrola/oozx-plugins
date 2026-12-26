@@ -1,0 +1,221 @@
+/*
+ *
+ *  * Copyright (c) 2023-2026 Fernando Damian Petrola
+ *  *
+ *  * Licensed under the Apache License, Version 2.0 (the "License");
+ *  * you may not use this file except in compliance with the License.
+ *  * You may obtain a copy of the License at
+ *  *
+ *  *      http://www.apache.org/licenses/LICENSE-2.0
+ *  *
+ *  * Unless required by applicable law or agreed to in writing, software
+ *  * distributed under the License is distributed on an "AS IS" BASIS,
+ *  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  * See the License for the specific language governing permissions and
+ *  * limitations under the License.
+ *
+ */
+package com.fpetrola.z80.analysis;
+
+import com.fpetrola.oozx.rzx.RecordingStart;
+import com.fpetrola.z80.ide.rzx.RzxFile;
+import com.fpetrola.z80.method.DrawnAt;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
+
+/**
+ * The cells that keep the player, found by trying: the keys are followed to the cells they move ({@link KeyFlowByLaps}), and
+ * those are changed one by one, on machines of its own, to see which moves the drawing the keys move ({@link CellTrials}).
+ * A second list of cells is tried when the first gives no X, and more moments of each when something is left in doubt.
+ */
+public final class PlayerByTrial {
+  private static final int MOMENTS = 8, MORE_MOMENTS = 24;
+
+  /**
+   * @param x       empty when it is not known who the player is
+   * @param y       empty when only the X, or nothing, is known
+   * @param across  where the player is drawn by the X; its step is 0 when not known
+   * @param down    the same by the Y; not known also when both are the same cell
+   * @param pass    1 or 2, the list it came from, 3 when it took more moments, or 4 when only with them came an X; 0 when nothing came
+   * @param note    what there is to say of it
+   * @param passed  every cell that passed the trial as X: one alone is a sure answer
+   * @param doubts  why it is not sure, though one passed alone
+   * @param way     the search it came from: only the usual one gives a sure answer
+   */
+  public record Answer(OptionalInt x, OptionalInt y, DrawnAt across, DrawnAt down, int pass, String note, List<Integer> passed, Set<Doubt> doubts, Way way) {
+    public Answer(OptionalInt x, OptionalInt y, DrawnAt across, DrawnAt down, int pass, String note, List<Integer> passed) {
+      this(x, y, across, down, pass, note, passed, Set.of(), Way.USUAL);
+    }
+
+    public boolean sure() {
+      return passed.size() == 1 && doubts.isEmpty() && way == Way.USUAL;
+    }
+  }
+
+  public enum Doubt {
+    /** the Y is one far from the X, taken as the last resort. */
+    FAR_Y,
+    /** the X is one of a list of things alike, and the player may be another of them. */
+    IN_A_LIST,
+    /** several passed, and how they move over the whole game chose others than the trial alone. */
+    BY_ITS_MOVES
+  }
+
+  /** The searches, in the order they are made: each only when the ones before gave no X. */
+  public enum Way {
+    USUAL(""),
+    /** what the keys left in memory lasts a lap of the game and not a frame. */
+    BY_LAPS(" by laps"),
+    /** the cells that carry a label of their own tell whether what is stored in them comes from themselves. */
+    BY_LABEL(" by label");
+
+    private final String told;
+
+    Way(String told) {
+      this.told = told;
+    }
+  }
+
+  /** What a labelled cell gave: the steps its label came back with, whether a key takes it up and another down, and how many bytes the label was in. */
+  record Labelled(int cell, int steps, int upAndDown, int bytesReached) {
+  }
+
+  /** Told of what is done, to measure it. */
+  interface Watcher {
+    /** @param keyed out of how many cells the pass chose what to try */
+    default void tried(Way way, int pass, int keyed, CellTrials.Pass tried) {
+    }
+
+    default void labelled(List<Labelled> cells) {
+    }
+  }
+
+  private final RzxFile recording;
+  private final RecordingStart start;
+  private final int frames;
+  private final BooleanSupplier goOn;
+  private final Consumer<String> doing;
+  private final Watcher watcher;
+  private final Supplier<Set<Integer>> asAPerson;
+  private Set<Integer> people;
+  private Map<Integer, CellTrials.Pass> passes;
+  private Way way;
+  private CodeMap map;
+  /** what the usual search was told by the keys. */
+  private KeyedCell.Moved usual;
+  private List<KeyedCell> cells;
+
+  private PlayerByTrial(RzxFile recording, int frames, Supplier<Set<Integer>> asAPerson, BooleanSupplier goOn, Consumer<String> doing, Watcher watcher) {
+    this.asAPerson = asAPerson;
+    this.watcher = watcher;
+    this.recording = recording;
+    this.start = RecordingStart.of(recording);
+    this.frames = frames;
+    this.goOn = goOn;
+    this.doing = doing;
+  }
+
+  /** What a search ended in, and what it tried, to choose again when more is known of how the cells move. */
+  public record Found(Answer answer, Trials trials) {
+  }
+
+  /**
+   * @param frames    how many of the recording's first frames to look at
+   * @param asAPerson the cells known to move as a person moves them, asked only when there are several to choose from
+   * @param goOn      asked at every frame replayed: once it says no, this ends in a {@link java.util.concurrent.CancellationException}
+   * @param doing     told what is being done
+   */
+  public static Found of(RzxFile recording, int frames, Supplier<Set<Integer>> asAPerson, BooleanSupplier goOn, Consumer<String> doing) {
+    return of(recording, frames, asAPerson, goOn, doing, new Watcher() {
+    });
+  }
+
+  static Found of(RzxFile recording, int frames, Supplier<Set<Integer>> asAPerson, BooleanSupplier goOn, Consumer<String> doing, Watcher watcher) {
+    return firstWithAnX(new PlayerByTrial(recording, frames, asAPerson, goOn, doing, watcher)::search);
+  }
+
+  /** The searches one after the other until one says an X; what the usual one said when none does. */
+  static Found firstWithAnX(Function<Way, Found> search) {
+    Found usual = null;
+    for (Way way : Way.values()) {
+      Found found = search.apply(way);
+      if (found.answer().x().isPresent())
+        return found;
+      usual = usual == null ? found : usual;
+    }
+    return usual;
+  }
+
+  private Found search(Way way) {
+    this.way = way;
+    passes = new TreeMap<>();
+    doing.accept("following the keys" + way.told);
+    if (map == null)
+      map = KeyedCell.map(recording, start, frames, goOn);
+    cells = way == Way.BY_LABEL ? labelled() : follow(way == Way.BY_LAPS, new int[0]).own();
+    IntFunction<int[]> lists = list -> list == 1 ? CellsToTry.first(cells) : CellsToTry.second(cells);
+    make(1, lists.apply(1), MOMENTS);
+    Trials trials = new Trials(way, passes, cells);
+    PlayerChoice.Resolved resolved = trials.resolved(moving());
+    if (resolved.said().x() == null && resolved.again() == 0) {
+      make(2, lists.apply(2), MOMENTS);
+      resolved = trials.resolved(moving());
+    }
+    int again = resolved.again();
+    if (again != 0) {
+      make(Trials.WITH_MORE, lists.apply(again), MORE_MOMENTS);
+      resolved = trials.resolved(moving());
+    }
+    int lastTry = PlayerChoice.lastTry(resolved, lists.apply(2).length, again);
+    if (lastTry != 0)
+      make(Trials.LAST, lists.apply(lastTry), MORE_MOMENTS);
+    return new Found(trials.choose(moving()), trials);
+  }
+
+  /** The cells that move as a person moves them, asked once, and only when there is something to choose. */
+  private Set<Integer> moving() {
+    if (people == null && passes.values().stream().anyMatch(PlayerChoice::contested)) {
+      doing.accept("looking at how the cells move");
+      people = asAPerson.get();
+    }
+    return people == null ? Set.of() : people;
+  }
+
+  private KeyedCell.Moved follow(boolean byLaps, int[] labelled) {
+    KeyedCell.Moved moved = KeyedCell.of(recording, start, frames, map, byLaps, labelled, goOn);
+    if (usual == null)
+      usual = new KeyedCell.Moved(moved.own(), moved.fromAnywhere(), null); // without the flow, that is big
+    return moved;
+  }
+
+  /** With labels on the cells the keys take up and down in all the writes; none of them, nothing else to try. */
+  private List<KeyedCell> labelled() {
+    int[] chosen = CellsToTry.toLabel(usual.fromAnywhere());
+    if (chosen.length == 0)
+      return List.of();
+    KeyedCell.Moved moved = follow(false, chosen);
+    watcher.labelled(Arrays.stream(chosen).mapToObj(cell -> {
+      KeyedCell told = moved.own().stream().filter(each -> each.address() == cell).findFirst().orElse(null);
+      return new Labelled(cell, told == null ? 0 : told.steps(), told == null ? 0 : told.upAndDownByKeys(), moved.flow().bytesReached(cell));
+    }).toList());
+    return moved.own().stream().anyMatch(cell -> cell.upAndDownByKeys() > 0) ? CellsToTry.byLabel(moved.own(), usual.own()) : List.of();
+  }
+
+  private void make(int pass, int[] cells, int moments) {
+    if (cells.length > 0) {
+      CellTrials.Pass tried = CellTrials.of(recording, start, frames, cells, moments, goOn, what -> doing.accept("pass " + pass + way.told + ", " + what));
+      passes.put(pass, tried);
+      watcher.tried(way, pass, this.cells.size(), tried);
+    }
+  }
+}

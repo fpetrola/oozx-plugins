@@ -20,13 +20,19 @@ package com.fpetrola.z80.scenario;
 import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Fact;
+import com.fpetrola.z80.method.Store;
 import com.fpetrola.z80.method.Timeline;
+import com.fpetrola.z80.method.DrawnAt;
+import com.fpetrola.z80.method.techniques.PlayerAndRoom;
+import com.fpetrola.z80.method.techniques.PlayerPosition;
 import com.fpetrola.z80.method.techniques.ScreenAxis;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * A cell already known to be the player's place is read by the line the screen follows it best by, whatever
@@ -49,6 +55,57 @@ class AKnownPlaceIsReadTest {
     assertEquals(List.of(), offered(game, X));
     assertEquals("offset 2, 1 wide", read(game));
   }
+
+  /**
+   * A thing kept in columns and rows of eight pixels, taken off the screen before every tick -Jungle Trouble-, and a fire that never
+   * goes out: watching the screen the cells follow the fire, and only where the thing was seen drawn tells how they are read.
+   */
+  @Test
+  void aPlaceNeverSeenAtATickIsReadByWhereItWasSeenDrawn() {
+    int[] memory = new int[0x10000];
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 2400; tick++) {
+      memory[X] = Math.abs(tick % 62 - 31);
+      memory[X + 1] = 5 + Math.abs(tick / 7 % 32 - 16);
+      for (int fire = 20; fire < 25; fire++)
+        for (int row = 0; row < 8; row++)
+          memory[0x4000 + row * 256 + fire] = (tick + fire + row) % 255 + 1;
+      builder.sample(0, tick, address -> memory[address]);
+    }
+    Timeline game = builder.build();
+    PlayerPosition.Kept blind = PlayerAndRoom.told(game, QUIET, X, X + 1).kept(),
+        seen = PlayerAndRoom.told(game, QUIET, X, X + 1, new DrawnAt(8, 0, 16), new DrawnAt(8, -8, 16)).kept();
+    assertNotEquals(2, blind.box(12, 13)[0] - blind.box(10, 13)[0], "read by the fire");
+    assertArrayEquals(new int[]{12, 2, 96, 16}, seen.box(12, 13));
+  }
+
+  /** Drawn as it is read: what was seen changes nothing, though it says some other size. */
+  @Test
+  void aPlaceTheScreenReadsAtItsStepStaysAsItWas() {
+    int[] memory = new int[0x10000];
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 2400; tick++) {
+      memory[X] = Math.abs(tick % 400 - 200);
+      memory[X + 1] = 20 + Math.abs(tick % 200 - 100);
+      int row = memory[X + 1];
+      memory[0x4000 | (row & 0xC0) << 5 | (row & 7) << 8 | (row & 0x38) << 2 | memory[X] / 8 + 2] = tick % 255 + 1;
+      builder.sample(0, tick, address -> memory[address]);
+    }
+    Timeline game = builder.build();
+    PlayerPosition.Kept blind = PlayerAndRoom.told(game, QUIET, X, X + 1).kept(), seen = PlayerAndRoom.told(game, QUIET, X, X + 1, new DrawnAt(1, 90, 30), new DrawnAt(1, 90, 30)).kept();
+    assertArrayEquals(blind.box(80, 50), seen.box(80, 50));
+  }
+
+  private static final Store QUIET = new Store() {
+    public void intermediates(int round, Blackboard board) {
+    }
+
+    public void result(String technique, java.util.Map<String, Object> data) {
+    }
+
+    public void report(String text) {
+    }
+  };
 
   private static List<Fact> offered(Timeline game, int cell) {
     return new ScreenAxis().run(Capture.ofTimeline(game), told()).facts().stream().filter(fact -> fact.lo() == cell).toList();

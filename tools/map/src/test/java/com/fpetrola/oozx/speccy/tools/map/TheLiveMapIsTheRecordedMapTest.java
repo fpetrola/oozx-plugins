@@ -54,7 +54,9 @@ class TheLiveMapIsTheRecordedMapTest {
     theSame("detodo/spectrum/equinox/equinox.rzx");
   }
 
+  /** The screen's map: the search by trial would be waited for, and its cells taken over the screen's. */
   private static void theSame(String path) throws Exception {
+    System.setProperty(KeysFollowed.OLD, "old");
     File recording = new File(System.getenv("HOME"), path);
     dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", "Generated");
     try {
@@ -81,6 +83,7 @@ class TheLiveMapIsTheRecordedMapTest {
         session.release();
       }
     } finally {
+      System.clearProperty(KeysFollowed.OLD);
       dev.plugdesk.app.Configuration.shared().setValue("machine", "processor", null);
     }
   }

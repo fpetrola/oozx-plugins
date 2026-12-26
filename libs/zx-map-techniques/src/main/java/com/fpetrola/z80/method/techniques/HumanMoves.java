@@ -90,6 +90,17 @@ public final class HumanMoves implements Technique {
     return Result.of(facts, data, String.format("===== HUMAN MOVES =====%n  %d cells, %d more in tables%n", facts.size() - inTables.size(), inTables.size()));
   }
 
+  /** The cells a person moves in a game played, those in tables apart; none without a timeline. */
+  public static Set<Integer> cells(Timeline timeline) {
+    if (timeline == null)
+      return Set.of();
+    Set<Integer> cells = new HashSet<>();
+    for (Fact fact : new HumanMoves().run(Capture.ofTimeline(timeline), Blackboard.EMPTY).facts())
+      if (fact.type().equals("human_moves"))
+        cells.add(fact.lo());
+    return cells;
+  }
+
   /** stretches one way, cut by a turn or a leap from one end to the other, and rests between steps; a leap is neither a step nor the end of a rest. */
   private record Moves(List<Integer> stretches, List<Integer> rests) {
     static Moves of(int[] values) {

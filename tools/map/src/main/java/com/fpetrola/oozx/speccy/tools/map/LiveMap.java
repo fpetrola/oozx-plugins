@@ -103,6 +103,9 @@ final class LiveMap {
   private final ByColour colours;
   private volatile boolean settled, copied;
   private volatile String foundBy = "", roomCells = "[]";
+  /** What is wrong with the cells found by trial read as a place: the map is not theirs, or may be wrong; empty when nothing is. */
+  private volatile String unreadable = "";
+  static final String BY_TRIAL = "version 4", LOOKING = "looking for the player";
   /** The cells that tell the room, for the sight to remember where the player went in each; none while there are none. */
   private volatile int[] roomHeldIn = new int[0];
 
@@ -115,7 +118,7 @@ final class LiveMap {
     roomVariable = new RoomVariable(machine.memory::peek);
     playerVariable = new PlayerVariable(machine.memory::peek);
     recorder = new RzxRecorder(machine);
-    keys = new KeysFollowed(recorder);
+    keys = KeysFollowed.asked(recorder, this::played);
     colours = new ByColour(twins::colouredBoxes);
     mapper = new Mapper(roomVariable, playerVariable, rooms, new Mapper.Listener() {
     });
@@ -177,9 +180,10 @@ final class LiveMap {
    * have not answered yet: when they said nothing -Draconus- the recording is not replayed again until a new game.
    * The X alone counts as having answered: settled, they are not asked again for the Y.
    * Nor when they said nothing before the screen settled it: that answer counts, and nothing is tried after.
+   * By trial they are followed always, as their answer is taken over the screen's.
    */
   static boolean asksTheKeys(boolean settled, boolean copied, KeysFollowed keys) {
-    return !settled || (copied && keys.player() == null && !keys.saidNothing());
+    return keys.byTrial() || !settled || (copied && keys.player() == null && !keys.saidNothing());
   }
 
   /**
@@ -190,7 +194,8 @@ final class LiveMap {
    * leaps before, so the map depends on when this ran besides on what was played: a cell of the player is not
    * given up for its copy unless the keys say that copy ({@link HeldAnswer}). Until the keys answer -minutes, as
    * long as was played- a game whose screen first takes the copy -Three Weeks in Paradise's 6CBF- keeps it, and
-   * the sight leaps with it.
+   * the sight leaps with it. By trial none of that is shown until the search answers or ends without an answer
+   * ({@link #waits}): what there was before stays, and the map is then made from the whole timeline all the same.
    */
   synchronized void leapAgain() {
     Timeline timeline = clocks.build();
@@ -198,11 +203,12 @@ final class LiveMap {
     KeysFollowed.Player byKeys = keys.player();
     PlayerAndRoom byTheScreen = byKeys == null ? PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET)
         : PlayerAndRoom.byTheScreen(timeline, Deduced.QUIET, byKeys.x(), byKeys.y().orElse(-1));
-    PlayerAndRoom found = withTheKeys(byTheScreen, byKeys, (x, y) -> PlayerAndRoom.told(timeline, Deduced.QUIET, x, y));
+    PlayerAndRoom byTrial = byTrial(timeline, byKeys);
+    PlayerAndRoom found = keys.byTrial() ? byTheScreen : withTheKeys(byTheScreen, byKeys, (x, y) -> PlayerAndRoom.told(timeline, Deduced.QUIET, x, y));
     settled = byTheScreen.settled();
     copied = byTheScreen.hasACopy();
-    PlayerAndRoom heldChosen = held.choose(found, byKeys);
-    PlayerAndRoom chosen = colours.preferred(twins.takesTheColours(), heldChosen, (x, y) -> {
+    PlayerAndRoom heldChosen = byTrial != null ? byTrial : held.choose(found, byKeys);
+    PlayerAndRoom chosen = byTrial != null ? byTrial : colours.preferred(twins.takesTheColours(), heldChosen, (x, y) -> {
       PlayerAndRoom given = PlayerAndRoom.told(timeline, Deduced.QUIET, x, y);
       return given.kept() == null ? null : given;
     });
@@ -210,10 +216,14 @@ final class LiveMap {
       leapsTold = "the player is not found yet in the " + timeline.ticks() + " ticks played";
       return;
     }
+    // the colours are taken only when it is asked for them to be: nothing to wait for
+    if (byTrial == null && chosen == heldChosen && waits(keys, keys.finished(), chosen.kept().xCell())) return;
     LeapMap map = new LeapMap(timeline, chosen.kept(), chosen.room());
     while (map.advance()) {
     }
-    foundBy = chosen != heldChosen ? "the colours" : chosen == byTheScreen ? "the screen" : chosen == found ? "the keys" : foundBy;
+    foundBy = byTrial != null ? BY_TRIAL + ", " + keys.sureness() : chosen != heldChosen ? "the colours" : chosen == byTheScreen || keys.byTrial() ? byTheScreen(keys) : chosen == found ? "the keys" : foundBy;
+    if (byTrial == null && keys.byTrial() && byKeys != null && byKeys.y().isEmpty() && chosen.kept().xCell() == byKeys.x())
+      foundBy = BY_TRIAL + " the X, " + keys.sureness() + "; the screen the Y";
     held.made(chosen);
     found = chosen;
     kept = found.kept();
@@ -234,6 +244,62 @@ final class LiveMap {
   static PlayerAndRoom withTheKeys(PlayerAndRoom byTheScreen, KeysFollowed.Player byKeys, BiFunction<Integer, Integer, PlayerAndRoom> told) {
     return byKeys == null || byKeys.y().isEmpty() || byTheScreen.settled() ? byTheScreen
         : byTheScreen.against(told.apply(byKeys.x(), byKeys.y().getAsInt()));
+  }
+
+  /**
+   * Whether the screen's player is not to be shown yet: by trial, until nothing more is searched, but for the one that has the
+   * X that was found and tells the Y besides. The screen may have the cells the player and the enemies are drawn by -Bongo's
+   * 68F8 and 68F9-, and the sight leaps from one to another.
+   */
+  static boolean waits(KeysFollowed keys, boolean finished, int screenX) {
+    KeysFollowed.Player byKeys = keys.player();
+    return keys.byTrial() && !finished && !(byKeys != null && byKeys.y().isEmpty() && byKeys.x() == screenX);
+  }
+
+  /** How the screen's player is told: in doubt when the search by trial did not say the same. */
+  static String byTheScreen(KeysFollowed keys) {
+    KeysFollowed.Player byKeys = keys.player();
+    return !keys.byTrial() ? "the screen" : "the screen, doubtful: " + (byKeys == null ? BY_TRIAL + " found no player"
+        : byKeys.y().isEmpty() ? String.format("%s says the X is %04X and not the Y", BY_TRIAL, byKeys.x()) : "the cells of " + BY_TRIAL + " cannot be read");
+  }
+
+  /** Whether the player is still being looked for by trial and there is none to show meanwhile. */
+  boolean looking() {
+    return kept == null && keys.byTrial() && !keys.finished();
+  }
+
+  /** The map's cells found by trial, taken over the screen's; null when it did not find both, or the screen cannot be read by them. */
+  private PlayerAndRoom byTrial(Timeline timeline, KeysFollowed.Player byKeys) {
+    if (!keys.byTrial() || byKeys == null || byKeys.y().isEmpty()) {
+      unreadable = "";
+      return null;
+    }
+    PlayerAndRoom told = PlayerAndRoom.told(timeline, Deduced.QUIET, byKeys.x(), byKeys.y().getAsInt(), keys.across(), keys.down());
+    unreadable = told.kept() != null ? misread(told.kept(), keys.steps())
+        : String.format("%04X and %04X cannot be read as a place on the screen, the map is the screen's", byKeys.x(), byKeys.y().getAsInt());
+    return told.kept() == null ? null : told;
+  }
+
+  /** Whether the place is read at another scale than the player was seen to move at: a cell of squares taken for one of pixels. */
+  static String misread(PlayerPosition.Kept kept, double[] steps) {
+    for (int way = 0; way < 2; way++) {
+      int cell = way == 0 ? kept.xCell() : kept.yCell(), at = way * 2, pixels = way == 0 ? 8 : 1;
+      int[] places = new int[3];
+      for (int k = 0; k < places.length; k++) {
+        int held = 8 + 8 * k;
+        places[k] = kept.boxIn(address -> address == cell ? held : 0)[at] * pixels;
+      }
+      double read = Math.abs(places[1] - places[0]) / 8.0, moved = Math.abs(steps[way]);
+      // a cell that is part of an address goes by no even step: nothing to compare
+      if (moved != 0 && read != 0 && places[1] - places[0] == places[2] - places[1] && (moved >= 2 * read || read >= 2 * moved))
+        return String.format("%04X is right but the map reads it at %s pixels a step and it moves %s: the map may be drawn wrong", cell, read, moved);
+    }
+    return "";
+  }
+
+  /** What the search by trial does or said, and what became of it; empty the old way. */
+  private String search() {
+    return !keys.byTrial() ? "" : unreadable.isEmpty() ? keys.told() : unreadable + "; " + keys.told();
   }
 
   /** Held while the map is told to what is seen, or what is seen is forgotten: the two never cross. */
@@ -272,6 +338,7 @@ final class LiveMap {
     LeapMap map = leaps;
     PlayerPosition.Kept where = kept;
     String byColour = byColour();
+    if (looking()) return LOOKING;
     return (map == null || where == null ? leapsTold : String.format("player at %04X and %04X by %s; %s", where.xCell(), where.yCell(), foundBy, map.told()))
         + (byColour.isEmpty() ? "" : "; " + byColour);
   }
@@ -282,10 +349,12 @@ final class LiveMap {
     PlayerPosition.Kept where = kept;
     Rooms shown = shown();
     Twin again = twin;
+    if (looking())
+      return new MapFound("", "", LOOKING, "[]", 0, 0, 0, "", new int[0], false, "", deduction(), byColour(), search());
     return new MapFound(where == null ? "" : String.format("%04X", where.xCell()), where == null ? "" : String.format("%04X", where.yCell()),
         where == null ? "" : foundBy, roomCells, shown.rooms().size(), map == null ? 0 : map.rooms(), map == null ? 0 : map.exits(),
         shown.lastWayOut(), map == null ? new int[0] : map.playArea(), playerKnown(),
-        again == null || again.caughtUp() ? "" : again.frame() + " of " + (again.frame() + again.behind()), deduction(), byColour());
+        again == null || again.caughtUp() ? "" : again.frame() + " of " + (again.frame() + again.behind()), deduction(), byColour(), search());
   }
 
   /** The cells the map by leaps takes the room from, in hexadecimal; none when it tells rooms by their looks. */
@@ -295,7 +364,7 @@ final class LiveMap {
 
   /** What is being done to know the player better, or why it could not be; empty when there is nothing to ask. */
   String asking() {
-    return asksTheKeys(settled, copied, keys) ? keys.told() : "";
+    return keys.byTrial() ? BY_TRIAL + ": " + search() : asksTheKeys(settled, copied, keys) ? keys.told() : "";
   }
 
   private void mapAgainIfReady() {

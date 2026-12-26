@@ -170,6 +170,12 @@ final class Screen {
       return Math.floorDiv(read * slant[0], slant[1]);
     }
 
+    /** the pixels the place moves for each unit of the value; packed, for each unit of its lowest bits. */
+    static double pixelsAStep(boolean rows, int slope) {
+      int across = rows ? 1 : 8;
+      return slope == PACKED ? across : across * (double) slant(slope)[0] / slant(slope)[1];
+    }
+
     int at(int read) {
       return bare(rows, slope, read) + offset;
     }

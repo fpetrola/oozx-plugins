@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class ALiveMapStoppedTellsNothingTest {
   @AfterEach
   void forget() {
+    System.clearProperty(KeysFollowed.OLD);
     Sighting.lost();
   }
 
@@ -59,6 +60,7 @@ class ALiveMapStoppedTellsNothingTest {
   @Timeout(value = 10, unit = TimeUnit.MINUTES)
   void stoppedNeitherTheMapNorThePlayerIsTold() {
     RzxSession session = Mapping.open(DizzyIsMappedTest.RECORDING);
+    System.setProperty(KeysFollowed.OLD, "old");
     LiveMap live = clippedOn(session);
     try {
       for (int frame = 0; frame < 4000 && session.playFrame(); frame++) {
