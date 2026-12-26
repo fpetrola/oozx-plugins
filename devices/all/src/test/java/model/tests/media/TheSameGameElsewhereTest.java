@@ -16,6 +16,7 @@
  */
 package model.tests.media;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.api.GameFingerprint;
 import com.fpetrola.oozx.api.GameLibrary;
 import com.fpetrola.oozx.speccy.media.DownloadAndUnzip;
@@ -88,7 +89,7 @@ class TheSameGameElsewhereTest {
     GameLibrary library = library();
     library.scan(directory, LocalGames.CERTAINTY);
 
-    assertEquals(List.of(files[0].toString()), new TheSameGameOnThisMachine(library).with(files[1].toString(), "gfx"));
+    assertEquals(List.of(files[0].toString()), new TheSameGameOnThisMachine(library).with(Shelf.create().of(files[1].toString()), "gfx"));
   }
 
   @Test
@@ -98,7 +99,7 @@ class TheSameGameElsewhereTest {
     GameLibrary library = library();
     library.scan(directory, LocalGames.CERTAINTY);
 
-    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(nobody.toString(), "gfx"));
+    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(Shelf.create().of(nobody.toString()), "gfx"));
   }
 
   @Test
@@ -108,7 +109,7 @@ class TheSameGameElsewhereTest {
     GameLibrary library = library();
     library.scan(directory, LocalGames.CERTAINTY);
 
-    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(exolon.toString(), "gfx"));
+    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(Shelf.create().of(exolon.toString()), "gfx"));
   }
 
   @Test
@@ -118,7 +119,7 @@ class TheSameGameElsewhereTest {
     library.scan(directory, LocalGames.CERTAINTY);
     Files.delete(files[0]);
 
-    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(files[1].toString(), "gfx"));
+    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(Shelf.create().of(files[1].toString()), "gfx"));
   }
 
   @Test
@@ -127,7 +128,7 @@ class TheSameGameElsewhereTest {
     GameLibrary library = library();
     library.scan(directory, LocalGames.CERTAINTY);
 
-    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(files[0].toString(), "gfx"));
+    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(Shelf.create().of(files[0].toString()), "gfx"));
   }
 
   @Test
@@ -137,7 +138,7 @@ class TheSameGameElsewhereTest {
     GameLibrary library = library();
     library.scan(directory.resolve("a"), LocalGames.CERTAINTY);
 
-    assertEquals(List.of(inside.toString()), new TheSameGameOnThisMachine(library).with(other.toString(), "gfx"));
+    assertEquals(List.of(inside.toString()), new TheSameGameOnThisMachine(library).with(Shelf.create().of(other.toString()), "gfx"));
   }
 
   @Test
@@ -154,7 +155,7 @@ class TheSameGameElsewhereTest {
     GameLibrary library = library();
     library.scan(directory, LocalGames.CERTAINTY);
 
-    assertEquals(copies.subList(0, 5), new TheSameGameOnThisMachine(library).with(otro.toString(), "gfx"));
+    assertEquals(copies.subList(0, 5), new TheSameGameOnThisMachine(library).with(Shelf.create().of(otro.toString()), "gfx"));
   }
 
   @Test
@@ -163,7 +164,7 @@ class TheSameGameElsewhereTest {
     GameLibrary library = library();
     library.scan(directory, LocalGames.CERTAINTY);
 
-    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(files[1].toString(), "pok"));
+    assertEquals(List.of(), new TheSameGameOnThisMachine(library).with(Shelf.create().of(files[1].toString()), "pok"));
   }
 
   /** The build moves user.home under target, so the library of "this machine" is the build's own. */
@@ -178,7 +179,7 @@ class TheSameGameElsewhereTest {
     try {
       LocalGames.library().scan(directory, LocalGames.CERTAINTY);
 
-      assertEquals(List.of(files[0].toString()), new TheSameGameOnThisMachine().with(files[1].toString(), "gfx"));
+      assertEquals(List.of(files[0].toString()), new TheSameGameOnThisMachine().with(Shelf.create().of(files[1].toString()), "gfx"));
     } finally {
       LocalGames.forget(files[0]);
       LocalGames.forget(files[1]);
@@ -198,7 +199,7 @@ class TheSameGameElsewhereTest {
       LocalGames.library().scan(directory, LocalGames.CERTAINTY);
       assumeTrue(LocalGames.library().of(rick).identified(), "the catalogue does not know the game in rick1.rzx");
 
-      assertEquals(List.of(rick.toString()), new TheSameGameOnThisMachine().with(recording.toString(), "gfx"));
+      assertEquals(List.of(rick.toString()), new TheSameGameOnThisMachine().with(Shelf.create().of(recording.toString()), "gfx"));
     } finally {
       LocalGames.forget(rick);
     }
@@ -206,7 +207,7 @@ class TheSameGameElsewhereTest {
 
   @Test
   void aFileThatCannotBeAskedAboutGetsNothing() {
-    assertEquals(List.of(), new TheSameGameOnThisMachine().with("bad\0path", "gfx"));
+    assertEquals(List.of(), new TheSameGameOnThisMachine().with(Shelf.create().of("bad\0path"), "gfx"));
   }
 
   /** A file asked about is not a copy of the shelf: a recording's snapshot, unpacked for a moment, would stay there with its file gone. */
@@ -217,7 +218,7 @@ class TheSameGameElsewhereTest {
     library.scan(directory.resolve("coloured"), LocalGames.CERTAINTY);
     List<GameLibrary.Copy> before = new ArrayList<>(library.games());
 
-    assertEquals(List.of(files[0].toString()), new TheSameGameOnThisMachine(library).with(files[1].toString(), "gfx"));
+    assertEquals(List.of(files[0].toString()), new TheSameGameOnThisMachine(library).with(Shelf.create().of(files[1].toString()), "gfx"));
     assertEquals(before, library.games());
   }
 
@@ -228,7 +229,7 @@ class TheSameGameElsewhereTest {
     library.scan(directory, LocalGames.CERTAINTY);
     List<GameLibrary.Copy> before = new ArrayList<>(library.games());
 
-    new TheSameGameOnThisMachine(library).with(files[1].toString(), "gfx");
+    new TheSameGameOnThisMachine(library).with(Shelf.create().of(files[1].toString()), "gfx");
 
     assertEquals(before, library.games());
   }

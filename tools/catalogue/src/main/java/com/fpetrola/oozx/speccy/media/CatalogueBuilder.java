@@ -25,7 +25,10 @@ import com.fpetrola.oozx.api.GameSummary;
 import com.fpetrola.oozx.api.Screen;
 import com.fpetrola.oozx.api.ZxInfoApiHandler;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -44,9 +47,47 @@ public class CatalogueBuilder {
   private static final long POLITE_PAUSE = 400;
   private static final int MOST_VOTED_KEPT = 5000;
 
-  /** Args: the directory to keep the downloads and the catalogue in, and how many games to take. */
+  /** Args: the directory of the downloads and the catalogue, and how many games; or "aprendidos" and the catalogue. */
   public static void main(String[] args) throws Exception {
+    if (args.length > 0 && args[0].equals("aprendidos")) {
+      Path at = args.length == 2 ? Path.of(args[1]) : null;
+      if (at == null) System.out.println("uso: CatalogueBuilder aprendidos <catalogue.json o su directorio>");
+      else addLearnt(Files.isDirectory(at) ? at.resolve("catalogue.json") : at, LocalGames.learntFile(),
+          new BufferedReader(new InputStreamReader(System.in)), System.out);
+      return;
+    }
     build(Path.of(args.length > 0 ? args[0] : "games"), args.length > 1 ? Integer.parseInt(args[1]) : 1000);
+  }
+
+  public static int addLearnt(Path catalogue, Path learnt, BufferedReader in, PrintStream out) throws IOException {
+    GameFingerprint.Index index = new GameFingerprint.Index(), taught = new GameFingerprint.Index();
+    index.load(catalogue);
+    if (Files.exists(learnt)) {
+      taught.load(learnt);
+    }
+    int before = index.size();
+    for (GameFingerprint.Known known : taught.all()) {
+      String said = known.game().id + "  " + known.game().title;
+      GameFingerprint.Match other = index.identify(known.fingerprint());
+      if (index.knows(known.game().id)) {
+        out.println("ya estaba  " + said);
+      } else if (other != null && other.score() >= LocalGames.CERTAINTY) {
+        out.printf("dudoso     %s  se parece %.2f a %s  %s%n", said, other.score(), other.game().id, other.game().title);
+      } else {
+        out.println("nuevo      " + said);
+        index.add(GameFingerprint.named(known.game().id, known.game().title), known.fingerprint());
+      }
+    }
+    int fresh = index.size() - before;
+    if (fresh > 0) {
+      out.print("agregar " + fresh + " a " + catalogue + "? (los dudosos no) [s/N] ");
+      out.flush();
+      if ("s".equalsIgnoreCase(in.readLine())) {
+        index.save(catalogue);
+        return fresh;
+      }
+    }
+    return 0;
   }
 
   public static void build(Path directory, int howMany) throws Exception {
@@ -70,7 +111,7 @@ public class CatalogueBuilder {
           failed++;
           continue;
         }
-        index.add(new GameFingerprint.Known(named(game), GameFingerprint.of(SnapshotPayload.of(image.toFile()))));
+        index.add(new GameFingerprint.Known(GameFingerprint.named(game.id, game.title), GameFingerprint.of(SnapshotPayload.of(image.toFile()))));
         index.save(catalogue);
         done++;
         System.out.println(done + "/" + wanted.size() + "  " + game + "  <- " + image.getFileName());
@@ -98,14 +139,6 @@ public class CatalogueBuilder {
     Files.createDirectories(directory);
     json.writeValue(ranking.toFile(), voted);
     return voted;
-  }
-
-  /** Which game it is and what it is called, and nothing else: the rest is asked of the catalogues when needed. */
-  private static GameSummary named(GameSummary game) {
-    GameSummary named = new GameSummary();
-    named.id = game.id;
-    named.title = game.title;
-    return named;
   }
 
   /** The one already on disk from an earlier run, or the best download the entry offers. */

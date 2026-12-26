@@ -17,6 +17,9 @@
 
 package com.fpetrola.oozx.speccy.tools.games;
 
+import java.util.Optional;
+import com.fpetrola.oozx.games.TheGame;
+import com.fpetrola.oozx.games.Shelf;
 import dev.crystal.plugins.api.Offers;
 
 import com.fpetrola.oozx.speccy.devices.Desk;
@@ -41,12 +44,13 @@ public class GameDetailsTool implements MachineTool {
   }
 
   public void use(EmulatorWindow window) {
-    Desk.theOne().showDetails(theGameIn(window));
+    TheGamesKnown known = new TheGamesKnown();
+    theGameIn(window).ifPresentOrElse(known::show, () -> known.about(Optional.empty(), null, null));
   }
 
-  /** El juego de donde salio, y si no se abrio desde uno, el archivo que tiene cargado. */
-  static Desk.Game theGameIn(EmulatorWindow window) {
-    return window.game() != null ? window.game()
-        : new Desk.Game(window.machine().control.getFilename(), null, null, null);
+  /** El juego de donde salio, y si no se abrio desde uno, el del archivo que tiene cargado. */
+  static Optional<TheGame> theGameIn(EmulatorWindow window) {
+    return Desk.theOne().gameOn(window).or(() -> Optional.ofNullable(window.machine().control.getFilename())
+        .filter(file -> !file.isEmpty()).map(Shelf.create()::of));
   }
 }

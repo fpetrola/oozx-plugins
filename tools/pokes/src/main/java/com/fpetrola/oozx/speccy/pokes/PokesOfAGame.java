@@ -17,6 +17,8 @@
 
 package com.fpetrola.oozx.speccy.pokes;
 
+import java.util.Optional;
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.speccy.devices.AboutAGame;
 import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
@@ -45,13 +47,13 @@ public class PokesOfAGame implements AboutAGame {
   }
 
   @Override
-  public int howMany(Desk.Game game) {
-    return byName(found(game)).size();
+  public int howMany(TheGame.InTheCatalogue known) {
+    return byName(found(known)).size();
   }
 
   @Override
-  public JComponent page(Desk.Game game) {
-    List<PokFile> found = found(game);
+  public JComponent page(TheGame.InTheCatalogue known, Optional<TheGame> asked) {
+    List<PokFile> found = found(known);
     String[][] rows = byName(found).entrySet().stream()
         .map(poke -> new String[]{poke.getKey(), String.join("   ", poke.getValue())}).toArray(String[][]::new);
     JTable table = new JTable(rows, new String[]{"Poke", "What it writes"});
@@ -62,11 +64,11 @@ public class PokesOfAGame implements AboutAGame {
     JPanel page = new JPanel(new BorderLayout(0, 8));
     page.setBorder(BorderFactory.createEmptyBorder(10, 14, 14, 14));
     putIn.addActionListener(pressed -> {
-      EmulatorWindow playing = playing(game, page);
+      EmulatorWindow playing = playing(asked, page);
       if (playing == null) {
         JOptionPane.showMessageDialog(page, "No machine on the desk is running this game.", "Pokes", JOptionPane.INFORMATION_MESSAGE);
       } else {
-        PokesTool.choose(playing, game.title(), found);
+        PokesTool.choose(playing, known.title(), found);
       }
     });
     JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -87,16 +89,17 @@ public class PokesOfAGame implements AboutAGame {
         java.util.stream.Collectors.mapping(PokFile.PokeMod::getRawInstruction, java.util.stream.Collectors.toList())));
   }
 
-  private List<PokFile> found(Desk.Game game) {
-    return pokes.findPokesForEntry(game.id());
+  private List<PokFile> found(TheGame.InTheCatalogue known) {
+    return pokes.findPokesForEntry(known.id());
   }
 
-  /** The machine on this desk that was started from that game's file. */
-  private static EmulatorWindow playing(Desk.Game game, JComponent from) {
+  /** The machine on this desk that was started from where that game was. */
+  private static EmulatorWindow playing(Optional<TheGame> asked, JComponent from) {
     JDesktopPane desk = (JDesktopPane) SwingUtilities.getAncestorOfClass(JDesktopPane.class, from);
-    return desk == null || game.file() == null ? null : Arrays.stream(desk.getAllFrames())
+    return desk == null || asked.isEmpty() ? null : Arrays.stream(desk.getAllFrames())
         .filter(EmulatorWindow.class::isInstance).map(EmulatorWindow.class::cast)
         .filter(window -> window.machine() != null && window.machine().control != null
-            && game.file().equals(window.machine().control.getFilename())).findFirst().orElse(null);
+            && asked.get().origin().equals(Desk.theOne().gameOn(window).map(TheGame::origin)
+                .orElse(window.machine().control.getFilename()))).findFirst().orElse(null);
   }
 }

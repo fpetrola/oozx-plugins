@@ -55,5 +55,12 @@
             <artifactId>rzx</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- The player, and what takes the snapshot out of a recording, to try the colours of one with both there. -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>tool-rzx</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

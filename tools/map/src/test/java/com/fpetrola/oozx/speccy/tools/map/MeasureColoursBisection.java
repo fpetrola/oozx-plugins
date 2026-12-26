@@ -30,9 +30,9 @@ class MeasureColoursBisection {
       File recording = new File(System.getenv("HOME"), f[3]);
       Set<Integer> keyWritten = new HashSet<>();
       if (Boolean.getBoolean("keys") && f.length > 4) for (String cell : f[4].split("/")) if (!cell.isBlank() && !cell.equals("-")) keyWritten.add(Integer.parseInt(cell, 16));
-      ByColour colours = new ByColour(() -> List.of(new Spec256ColouredBoxes()), new ReplayedRecording(), new ColourCache(Path.of(System.getProperty("cache"))));
+      ByColour colours = new ByColour(() -> List.of(new Spec256ColouredBoxes()), new ReplayedRecording());
       long start = System.nanoTime();
-      var said = colours.find(recording, recording.getName(), from, to, keyWritten);
+      var said = colours.find(recording, TheColoursAreOneMoreSourceTest.keptIn(Path.of(System.getProperty("cache")), recording.getName()), from, to, keyWritten);
       double seconds = (System.nanoTime() - start) / 1e9;
       String out = String.format("%s\t%s/%s\t%d-%d\t%.1f\t%s%n", f[0], f[1], f[2], from, to, seconds, said.map(Object::toString).orElse("ninguna"));
       System.out.print("MEASURE " + out);

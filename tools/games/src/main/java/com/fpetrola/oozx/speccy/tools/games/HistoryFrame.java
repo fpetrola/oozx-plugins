@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.tools.games;
 
+import java.util.Optional;
 import com.fpetrola.oozx.speccy.config.OOZxConfiguration;
 import com.fpetrola.oozx.speccy.devices.Desk;
 
@@ -162,8 +163,8 @@ public class HistoryFrame extends JInternalFrame {
       JMenuItem viewDetailsItem = new JMenuItem("View Details");
       viewDetailsItem.addActionListener(ev -> {
         OOZxConfiguration.SnapshotHistoryEntry selected = tableModel.getEntryAt(row);
-        if (selected != null) Desk.theOne().showDetails(new Desk.Game(null, null, null,
-            selected.getGameName().replaceAll("\\.(z80|sna|tap|tzx|szx)$", "").trim()));
+        if (selected != null) new TheGamesKnown().about(Optional.empty(), null,
+            selected.getGameName().replaceAll("\\.(z80|sna|tap|tzx|szx)$", "").trim());
       });
       menu.add(viewDetailsItem);
       
@@ -199,7 +200,7 @@ public class HistoryFrame extends JInternalFrame {
   }
 
   private void load(OOZxConfiguration.SnapshotHistoryEntry entry) {
-    Desk.theOne().openSaved(entry.getInitialStateId(), entry.getFilePath());
+    Desk.theOne().openSaved(entry);
   }
 
   private void forget(OOZxConfiguration.SnapshotHistoryEntry entry) {

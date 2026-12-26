@@ -58,6 +58,7 @@
         <module>poke-finder</module>
         <module>map</module>
         <module>mappings</module>
+        <module>remote-data</module>
     </modules>
 
     <dependencies>

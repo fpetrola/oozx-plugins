@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.tools.map;
 
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.rzx.RzxRecorder;
 import com.fpetrola.z80.method.colour.BoxesByTag;
 import com.fpetrola.z80.method.colour.ColouredBoxes;
@@ -82,13 +83,12 @@ final class ByColour {
     }
   }
 
-  /** A recording on the disk, which game it is, and whether it is to go once read. */
-  record Recorded(File file, String game, boolean temporary) {
+  /** A recording on the disk, where its boxes are kept, and whether it is to go once read. */
+  record Recorded(File file, ColourCache kept, boolean temporary) {
   }
 
   private final Supplier<List<ColouredBoxes>> answerers;
   private final Replays replays;
-  private final ColourCache cache;
   private volatile PlayerCells.Answer<ZoneTag> answer;
   private final LongSupplier free;
   /** Why there is no answer yet, always something: whether nobody answers, it waits for frames or memory, searches or failed. */
@@ -100,29 +100,28 @@ final class ByColour {
   /** How much was played when it was last asked, answered or not: it is not asked again until twice as much was. */
   private volatile int asked;
 
-  ByColour(Supplier<List<ColouredBoxes>> answerers, Replays replays, ColourCache cache) {
-    this(answerers, replays, cache, ByColour::freeHeap);
+  ByColour(Supplier<List<ColouredBoxes>> answerers, Replays replays) {
+    this(answerers, replays, ByColour::freeHeap);
   }
 
   /** @param free the heap free now, in bytes */
-  ByColour(Supplier<List<ColouredBoxes>> answerers, Replays replays, ColourCache cache, LongSupplier free) {
+  ByColour(Supplier<List<ColouredBoxes>> answerers, Replays replays, LongSupplier free) {
     this.answerers = answerers;
     this.replays = replays;
-    this.cache = cache;
     this.free = free;
   }
 
-  /** With the plugins given, playing the recording on a quiet session, kept in the user's folder. */
+  /** With the plugins given, playing the recording on a quiet session. */
   ByColour(Supplier<List<ColouredBoxes>> answerers) {
-    this(answerers, new ReplayedRecording(), new ColourCache());
+    this(answerers, new ReplayedRecording());
   }
 
   /**
    * What the colours say of the player in frames [from, to) of the recording, held as the last answer; nothing when nobody answers
    * or no box follows the keys. Stopped meanwhile, nothing is kept, held or played.
    */
-  Optional<PlayerCells.Answer<ZoneTag>> find(File recording, String game, int from, int to, Set<Integer> keyWritten) {
-    Optional<BoxesByTag<ZoneTag>> boxes = cache.of(game, from, to);
+  Optional<PlayerCells.Answer<ZoneTag>> find(File recording, ColourCache kept, int from, int to, Set<Integer> keyWritten) {
+    Optional<BoxesByTag<ZoneTag>> boxes = kept.of(from, to);
     List<ColouredBoxes> found = List.of();
     if (boxes.isEmpty()) {
       found = answerers.get();
@@ -130,13 +129,13 @@ final class ByColour {
       searching("reading the boxes by colour");
       BoxesByTag<ZoneTag> asked = found.get(0).of(recording, from, to);
       if (stopped) return Optional.empty();
-      cache.keep(game, from, to, asked);
+      kept.keep(from, to, asked, false);
       boxes = Optional.of(asked);
     }
     if (stopped) return Optional.empty();
     searching(String.format("replaying 0/%d frames", to));
     Played played = replays.of(recording, from, to, frames -> searching(String.format("replaying %d/%d frames", frames, to)));
-    if (!cache.cutTried(game, from, to)) {
+    if (!kept.cutTried(from, to)) {
       if (found.isEmpty()) found = answerers.get();
       if (!found.isEmpty() && !found.get(0).cuts()) searching("the zones cannot be cut by who answers");
       else if (!found.isEmpty()) {
@@ -145,8 +144,7 @@ final class ByColour {
         BoxesByTag<ZoneTag> cut = new NarrowedBoxes(ControlKeys.USUAL, CANDIDATES, SMALLEST, System::currentTimeMillis, CUTTING)
             .of(boxes.get(), played.keys(), from, to, zones -> stopped ? new BoxesByTag<>() : answerer.of(recording, from, to, zones));
         if (stopped) return Optional.empty();
-        cache.keep(game, from, to, cut);
-        cache.cutDone(game, from, to);
+        kept.keep(from, to, cut, true);
         boxes = Optional.of(cut);
       }
     }
@@ -180,14 +178,16 @@ final class ByColour {
    * Asks again over the last frames played, on a thread of its own, if it is worth it yet: someone answers, enough was played and
    * twice as much as the last time, and the heap has room for it.
    *
+   * @param game the one on the machine, told when it is asked: what takes long is kept with it even if another comes meanwhile
    * @param keyWritten the cells the keys write, as followed so far; none while they said nothing
    */
-  void again(RzxRecorder recorder, Set<Integer> keyWritten) {
+  void again(RzxRecorder recorder, Supplier<Optional<TheGame>> game, Set<Integer> keyWritten) {
     int played = recorder.started() ? recorder.frames() : 0;
     if (!worthAsking(played)) return;
     // counted as asked before it is answered: a stretch that failed or said nothing is not asked again until twice as much was played
     asked = played;
-    inBackground(() -> written(recorder), Math.max(0, played - STRETCH), played, keyWritten);
+    Optional<TheGame> playing = game.get();
+    inBackground(() -> written(recorder, playing), Math.max(0, played - STRETCH), played, keyWritten);
   }
 
   /** Whether it is worth asking with this much played; when it is not, why is what {@link #told} says while there is no answer. */
@@ -216,11 +216,11 @@ final class ByColour {
     return given == null ? mapsOwn : given;
   }
 
-  private Recorded written(RzxRecorder recorder) {
+  private Recorded written(RzxRecorder recorder, Optional<TheGame> game) {
     try {
       Path file = Files.createTempFile("map-colours-", ".rzx");
       recorder.writeTo(file);
-      return new Recorded(file.toFile(), cache.fingerprintOf(recorder.recordedSoFar().getSnapshotBlock().getSnapshotData()), true);
+      return new Recorded(file.toFile(), ColourCache.of(game, recorder.recordedSoFar().getSnapshotBlock().getSnapshotData()), true);
     } catch (IOException cannot) {
       throw new UncheckedIOException(cannot);
     }
@@ -234,7 +234,7 @@ final class ByColour {
       Recorded what = null;
       try {
         what = recorded.get();
-        Optional<PlayerCells.Answer<ZoneTag>> found = find(what.file(), what.game(), from, to, keyWritten);
+        Optional<PlayerCells.Answer<ZoneTag>> found = find(what.file(), what.kept(), from, to, keyWritten);
         if (!stopped && found.isEmpty() && answer == null) status = "colours: failed: no box by colour moves as the keys say";
       } catch (Exception | LinkageError broken) {
         if (!stopped) status = "colours: failed: " + broken;

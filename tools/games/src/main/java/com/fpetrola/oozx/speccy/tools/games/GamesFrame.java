@@ -17,9 +17,14 @@
 
 package com.fpetrola.oozx.speccy.tools.games;
 
+import java.util.Optional;
 import com.fpetrola.oozx.api.*;
+import com.fpetrola.oozx.games.KeptGame;
+import com.fpetrola.oozx.games.Shelf;
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.speccy.config.OOZxConfiguration;
 import com.fpetrola.oozx.speccy.devices.Desk;
+import com.fpetrola.oozx.speccy.media.Download;
 import com.fpetrola.oozx.speccy.media.DownloadAndUnzip;
 import com.fpetrola.oozx.speccy.media.LocalGames;
 import com.fpetrola.oozx.rzx.RzxArchive;
@@ -104,21 +109,6 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
       return Integer.parseInt(id);
     } catch (RuntimeException e) {
       return -1;
-    }
-  }
-
-  /** A card of this catalogue as the desk takes it: which file, which machine, and what it is. */
-  private static Desk.Game asAGame(GameSearchResult result) {
-    String machine = result.machine != null ? result.machine : catalogued(result.id);
-    return new Desk.Game(result.filename, emulated(machine), result.id, result.title);
-  }
-
-  /** The machine the catalogue says the game is for, when a file does not say it; null when unknown. */
-  private static String catalogued(String id) {
-    try {
-      return id == null ? null : Catalogues.game(id).machineType;
-    } catch (RuntimeException unknown) {
-      return null;
     }
   }
 
@@ -215,7 +205,8 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
   public Supplier<List<GameSearchResult>> on(String shelf, String words) {
     Search now = search();
     if (PLAYED.equals(shelf)) return () -> narrowed(played(), words);
-    if (FAVOURITES.equals(shelf)) return () -> narrowed(config.getFavorites().stream().map(this::asResult).toList(), words);
+    if (FAVOURITES.equals(shelf)) return () -> narrowed(config.getFavorites().stream()
+        .map(one -> asResult(one, one.getSource(), one.getTitle(), one.isRecording())).toList(), words);
     String folder = config.getGameFolders().contains(shelf) ? shelf : null;
     String where = folder != null ? ON_THIS_MACHINE : shelf;
     KnowsTheGames.Slice slice = now.slice();
@@ -281,13 +272,12 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     return results.stream().filter(result -> result.title.toLowerCase().contains(words.toLowerCase())).toList();
   }
 
-  /** The games played here, the last first, each once. */
+  /** The games played here, the last first. */
   private List<GameSearchResult> played() {
-    Map<String, GameSearchResult> played = new LinkedHashMap<>();
-    config.getSnapshotHistory().values().stream()
+    return config.getSnapshotHistory().values().stream()
         .sorted(java.util.Comparator.comparingLong(OOZxConfiguration.SnapshotHistoryEntry::getLoadedTime).reversed())
-        .forEach(entry -> played.computeIfAbsent(entry.getFilePath(), path -> onThisMachine(path, entry.getGameName())));
-    return played.values().stream().limit(PLAYED_SHOWN).toList();
+        .limit(PLAYED_SHOWN)
+        .map(entry -> asResult(entry, entry.getFilePath(), entry.getGameName(), false)).toList();
   }
 
   /** A file of this machine, as the library knows it when it does. */
@@ -304,26 +294,23 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
   }
 
   /** A favourite: a file or an address to open, or a recording to play. */
-  private GameSearchResult asResult(OOZxConfiguration.Favorite favorite) {
-    String id = favorite.getGameId() != null ? favorite.getGameId() : favorite.getEntry();
-    if (!favorite.isRecording()) {
-      GameSearchResult result = favorite.getSource().startsWith("http")
-          ? new GameSearchResult(id, favorite.getTitle(), null, null, null, favorite.getSource())
-          : onThisMachine(favorite.getSource(), favorite.getTitle());
-      result.id = result.id == null ? id : result.id;
-      result.available = result.onThisMachine || DownloadAndUnzip.available(favorite.getSource());
-      result.subtitle = result.subtitle == null ? DownloadAndUnzip.nameOf(favorite.getSource()) : result.subtitle;
-      GameEntry known = result.screenshot1 != null || id == null ? null : inZxdb(List.of(id)).get(id);
-      if (known != null) saidOf(known, result);
-      return result;
+  private GameSearchResult asResult(KeptGame kept, String source, String title, boolean recording) {
+    TheGame game = kept.on(Shelf.create(), GameSearchResult.asking(title));
+    GameSearchResult card = !recording && Download.of(source).onThisDisk().isPresent()
+        ? onThisMachine(source, title)
+        : new GameSearchResult(null, title, null, null, null, recording ? null : source);
+    card.kept = kept;
+    if (recording) {
+      card.recordings = List.of(new RzxOption(title, source));
+      card.hasRzx = true;
+      card.subtitle = "A recording";
     }
-    String from = favorite.getSource();
-    if (!from.startsWith("http") && !from.startsWith("file:")) from = new java.io.File(from).toURI().toString();
-    GameSearchResult result = new GameSearchResult(favorite.getEntry(), favorite.getTitle(), null, null, null, null);
-    result.recordings = List.of(new RzxOption(favorite.getTitle(), from));
-    result.hasRzx = true;
-    result.subtitle = "A recording";
-    return result;
+    game.inTheCatalogue().ifPresent(known -> card.id = known.id());
+    card.machine = game.machine().orElse(card.machine);
+    card.available = game.isHere() || DownloadAndUnzip.available(source);
+    card.subtitle = card.subtitle == null ? DownloadAndUnzip.nameOf(source) : card.subtitle;
+    if (card.screenshot1 == null && card.id != null) inZxdb(List.of(card.id)).values().forEach(said -> saidOf(said, card));
+    return card;
   }
 
   public String hint(String shelf, String words, int found) {
@@ -368,7 +355,7 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     if (result.files.size() > 1) facts.put("Versions", String.valueOf(result.files.size()));
     if (!result.recordings.isEmpty()) facts.put("Recordings", String.valueOf(result.recordings.size()));
     if (result.onThisMachine) facts.put("Here", result.filename);
-    boolean kept = favourite(result) != null;
+    boolean kept = !starred(result).isEmpty();
     return new Shelves.Detail(about == null ? result.subtitle : about.then(), null,
         List.of(new Shelves.Doing(result.filename == null && !result.recordings.isEmpty() ? "Play the recording" : "Play",
                 () -> open(result)),
@@ -382,23 +369,40 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
   }
 
   public void open(GameSearchResult result) {
-    if (result.filename == null && !result.recordings.isEmpty()) {
-      RzxOption first = result.recordings.getFirst();
-      Desk.theOne().play(first.url(), first.label(), result.id);
-    } else startLoading(result);
+    if (result.filename != null || result.recordings.isEmpty()) startLoading(result);
+    else if (!loading) Desk.theOne().open(result.game(result.recordings.getFirst().url()), started(result));
   }
 
-  private OOZxConfiguration.Favorite favourite(GameSearchResult result) {
-    return config.getFavorites().stream().filter(favorite -> favorite.getSource().equals(result.filename)
-        || !result.recordings.isEmpty() && favorite.isRecording() && result.recordings.getFirst().url().endsWith(
-        favorite.getSource().replace(java.io.File.separatorChar, '/'))).findFirst().orElse(null);
+  /** Says it is working on that card until what is answered is run. */
+  private Runnable started(GameSearchResult result) {
+    loading = true;
+    setTitle("Game Browser - loading " + result.title + "...");
+    return () -> {
+      loading = false;
+      setTitle("Game Browser");
+    };
+  }
+
+  /** What the star of a card speaks of: what kept it, or else every favourite of the game, in any version. */
+  private List<? extends KeptGame> starred(GameSearchResult result) {
+    if (result.kept != null) return config.keeps(result.kept) ? List.of(result.kept) : List.of();
+    return config.getFavorites().stream().filter(favorite -> result.files.contains(favorite.getSource())
+        || result.recordings.stream().anyMatch(one -> one.url().equals(favorite.getSource()))).toList();
+  }
+
+  boolean confirms(String question) {
+    return JOptionPane.showConfirmDialog(this, question, "Favourites", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
   }
 
   /** Kept as a favourite, or no longer, and the shelves say so. */
   private void keep(GameSearchResult result) {
-    OOZxConfiguration.Favorite kept = favourite(result);
-    if (kept != null) config.removeFavorite(kept.getSource());
-    else Desk.theOne().keep(asAGame(result));
+    List<? extends KeptGame> starred = starred(result);
+    if (starred.size() > 1 && !confirms("Forget the " + starred.size() + " favourites of \"" + result.title + "\"?")) return;
+    if (!starred.isEmpty()) starred.forEach(config::forget);
+    else if (result.kept != null) config.keep(result.picked == null ? result.kept : result.kept.onMachine(result.picked));
+    else if (result.filename != null) config.keep(result.game(result.filename), result.title);
+    else JOptionPane.showMessageDialog(this, result.title + " has nothing to download, so there is nothing to come back to.",
+        "Favourites", JOptionPane.INFORMATION_MESSAGE);
     shelves.again();
   }
 
@@ -461,7 +465,7 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
       JMenu playRecording = new JMenu("Play Recording");
       for (RzxOption option : result.recordings) {
         JMenuItem item = new JMenuItem(option.label());
-        item.addActionListener(e -> Desk.theOne().play(option.url(), option.label(), result.id));
+        item.addActionListener(e -> Desk.theOne().open(result.game(option.url()), () -> { }));
         playRecording.add(item);
       }
       menu.add(playRecording);
@@ -485,10 +489,11 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
       menu.add(versions);
     }
     JMenuItem details = new JMenuItem("Everything about it…");
-    details.addActionListener(e -> Desk.theOne().showDetails(asAGame(result)));
+    details.addActionListener(e -> new TheGamesKnown().about(Optional.ofNullable(result.filename).map(result::game),
+        result.id, result.title));
     details.setEnabled(result.id != null);
     menu.add(details);
-    JMenuItem favourite = new JMenuItem(favourite(result) == null ? "Add to Favourites" : "Remove from Favourites");
+    JMenuItem favourite = new JMenuItem(starred(result).isEmpty() ? "Add to Favourites" : "Remove from Favourites");
     favourite.addActionListener(e -> keep(result));
     menu.add(favourite);
     menu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
@@ -661,7 +666,7 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     if (known != null) saidOf(known, result);
     result.hasRzx = copy.identified() && archive.hasRecordings(idOf(copy.game().id));
     // Preguntado ahora y no guardado: depende de que plugins estan puestos, y eso cambia.
-    result.inColour = com.fpetrola.oozx.plugins.BesideTheGame.anythingBeside(copy.path());
+    result.inColour = com.fpetrola.oozx.plugins.BesideTheGame.whatIsBeside(copy.path()) != null;
     return result;
   }
 
@@ -763,6 +768,8 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
       kept.votes = other.votes;
     }
     kept.hasMap |= other.hasMap;
+    kept.machine = kept.machine != null ? kept.machine : other.machine;
+    kept.genreType = kept.genreType != null ? kept.genreType : other.genreType;
     kept.inColour |= other.inColour;
     kept.screenshot1 = kept.screenshot1 != null ? kept.screenshot1 : other.screenshot1;
     kept.screenshot2 = kept.screenshot2 != null ? kept.screenshot2 : other.screenshot2;
@@ -877,7 +884,7 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
       result.filename = file;
       result.available = DownloadAndUnzip.available(file);
     }
-    result.machine = machine;
+    result.picked = machine;
     startLoading(result);
   }
 
@@ -902,15 +909,7 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
           "Not available", JOptionPane.INFORMATION_MESSAGE);
       return;
     }
-    if (loading) {
-      return;
-    }
-    loading = true;
-    setTitle("Game Browser - loading " + result.title + "...");
-    Desk.theOne().open(asAGame(result), () -> {
-      loading = false;
-      setTitle("Game Browser");
-    });
+    if (!loading) result.open(started(result));
   }
 
   /** What an entry says of a game that a card shows and the filters ask: its screens, its year and publisher, its map. */
@@ -926,6 +925,8 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
             game.publishers == null || game.publishers.isEmpty() ? null : game.publishers.getFirst().name)
         .filter(java.util.Objects::nonNull).collect(Collectors.joining("  -  "));
     if (result.subtitle == null && !said.isEmpty()) result.subtitle = said;
+    if (result.machine == null) result.machine = game.machineType;
+    result.genreType = game.genreType;
     result.hasMap |= game.additionalDownloads != null && game.additionalDownloads.stream()
         .anyMatch(download -> ZxInfoApiHandler.GAME_MAP_TYPE.equalsIgnoreCase(download.type));
   }
@@ -937,7 +938,7 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     return known;
   }
 
-  private List<GameSearchResult> fromTheCatalogue(List<Hit> search) {
+  List<GameSearchResult> fromTheCatalogue(List<Hit> search) {
     List<GameSearchResult> results = new ArrayList<>();
     for (Hit hit : search) {
       GameEntry game = Catalogues.withTosecFiles(hit._id, hit._source);

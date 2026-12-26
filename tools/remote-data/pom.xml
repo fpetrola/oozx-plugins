@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.github.fpetrola.oozx</groupId>
+        <artifactId>tools</artifactId>
+        <version>0.1.7</version>
+    </parent>
+
+    <artifactId>tool-remote-data</artifactId>
+    <packaging>jar</packaging>
+
+    <name>colores de la comunidad</name>
+
+    <!--
+      Data of games kept in other people's public repositories: an index of each travels in the jar and the files are
+      brought from their owner when somebody asks for them. Nothing of theirs is in this tree.
+
+      The index of Spec256's colours is written from a clone of its repository, and what it says by hand is kept:
+      run model.tests.remotedata.Spec256IndexBuilder <clone> src/main/resources/spec256-games.json with the test
+      classpath, and read the diff.
+    -->
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <!-- Who reads what this brings; the plugin asks for this version of it, not an older one that would bring it all. -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>device-spec256</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- Recognising the games of the clone, to write the index, and reading a packed one. -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>tool-catalogue</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>device-snapshots</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

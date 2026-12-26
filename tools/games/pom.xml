@@ -42,6 +42,13 @@
             <artifactId>rzx</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- What takes the snapshot out of a recording, found as a plugin like any other. -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>tool-rzx</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.google.code.gson</groupId>
             <artifactId>gson</artifactId>

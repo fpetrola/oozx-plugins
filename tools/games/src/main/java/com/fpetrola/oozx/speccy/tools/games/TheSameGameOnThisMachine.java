@@ -17,8 +17,10 @@
 package com.fpetrola.oozx.speccy.tools.games;
 
 import com.fpetrola.oozx.api.GameLibrary;
+import com.fpetrola.oozx.api.GameSummary;
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.plugins.TheSameGameElsewhere;
-import com.fpetrola.oozx.speccy.devices.Desk;
+import com.fpetrola.oozx.rzx.RzxSession;
 import com.fpetrola.oozx.speccy.media.LocalGames;
 
 import java.io.IOException;
@@ -26,7 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.Function;
+import java.util.Optional;
 
 /**
  * The library of this machine says which other files are the same game: only copies the catalogue
@@ -39,37 +41,20 @@ public class TheSameGameOnThisMachine implements TheSameGameElsewhere {
   private static final int AT_MOST = 5;
 
   private final GameLibrary library;
-  /** Which game a file is, or null when the catalogue is not sure. */
-  private final Function<String, String> idOf;
 
-  /** The library of this machine; who a file is, as the rest of the emulator asks it (zips and recordings included). */
+  /** The library of this machine. */
   public TheSameGameOnThisMachine() {
-    this(null, file -> {
-      Desk.Game known = new TheGamesKnown().gameIn(file);
-      return known == null ? null : known.id();
-    });
+    this(null);
   }
 
-  /** Over a given library, which also says who the file is; a file it did not have is not left in it, and nothing is written to disk. */
+  /** Over a given library, which also says who the file is. */
   public TheSameGameOnThisMachine(GameLibrary library) {
-    this(library, file -> {
-      try {
-        GameLibrary.Copy copy = library.identify(Path.of(file), LocalGames.CERTAINTY);
-        return copy.identified() ? copy.game().id : null;
-      } catch (IOException | RuntimeException unreadable) {
-        return null;
-      }
-    });
-  }
-
-  private TheSameGameOnThisMachine(GameLibrary library, Function<String, String> idOf) {
     this.library = library;
-    this.idOf = idOf;
   }
 
-  /** Never in the way of loading a game: a file that cannot be asked about, or a library that cannot answer, has no other copies. */
+  /** Never in the way of loading a game: a game that cannot be asked about, or a library that cannot answer, has no other copies. */
   @Override
-  public List<String> with(String game, String kind) {
+  public List<String> with(TheGame game, String kind) {
     try {
       return copiesWith(game, kind);
     } catch (RuntimeException notAnswered) {
@@ -78,19 +63,18 @@ public class TheSameGameOnThisMachine implements TheSameGameElsewhere {
     }
   }
 
-  private List<String> copiesWith(String game, String kind) {
-    if (game == null || kind == null || !Files.isRegularFile(Path.of(game))) {
+  private List<String> copiesWith(TheGame game, String kind) {
+    if (kind == null) {
       return List.of();
     }
-    String id = withoutWritingItDown(Path.of(game));
-    if (id == null) {
+    GameSummary known = game.fileHandedTo(file -> askedOnly(shelf(), file));
+    if (known == null) {
       return List.of();
     }
-    Path itself = Path.of(game).toAbsolutePath().normalize();
-    return shelf().copiesOf(id).stream()
+    return shelf().copiesOf(known.id).stream()
         .filter(copy -> copy.score() >= LocalGames.CERTAINTY)
         .filter(copy -> copy.beside() != null && copy.beside().contains(kind))
-        .filter(copy -> !Path.of(copy.path()).toAbsolutePath().normalize().equals(itself))
+        .filter(copy -> !cameFrom(game, Path.of(copy.path()).toAbsolutePath().normalize()))
         .filter(copy -> Files.isRegularFile(Path.of(copy.path())))
         .sorted(Comparator.comparingDouble(GameLibrary.Copy::score).reversed()
             .thenComparing(Comparator.comparingLong(GameLibrary.Copy::modified).reversed())
@@ -100,20 +84,24 @@ public class TheSameGameOnThisMachine implements TheSameGameElsewhere {
         .toList();
   }
 
+  private static boolean cameFrom(TheGame game, Path copy) {
+    return game.offeredTo(step -> Optional.of(step.normalize()).filter(copy::equals)).isPresent();
+  }
+
   /**
-   * Which game a file is, leaving the library as it found it: a file only asked about - the snapshot a recording
-   * carries, unpacked for a moment, or one opened from a folder never scanned - is not a copy on the shelf, and once
-   * its file is gone it would stay there. A file the library already had stays, answer and all.
+   * Which game a file is, leaving the library as it found it and writing nothing: a file only asked about - the snapshot
+   * a recording carries, or one opened from a folder never scanned - is not a copy on the shelf. Null for a recording,
+   * which is no copy either, or when the catalogue is not sure.
    */
-  private String withoutWritingItDown(Path file) {
-    boolean known = shelf().of(file) != null;
+  static GameSummary askedOnly(GameLibrary library, Path file) {
+    if (RzxSession.isRecording(file.toString())) return null;
+    boolean known = library.of(file) != null;
     try {
-      return idOf.apply(file.toString());
+      return library.identify(file, LocalGames.CERTAINTY).game();
+    } catch (IOException | RuntimeException unreadable) {
+      return null;
     } finally {
-      if (!known) {
-        if (library != null) library.forget(file);
-        else LocalGames.forget(file);
-      }
+      if (!known) library.forget(file);
     }
   }
 

@@ -155,6 +155,13 @@
             <artifactId>tool-games</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- The take recorded from a machine's window, which is a machine the sessions write. -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>tool-rzx</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- The fixtures the formats are held to, and the machines they land on. -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>

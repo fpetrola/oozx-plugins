@@ -18,6 +18,7 @@
 
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
@@ -25,6 +26,7 @@ import com.fpetrola.oozx.speccy.machine.Spec48;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import model.harness.MachineTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -40,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * No game's files here. A 48K snapshot is twenty-seven bytes of registers and the machine's RAM,
  * and colours are eight bytes for each of those, so both are written on the spot.
  */
+@ExtendWith(AHomeOfItsOwn.class)
 class TheSessionOfAGameTest extends MachineTest {
   @TempDir
   Path where;
@@ -68,6 +71,14 @@ class TheSessionOfAGameTest extends MachineTest {
 
   private void coloursFor(String name, int length) throws IOException {
     Files.write(where.resolve(name + ".GFX"), new byte[length]);
+  }
+
+  private String aFileAt(String name) {
+    try {
+      return Files.write(where.resolve(name), new byte[1]).toString();
+    } catch (IOException cannot) {
+      throw new java.io.UncheckedIOException(cannot);
+    }
   }
 
   private void load(String url) {
@@ -322,7 +333,7 @@ class TheSessionOfAGameTest extends MachineTest {
     coloursFor128("colours", 50, 20, 60);
     snapshot128("colours", 0x10);
 
-    session().beside(where.resolve("colours.rzx").toString());
+    session().beside(Shelf.create().of(aFileAt("colours.rzx")));
 
     java.util.Map<String, byte[]> files = session().files();
     assertEquals("Spec256", speccy.processors.current());
@@ -397,7 +408,7 @@ class TheSessionOfAGameTest extends MachineTest {
     dev.plugdesk.app.TellsThePerson.Listening listening = said::add;
     dev.plugdesk.app.TellsThePerson.listens(listening);
     try {
-      session().beside(where.resolve("game.sna").toString());
+      session().beside(Shelf.create().of(aFileAt("game.sna")));
     } finally {
       dev.plugdesk.app.TellsThePerson.stops(listening);
     }
@@ -412,7 +423,7 @@ class TheSessionOfAGameTest extends MachineTest {
     coloursFor128("colours", 50, 20, 60);
     Files.write(where.resolve("colours.sna"), java.util.Arrays.copyOf(Files.readAllBytes(Path.of(snapshot128("x", 0x10))), 147487));
 
-    session().beside(where.resolve("colours.rzx").toString());
+    session().beside(Shelf.create().of(aFileAt("colours.rzx")));
 
     assertEquals(60, firstColourOf(session().files(), "gf0", 0));
   }

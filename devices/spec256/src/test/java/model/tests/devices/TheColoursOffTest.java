@@ -17,6 +17,7 @@
 
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
@@ -27,6 +28,7 @@ import model.harness.MachineTest;
 import dev.plugdesk.app.Configuration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -41,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Colours turned off from the window: whatever a game has - a file chosen, colours carried in its snapshot, a .gfx
  * by its name, another copy - it plays as a plain Spectrum, and the choice is kept for the next time.
  */
+@ExtendWith(AHomeOfItsOwn.class)
 class TheColoursOffTest extends MachineTest {
   @TempDir
   Path where;
@@ -128,7 +131,7 @@ class TheColoursOffTest extends MachineTest {
     colours("rec.gfx", 0x11);
     session().setColourless(true);
 
-    session().beside(where.resolve("rec.rzx").toString());
+    session().beside(Shelf.create().of(where.resolve("rec.rzx").toString()));
 
     assertPlain();
   }
@@ -155,7 +158,7 @@ class TheColoursOffTest extends MachineTest {
     session().setColourless(false);
 
     assertEquals("Spec256", speccy.processors.current());
-    assertEquals("colours by the game's name", session().coloursSaid());
+    assertEquals("colours beside: game.gfx", session().coloursSaid());
     assertEquals(0x11, session().files().get("gfx")[Planes.BANK_LENGTH] & 0xff, "the game's colours are on the planes");
     runFrames(speccy, 5);
     assertEquals("Spec256", speccy.processors.current(), "and the nine go on with them");

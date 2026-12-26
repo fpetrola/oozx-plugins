@@ -17,106 +17,76 @@
 
 package com.fpetrola.oozx.speccy.tools.map;
 
+import com.fpetrola.oozx.games.GameData;
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.z80.method.colour.Box;
 import com.fpetrola.z80.method.colour.BoxesByTag;
 import com.fpetrola.z80.method.colour.ZoneTag;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
- * The boxes by colour of a game, kept on the disk: they cost tens of seconds and say the same every time for the same frames of
- * the same recording. A game is told by its fingerprint - the recording's starting snapshot - and the stretch by its frames, so
- * a longer recording of the same game asks only for the stretch it has not been asked. Kept here, by the map, until the game's
- * own data has a place for them (the plan "el juego", paused). A line a box: tag, frame, left, top, right, bottom.
+ * The boxes by colour, kept with their game: they cost tens of seconds and say the same every time for the same frames of the
+ * same recording, so they are told by where it starts - its snapshot - and by the stretch: they are no good for another copy
+ * of the game starting elsewhere. With no game, or one that cannot keep, they are asked again. A line a box: tag, frame, left,
+ * top, right, bottom.
  */
-final class ColourCache {
-  private final Path folder;
+record ColourCache(Optional<TheGame> game, String start) {
+  private static final String KIND = "colourboxes", CUT = "cut";
 
-  ColourCache(Path folder) {
-    this.folder = folder;
-  }
-
-  /** In the emulator's folder of the user. */
-  ColourCache() {
-    this(Path.of(System.getProperty("user.home"), ".oozx", "map", "colours"));
-  }
-
-  /** What tells a game apart: the bytes it starts from. */
-  String fingerprintOf(byte[] start) {
+  static ColourCache of(Optional<TheGame> game, byte[] start) {
     try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(start)).substring(0, 16);
+      return new ColourCache(game, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(start)).substring(0, 16));
     } catch (NoSuchAlgorithmException none) {
       throw new IllegalStateException(none);
     }
   }
 
-  Optional<BoxesByTag<ZoneTag>> of(String game, int from, int to) {
-    Path file = fileOf(game, from, to);
-    if (!Files.isRegularFile(file)) return Optional.empty();
-    BoxesByTag<ZoneTag> boxes = new BoxesByTag<>();
-    try (BufferedReader lines = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-      for (String line = lines.readLine(); line != null; line = lines.readLine()) {
-        String[] said = line.split(" ");
-        boxes.add(Integer.parseInt(said[1]), ZoneTag.parse(said[0]), new Box(Integer.parseInt(said[2]), Integer.parseInt(said[3]), Integer.parseInt(said[4]), Integer.parseInt(said[5])));
-      }
-      return Optional.of(boxes);
-    } catch (IOException | RuntimeException unreadable) {
-      // asked again rather than believed
-      return Optional.empty();
-    }
+  Optional<BoxesByTag<ZoneTag>> of(int from, int to) {
+    return kept(from, to, kept -> {
+      BoxesByTag<ZoneTag> boxes = new BoxesByTag<>();
+      new String(kept.content(), StandardCharsets.UTF_8).lines().map(line -> line.split(" ")).forEach(said -> boxes.add(Integer.parseInt(said[1]), ZoneTag.parse(said[0]),
+          new Box(Integer.parseInt(said[2]), Integer.parseInt(said[3]), Integer.parseInt(said[4]), Integer.parseInt(said[5]))));
+      return boxes;
+    });
   }
 
-  void keep(String game, int from, int to, BoxesByTag<ZoneTag> boxes) {
+  /** @param cut whether their zones were cut already, finding parts or not: cutting is not tried twice */
+  void keep(int from, int to, BoxesByTag<ZoneTag> boxes, boolean cut) {
+    StringBuilder lines = new StringBuilder();
+    boxes.eachTrack((tag, track) -> track.eachBox((frame, box) ->
+        lines.append(tag + " " + frame + " " + box.left() + " " + box.top() + " " + box.right() + " " + box.bottom() + "\n")));
+    Map<String, byte[]> set = new HashMap<>(Map.of(KIND, lines.toString().getBytes(StandardCharsets.UTF_8)));
+    if (cut) set.put(CUT, new byte[0]);
     try {
-      Files.createDirectories(folder);
-      Path writing = Files.createTempFile(folder, "boxes-", ".part");
-      try (BufferedWriter out = Files.newBufferedWriter(writing, StandardCharsets.UTF_8)) {
-        IOException[] failed = {null};
-        boxes.eachTrack((tag, track) -> track.eachBox((frame, box) -> {
-          try {
-            out.write(tag + " " + frame + " " + box.left() + " " + box.top() + " " + box.right() + " " + box.bottom() + "\n");
-          } catch (IOException cannot) {
-            failed[0] = cannot;
-          }
-        }));
-        if (failed[0] != null) throw failed[0];
-      }
-      Files.move(writing, fileOf(game, from, to), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    } catch (IOException cannot) {
+      game.ifPresent(it -> it.keep(KIND, name(from, to), set));
+    } catch (RuntimeException cannot) {
       // not kept: asked again next time
     }
   }
 
-  /** Whether the zones of these boxes were cut already, finding parts or not: cutting is not tried twice. */
-  boolean cutTried(String game, int from, int to) {
-    return Files.isRegularFile(cutOf(game, from, to));
+  boolean cutTried(int from, int to) {
+    return kept(from, to, kept -> kept.companions().contains(CUT)).orElse(false);
   }
 
-  /** Kept beside the boxes, which stay as they were read before: the zones were cut. */
-  void cutDone(String game, int from, int to) {
+  /** Nothing when the game or what was kept cannot be read: it is asked again rather than believed. */
+  private <T> Optional<T> kept(int from, int to, Function<GameData, T> read) {
     try {
-      Files.createDirectories(folder);
-      Files.writeString(cutOf(game, from, to), "");
-    } catch (IOException cannot) {
-      // cut again next time
+      return game.flatMap(it -> it.dataOf(KIND).stream().filter(data -> data.name().equals(name(from, to))).findFirst()).map(read);
+    } catch (UncheckedIOException | IllegalArgumentException | IndexOutOfBoundsException unreadable) {
+      return Optional.empty();
     }
   }
 
-  private Path cutOf(String game, int from, int to) {
-    return fileOf(game, from, to).resolveSibling(fileOf(game, from, to).getFileName() + ".cut");
-  }
-
-  private Path fileOf(String game, int from, int to) {
-    return folder.resolve(game.replaceAll("[^A-Za-z0-9_-]", "_") + "-" + from + "-" + to + ".boxes");
+  private String name(int from, int to) {
+    return start + "-" + from + "-" + to;
   }
 }

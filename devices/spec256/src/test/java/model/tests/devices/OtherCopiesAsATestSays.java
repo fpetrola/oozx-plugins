@@ -16,6 +16,7 @@
  */
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.plugins.TheSameGameElsewhere;
 
 import java.util.ArrayList;
@@ -45,7 +46,8 @@ public class OtherCopiesAsATestSays implements TheSameGameElsewhere {
   }
 
   @Override
-  public List<String> with(String game, String kind) {
+  public List<String> with(TheGame asked, String kind) {
+    String game = asked.origin();
     synchronized (OtherCopiesAsATestSays.class) {
       ASKED.add(game);
     }

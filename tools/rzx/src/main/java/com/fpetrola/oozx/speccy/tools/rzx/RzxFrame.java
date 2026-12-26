@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.tools.rzx;
 
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.rzx.RzxSession;
 import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.MachineFrame;
@@ -82,6 +83,7 @@ public class RzxFrame extends MachineFrame implements Opens {
   private String sourceEntry;
   private String pendingUrl;
   private String pendingEntry;
+  private TheGame pendingGame;
   private RzxSession session;
   private volatile Mode mode = Mode.EMPTY;
   private Thread thread;
@@ -308,9 +310,10 @@ public class RzxFrame extends MachineFrame implements Opens {
   }
 
   @Override
-  public void open(File file, String from, String entry) {
+  public void open(TheGame game, File recognised, String from, String entry) {
+    pendingGame = game;
     setPendingSource(from, entry);
-    openRecording(file);
+    openRecording(recognised);
   }
 
   @Override
@@ -353,11 +356,13 @@ public class RzxFrame extends MachineFrame implements Opens {
     sourceEntry = pendingEntry;
     pendingUrl = null;
     pendingEntry = null;
+    TheGame game = pendingGame;
+    pendingGame = null;
     // Reading a recording happens on the event thread, and a long one can take a noticeable
     // while, during which the window would otherwise look like it had ignored the file.
     setBusy("Opening " + recording.getName() + "...");
     try {
-      session = RzxSession.open(recording);
+      session = game == null ? RzxSession.open(recording) : RzxSession.open(game, recording);
     } catch (RuntimeException e) {
       session = null;
       setBusy(null);

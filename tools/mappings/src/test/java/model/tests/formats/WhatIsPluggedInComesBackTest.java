@@ -20,6 +20,7 @@ package model.tests.formats;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.formats.SnapshotFormat;
 import com.fpetrola.oozx.snapshots.SzxFormat;
+import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.snapshots.Z80Format;
 import com.fpetrola.oozx.speccy.devices.covox.CovoxPeripheral;
 import com.fpetrola.oozx.speccy.devices.disk.Beta128Peripheral;
@@ -874,7 +875,8 @@ class WhatIsPluggedInComesBackTest {
    * A game in 256 colours opened from an EZX and played a while: its colours as the followers left them, the ROM's,
    * what it says and its name go in the SZX as an EZX carries them. The machine that opens the file is on the nine
    * again and shows the same picture, before it has run a frame. And it goes on in the colours it would have: what
-   * each follower had in its registers comes back too, or a colour one was carrying there is written without it.
+   * each follower had in its registers comes back too, or a colour one was carrying there is written without it. The
+   * session's colours are the ones it was saved with, not those of a .gfx that happens to sit beside it.
    */
   @Test
   void aGameInTwoHundredAndFiftySixColoursInTheColoursItWasLeftIn() throws Exception {
@@ -890,6 +892,9 @@ class WhatIsPluggedInComesBackTest {
     kept.display.paintNow();
     assertFalse(Arrays.equals(asItCame, kept.picture.pixels), "the game moved on from the file it came in");
     Path file = Files.write(where.resolve("0.szx"), new SzxFormat().write(kept, note -> { }));
+    byte[] beside = new byte[Planes.LENGTH];
+    Arrays.fill(beside, (byte) 0x11);
+    Files.write(where.resolve("0.gfx"), beside);
 
     Speccy opened = AMachineComesBackWithItsWindowTest.machine();
     opened.picture.active = true;

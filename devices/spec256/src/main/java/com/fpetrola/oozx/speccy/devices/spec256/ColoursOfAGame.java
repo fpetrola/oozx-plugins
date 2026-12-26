@@ -18,26 +18,40 @@
 package com.fpetrola.oozx.speccy.devices.spec256;
 
 import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.games.GameData;
+import com.fpetrola.oozx.games.Shelf;
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.plugins.TheSameGameElsewhere;
 import dev.plugdesk.app.Plugins;
 import dev.plugdesk.app.TellsThePerson;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.function.ToDoubleBiFunction;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
+import java.util.stream.Collectors;
 
 /**
- * Which sets of colours there are for a game, and what each brings: the one the whole of Spec256 asks, whether to
- * play a game in them or to list them for the person to pick. It hides where they are - carried in the snapshot, a
- * .gfx by the game's name with its banks, ROM, .cfg and pictures beside it, other copies of the same game that
- * whoever knows which files are the same game says, the file chosen by hand - and which of the copies fits.
+ * Which sets of colours there are for a game, and what each brings: the one the whole of Spec256 asks. The game says
+ * where its own are; what is Spec256's is which of them are a game's colours, those of other copies that fit, and
+ * the one the person chose, which is kept for that game.
  */
 public class ColoursOfAGame {
   static final String COLOURS = "gfx";
@@ -48,71 +62,193 @@ public class ColoursOfAGame {
    * measured over the games of Spec256, the same memory fits above 0.79 and another game or edition below 0.37.
    */
   static final double FITS = 0.5;
+  static final String ANY_ROM = "rom0";
+  private static final String CHOSEN = "spec256";
+  /** What says of the moment a set was saved, which game it was and where its followers were: not part of the set. */
+  static final Set<String> OF_ITS_MOMENT = Set.of("name", "regs");
+  /** The endings of what goes with a game's colours. */
+  private static final String OURS = "gf[x0-9ab]|cfg|sna|name|regs|b\\d\\d";
 
-  /** Where a set of colours is, as far as the game is concerned. */
-  public enum Kind {
-    CARRIED("carried in "), BY_NAME("by the game's name: "), ANOTHER_COPY("another copy: "), CHOSEN("chosen: ");
-
-    private final String said;
-
-    Kind(String said) {
-      this.said = said;
+  /** A set of colours: the file whose they are, how that is said, and everything that comes with them, read. */
+  public record ColoursSet(File from, String said, String name, Map<String, byte[]> files) {
+    public byte[] colours() {
+      return files.get(COLOURS);
     }
 
-    /** The game's own, which take it with nothing chosen. */
-    public boolean itsOwn() {
-      return this == CARRIED || this == BY_NAME;
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof ColoursSet set && content().equals(set.content());
     }
-  }
 
-  /** A set of colours for a game: the file they are in - a .gfx or a snapshot carrying them - and what it is to it. */
-  public record ColoursSet(File file, Kind kind) {
+    @Override
+    public int hashCode() {
+      return Arrays.hashCode(colours());
+    }
+
     @Override
     public String toString() {
-      File folder = file.getAbsoluteFile().getParentFile();
-      return kind.said + (kind == Kind.ANOTHER_COPY && folder != null ? folder.getName() + File.separator : "") + file.getName();
+      return said + ": " + name;
+    }
+
+    private Map<String, ByteBuffer> content() {
+      return files.entrySet().stream().filter(file -> !OF_ITS_MOMENT.contains(file.getKey()))
+          .collect(Collectors.toMap(Map.Entry::getKey, file -> ByteBuffer.wrap(file.getValue())));
     }
   }
 
-  /** Each game and copy whose colours did not fit, told once for as long as this lasts rather than at every load. */
-  private final Set<String> toldTheyDoNotFit = new HashSet<>();
+  /** Colours somewhere else, told without bringing them: picking one is what brings it. */
+  public record Elsewhere(GameData data) {
+    @Override
+    public String toString() {
+      return data.origin() + ": " + data.name() + " (brought when picked)";
+    }
+  }
+
+  private final Set<String> told = ConcurrentHashMap.newKeySet();
 
   /**
-   * Every set there is for the game in this file: carried in it, by its name, of other copies - at most
-   * {@value #COPIES_AT_MOST} - and the one chosen by hand, each once and in that order. Nothing missing is listed.
+   * Every set there is for a game: its own, those of other copies - at most {@value #COPIES_AT_MOST}, and only those
+   * that fit what {@code fit} measures them against, as whoever says which files are the same game can be wrong -
+   * and the one chosen before. The same set is listed once.
    */
-  public List<ColoursSet> of(String game, File chosen) {
-    return of(game, chosen, (colours, beside) -> FITS);
+  public List<ColoursSet> of(TheGame game, ToDoubleFunction<ColoursSet> fit) {
+    List<ColoursSet> sets = new ArrayList<>(read(game, data(game, () -> game.dataOf(COLOURS).stream().filter(GameData::isHere).toList())));
+    for (String copy : atMost(otherCopies(game))) {
+      ofCopy(copy).filter(set -> fit.applyAsDouble(set) >= FITS).ifPresent(sets::add);
+    }
+    chosenBefore(game).ifPresent(sets::add);
+    return sets.stream().distinct().toList();
+  }
+
+  /** The sets that come with the game, inside what carried it or beside it: the only ones put on without being picked. */
+  public List<ColoursSet> own(TheGame game) {
+    return read(game, comingWith(game));
+  }
+
+  /** What there is of the game's colours inside what carried it or beside it: what sources bring is not among it. */
+  private List<GameData> comingWith(TheGame game) {
+    return data(game, () -> {
+      List<String> withIt = game.dataOf(name -> name.toLowerCase().endsWith("." + COLOURS)).stream().map(GameData::name).toList();
+      return game.dataOf(COLOURS).stream().filter(data -> withIt.contains(data.name())).toList();
+    });
+  }
+
+  private List<ColoursSet> read(TheGame game, List<GameData> data) {
+    File from = new File(path(game));
+    return data.stream().flatMap(one -> read(game, from, one, this::tellOnce).stream()).distinct().toList();
+  }
+
+  public List<Elsewhere> elsewhere(TheGame game) {
+    return data(game, () -> game.dataOf(COLOURS).stream().filter(data -> !data.isHere()).map(Elsewhere::new).toList());
+  }
+
+  /** Brings one that is somewhere else, which takes as long as the network does; one that does not come is told. */
+  public Optional<ColoursSet> bring(TheGame game, Elsewhere far) {
+    return read(game, new File(path(game)), far.data(), TellsThePerson::that);
+  }
+
+  /** The set a datum gives, or none where it is not a game's colours; one that cannot be read, or lacks a part it lists, is told. */
+  private Optional<ColoursSet> read(TheGame game, File from, GameData data, Consumer<String> tells) {
+    try {
+      byte[] colours = data.content();
+      if (colours.length != Planes.LENGTH) return Optional.empty();
+      Map<String, byte[]> files = data.companions().stream().filter(kind -> kind.matches(OURS) && !kind.equals(COLOURS))
+          .collect(Collectors.toMap(kind -> kind, kind -> data.with(kind).orElseThrow()));
+      files.put(COLOURS, colours);
+      return Optional.of(new ColoursSet(from, data.origin(), data.name(), withTheRom(game, files)));
+    } catch (RuntimeException unreadable) {
+      tells.accept("The colours of %s cannot be read: %s".formatted(data.name(),
+          Objects.requireNonNullElse(unreadable.getCause(), unreadable).getMessage()));
+      return Optional.empty();
+    }
+  }
+
+  /** What the game has under its own name, by ending, for what a set of its colours does not bring. */
+  Map<String, byte[]> byItsName(TheGame game) {
+    String stem = new File(path(game)).getName().replaceFirst("[^.]*$", "").toLowerCase();
+    Predicate<String> its = name -> name.toLowerCase().startsWith(stem) && name.substring(stem.length()).toLowerCase().matches(OURS);
+    return withTheRom(game, data(game, () -> game.dataOf(its).stream()
+        .map(data -> Map.entry(data.name().substring(stem.length()).toLowerCase(), data.content())).toList()).stream()
+        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (first, then) -> first)));
+  }
+
+  /** The colours of the ROM there are for every game where this one is go apart: they are the last to be taken. */
+  private Map<String, byte[]> withTheRom(TheGame game, Map<String, byte[]> files) {
+    files.values().removeIf(bytes -> bytes.length == 0);
+    data(game, () -> game.dataOf(name -> name.equalsIgnoreCase(ANY_ROM + "." + COLOURS)).stream()
+        .map(GameData::content).filter(rom -> rom.length > 0).findFirst().stream().toList())
+        .forEach(rom -> files.put(ANY_ROM, rom));
+    files.computeIfPresent("sna", (kind, snapshot) -> Spec256Peripheral.saysTheBankAtTheTop(snapshot) ? snapshot : null);
+    return files;
+  }
+
+  /** Whether a set is a file next to the game's, rather than one carried in it. */
+  static boolean isNextTo(File game, ColoursSet set) {
+    return new File(game.getAbsoluteFile().getParentFile(), set.name()).isFile();
+  }
+
+  /** What the first has, and what it has not from the second. */
+  static Map<String, byte[]> merged(Map<String, byte[]> first, Map<String, byte[]> second) {
+    Map<String, byte[]> files = new HashMap<>(second);
+    files.putAll(first);
+    return files;
+  }
+
+  public void tellWhatIsNoGamesColours(TheGame game) {
+    for (Map.Entry<String, Integer> data : data(game, () -> comingWith(game).stream()
+        .map(one -> Map.entry(one.name(), one.content().length)).toList())) {
+      int length = data.getValue();
+      if (length != Planes.LENGTH && length != Planes.ROM_LENGTH) tellOnce(("%s has something called its colours that are "
+          + "not a game's colours: %s is %d bytes, and they are %d").formatted(path(game), data.getKey(), length, Planes.LENGTH));
+    }
   }
 
   /**
-   * As {@link #of(String, File)}, but of the other copies only those whose colours fit what {@code fit} measures them
-   * against - the memory of the game loaded - as {@link #bestCopyOf} takes them: whoever says which files are the same
-   * game can be wrong, and another game's colours are not offered as this one's.
+   * The set a file the person picks brings, under its name: what it carries or has under its name, or else the file
+   * itself where it is colours, whatever it is called. One that brings none is told.
    */
-  public List<ColoursSet> of(String game, File chosen, ToDoubleBiFunction<byte[], Function<String, byte[]>> fit) {
-    List<ColoursSet> sets = new ArrayList<>();
-    if (game != null) {
-      if (carries(new File(game))) sets.add(new ColoursSet(new File(game), Kind.CARRIED));
-      File byName = byName(game);
-      if (byName != null) sets.add(new ColoursSet(byName, Kind.BY_NAME));
-      for (String copy : atMost(otherCopies(game))) {
-        File theirs = carries(new File(copy)) ? new File(copy) : byName(copy);
-        if (theirs != null && !listed(sets, theirs) && fits(copy, fit)) sets.add(new ColoursSet(theirs, Kind.ANOTHER_COPY));
+  public Optional<ColoursSet> in(File file) {
+    if (!file.isFile()) {
+      TellsThePerson.that("%s cannot be read for a game's colours: it is not there".formatted(file));
+      return Optional.empty();
+    }
+    try {
+      TheGame game = Shelf.create().of(file.getPath());
+      Map<String, byte[]> its = own(game).stream().findFirst().map(ColoursSet::files).orElse(null);
+      if (its == null) {
+        boolean snapshot = Plugins.found(SnapshotFormat.class).stream().anyMatch(format -> format.reads(file));
+        if (snapshot || file.length() != Planes.LENGTH) {
+          TellsThePerson.that(snapshot ? "%s is a snapshot that carries no colours".formatted(file)
+              : "%s is not a game's colours: they are %d bytes, and it is %d".formatted(file, Planes.LENGTH, file.length()));
+          return Optional.empty();
+        }
+        its = Map.of(COLOURS, Files.readAllBytes(file.toPath()));
       }
+      return Optional.of(new ColoursSet(file, "chosen", file.getName(), merged(its, byItsName(game))));
+    } catch (IOException | UncheckedIOException | IllegalArgumentException unreadable) {
+      TellsThePerson.that("%s cannot be read for a game's colours: %s".formatted(file, unreadable.getMessage()));
+      return Optional.empty();
     }
-    if (chosen != null && chosen.exists() && !listed(sets, chosen)) sets.add(new ColoursSet(chosen, Kind.CHOSEN));
-    return sets;
   }
 
-  private static boolean fits(String copy, ToDoubleBiFunction<byte[], Function<String, byte[]>> fit) {
-    Function<String, byte[]> beside = besideOf(copy);
-    byte[] colours = beside.apply(COLOURS);
-    return colours != null && colours.length == Planes.LENGTH && fit.applyAsDouble(colours, beside) >= FITS;
+  public Optional<ColoursSet> chosenBefore(TheGame game) {
+    return data(game, () -> game.dataOf(CHOSEN).stream().filter(kept -> kept.companions().contains(COLOURS)).findFirst()
+        .map(kept -> new ColoursSet(new File(path(game)), "chosen before", new String(kept.content(), StandardCharsets.UTF_8),
+            kept.companions().stream().filter(part -> !part.equals(CHOSEN))
+                .collect(Collectors.toMap(part -> part, part -> kept.with(part).orElseThrow()))))
+        .stream().toList()).stream().findFirst();
   }
 
-  /** A copy whose colours were found to fit, with everything it keeps beside it. */
-  public record Copy(File from, Function<String, byte[]> beside) {
+  /** Keeps a set as the one chosen for this game, its name being what the set is kept under. */
+  public void choose(TheGame game, ColoursSet set) {
+    Map<String, byte[]> files = new HashMap<>(set.files());
+    files.keySet().removeAll(OF_ITS_MOMENT);
+    files.put(CHOSEN, set.name().getBytes(StandardCharsets.UTF_8));
+    game.keep(CHOSEN, "chosen", files);
+  }
+
+  public void forget(TheGame game) {
+    game.keep(CHOSEN, "chosen", Map.of());
   }
 
   /**
@@ -120,45 +256,43 @@ public class ColoursOfAGame {
    * of the game loaded - and none where there is none, or where even the best fits too little: another edition under
    * the same name, or a mistake of whoever said so, which is told once.
    */
-  public Copy bestCopyOf(String game, ToDoubleBiFunction<byte[], Function<String, byte[]>> fit) {
+  public ColoursSet bestCopyOf(TheGame game, ToDoubleFunction<ColoursSet> fit) {
+    String path = path(game);
     String best = null;
-    Function<String, byte[]> theirs = null;
+    ColoursSet theirs = null;
     double fits = -1;
     for (String copy : atMost(otherCopies(game))) {
-      Function<String, byte[]> beside = besideOf(copy);
-      byte[] colours = beside.apply(COLOURS);
-      if (colours == null || colours.length != Planes.LENGTH) continue;
-      double these = fit.applyAsDouble(colours, beside);
+      ColoursSet set = ofCopy(copy).orElse(null);
+      if (set == null) continue;
+      double these = fit.applyAsDouble(set);
       if (these > fits) {
         fits = these;
         best = copy;
-        theirs = beside;
+        theirs = set;
       }
     }
     if (best == null) return null;
-    if (fits < FITS) {
-      if (toldTheyDoNotFit.add(game + "\n" + best)) TellsThePerson.that("%s is the same game, but its colours fit only %d%% of this one's memory - another edition, perhaps: it plays without them"
-          .formatted(best, Math.round(fits * 100)));
-      return null;
+    if (fits >= FITS) return theirs;
+    tellOnce("%s is the same game, but its colours fit only %d%% of this one's memory - another edition, perhaps: %s plays without them"
+        .formatted(best, Math.round(fits * 100), path));
+    return null;
+  }
+
+  private Optional<ColoursSet> ofCopy(String copy) {
+    File file = new File(copy);
+    if (!file.isFile()) return Optional.empty();
+    String folder = file.getAbsoluteFile().getParentFile().getName();
+    try {
+      return own(Shelf.create().of(copy)).stream().findFirst()
+          .map(set -> new ColoursSet(file, "another copy", folder + File.separator + file.getName(), set.files()));
+    } catch (UncheckedIOException | IllegalArgumentException unreadable) {
+      tellOnce("%s cannot be read for its colours: %s".formatted(copy, unreadable.getMessage()));
+      return Optional.empty();
     }
-    return new Copy(new File(best), theirs);
-  }
-
-  /** Whether a game has a set of its own: carried in its snapshot, or by its name beside it. */
-  public static boolean hasItsOwn(String game) {
-    return byName(game) != null || carries(new File(game));
-  }
-
-  public static boolean carries(File snapshot) {
-    return SnapshotFormat.carriedBy(snapshot).containsKey(COLOURS);
-  }
-
-  public static File byName(String game) {
-    return withTheSameName(game, "." + COLOURS);
   }
 
   /** Whoever knows which files are the same game says which, each once; one who cannot answer says nothing. */
-  public List<String> otherCopies(String game) {
+  public List<String> otherCopies(TheGame game) {
     List<String> copies = new ArrayList<>();
     for (TheSameGameElsewhere who : Plugins.found(TheSameGameElsewhere.class)) {
       try {
@@ -176,45 +310,28 @@ public class ColoursOfAGame {
     return copies.subList(0, Math.min(COPIES_AT_MOST, copies.size()));
   }
 
-  private static boolean listed(List<ColoursSet> sets, File file) {
-    return sets.stream().anyMatch(set -> set.file().getAbsoluteFile().equals(file.getAbsoluteFile()));
+  /** The file a game is known by: its recording, where it has one, or else the one it is loaded from. */
+  static String path(TheGame game) {
+    return game.offeredTo(step -> Optional.of(step.toString()).filter(ColoursOfAGame::aRecording))
+        .orElseGet(() -> game.fileHandedTo(Path::toString));
   }
 
-  /** What a game keeps beside it, by ending: what the snapshot carries, or else a file of the same name next to it. */
-  public static Function<String, byte[]> besideOf(String url) {
-    return besideOf(url, SnapshotFormat.carriedBy(new File(url)));
+  /** A recording puts its colours on from where it starts every time it is opened. */
+  static boolean aRecording(String file) {
+    return file.toLowerCase(Locale.ROOT).endsWith(".rzx");
   }
 
-  public static Function<String, byte[]> besideOf(String url, Map<String, byte[]> carried) {
-    return ending -> carried.containsKey(ending) ? carried.get(ending) : read(withTheSameName(url, "." + ending));
-  }
-
-  static byte[] read(File file) {
-    if (file == null) return null;
+  /** Asks the game and reads what it answers: a file that is gone or cannot be read is told, never thrown. */
+  private <T> List<T> data(TheGame game, Supplier<List<T>> asked) {
     try {
-      return Files.readAllBytes(file.toPath());
-    } catch (IOException unreadable) {
-      TellsThePerson.that("%s is beside the game but cannot be read: %s".formatted(file, unreadable.getMessage()));
-      return null;
+      return asked.get();
+    } catch (UncheckedIOException unreadable) {
+      tellOnce("%s cannot be read for its colours: %s".formatted(path(game), unreadable.getMessage()));
+      return List.of();
     }
   }
 
-  /** A file with the game's name and another ending; which letters it is written in is the system's business. */
-  static File withTheSameName(String url, String ending) {
-    File snapshot = new File(url);
-    File where = snapshot.getParentFile();
-    if (where == null) return null;
-    String wanted = withoutItsEnding(snapshot.getName()) + ending;
-    File[] beside = where.listFiles();
-    if (beside == null) return null;
-    for (File file : beside) {
-      if (file.getName().equalsIgnoreCase(wanted)) return file;
-    }
-    return null;
-  }
-
-  private static String withoutItsEnding(String name) {
-    int dot = name.lastIndexOf('.');
-    return dot < 0 ? name : name.substring(0, dot);
+  private void tellOnce(String said) {
+    if (told.add(said)) TellsThePerson.that(said);
   }
 }

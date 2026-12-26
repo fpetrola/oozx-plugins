@@ -19,10 +19,12 @@ package com.fpetrola.oozx.speccy.tools.cassette;
 
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.Desk;
+import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
 import com.fpetrola.oozx.speccy.devices.MachineFrame;
 import com.fpetrola.oozx.speccy.devices.Opens;
 import dev.plugdesk.desk.Widgets;
 import com.fpetrola.oozx.speccy.modules.tape.Tape;
+import com.fpetrola.oozx.speccy.modules.tape.cassette.Cassettes;
 
 import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
@@ -31,6 +33,8 @@ import javax.swing.table.TableCellRenderer;
 import java.awt.*;
 import java.io.File;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Shows what is on a tape and lets it be driven by hand: the blocks and their details, which one
@@ -56,6 +60,7 @@ public class CassetteFrame extends MachineFrame implements Opens {
   private final JButton playPauseButton;
   private final JButton stopButton;
   private final JButton insertButton;
+  private final FromTheGame fromTheGame = new FromTheGame(Cassettes.endings(), this::open);
 
   /** The cassette this window holds, which needs no emulator to be looked at. */
   private File tapeFile;
@@ -113,6 +118,7 @@ public class CassetteFrame extends MachineFrame implements Opens {
     controls.add(stopButton);
     controls.add(Box.createHorizontalStrut(10));
     controls.add(insertButton);
+    controls.add(fromTheGame);
 
     assemble(new JScrollPane(table));
 
@@ -246,7 +252,7 @@ public class CassetteFrame extends MachineFrame implements Opens {
   @Override
   public void open(File file) {
     tapeFile = file;
-    blocks = com.fpetrola.oozx.speccy.modules.tape.cassette.Cassettes.read(file)
+    blocks = Cassettes.read(file)
         .map(cassette -> cassette.blocks().stream().map(com.fpetrola.oozx.speccy.modules.tape.cassette.Described::of).toList())
         .orElse(List.of());
     currentBlock = -1;
@@ -270,6 +276,9 @@ public class CassetteFrame extends MachineFrame implements Opens {
   }
 
   private void refresh() {
+    File in = tapeFile != null || deck == null ? tapeFile : deck.getTapeFilename();
+    fromTheGame.offer(machine() != null && getMachineWindow() instanceof EmulatorWindow window
+        ? Desk.theOne().gameOn(window) : Optional.empty(), Stream.ofNullable(in).toList());
     boolean hasTape = !blocks.isEmpty();
     boolean playing = hasTape && deck != null && deck.isTapePlaying();
     playPauseButton.setIcon(Widgets.loadIcon(playing ? "23F8.svg" : "25B6.svg"));

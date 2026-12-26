@@ -20,6 +20,9 @@ package com.fpetrola.oozx.speccy.devices.spec256;
 
 import dev.plugdesk.app.TellsThePerson;
 
+import com.fpetrola.oozx.games.TheGame;
+import com.fpetrola.oozx.plugins.BesideTheGame;
+import com.fpetrola.oozx.speccy.devices.spec256.ColoursOfAGame.ColoursSet;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
 import com.fpetrola.oozx.speccy.modules.display.Colouring;
 import com.fpetrola.oozx.speccy.modules.display.Display;
@@ -34,15 +37,17 @@ import dev.plugdesk.app.Configuration;
 import com.google.inject.Singleton;
 
 import com.fpetrola.oozx.formats.SnapshotFormat;
-import dev.plugdesk.app.Plugins;
 import java.io.File;
+import java.util.stream.Stream;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Consumer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -73,8 +78,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * 48K machine has and so the one to look for first. Another calls it {@code rom0.gfx} and does
    * not put the game's name on it at all.
    */
-  private static final String[] ROM_COLOURS = {"gfb", "gfa"};
-  private static final String ANY_ROM = "rom0.gfx";
+  private static final String ROM = "gfb";
   private static final String BACKGROUND = "b%02d";
   /** Which game the colours are, where a snapshot that carries them says so. */
   private static final String NAME = "name";
@@ -85,7 +89,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private static final int BACKGROUND_SIZE = BACKGROUND_WIDTH * BACKGROUND_HEIGHT;
   private static final int LEFT_OF_THE_SCREEN = Display.BORDER_WIDTH_COLS * 8;
   private static final int ABOVE_THE_SCREEN = Display.BORDER_HEIGHT - (Display.SCREEN_HEIGHT - BACKGROUND_HEIGHT) / 2;
-  private static final String BY_NAME = "colours by the game's name", NONE = "no colours for this game";
+  private static final String NONE = "no colours for this game";
   /** Where the window's choices are kept between sessions. */
   public static final String SETTINGS = "spec256";
 
@@ -106,21 +110,24 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private boolean flashedAway;
   private boolean inItsColours = true;
   private SpectrumMachine machine;
-  /** Colours the person chose from the window, which win over the file beside the snapshot; none lets the name decide. */
-  private volatile File chosen;
-  /** The last snapshot that came by, so colours chosen while it plays are laid on it at once. */
-  private volatile String loaded;
-  /** Where the colours of the game playing came from, said for the window, and the file they came from where one did. */
+  /** What was read of the colours of the game loaded, to be laid from memory; nothing while they are off. */
+  private volatile Look read;
+  /** The set of colours the game playing is painted in. */
+  private volatile ColoursSet inUse;
+  /** The game of the last snapshot that came by, so colours chosen while it plays are laid on it at once. */
+  private volatile TheGame loaded;
+  /** Where the colours of the game playing came from, said for the window. */
   private volatile String cameFromSaid = NONE;
-  private volatile File cameFrom;
   /** Who knows which sets of colours there are for a game. */
   private final ColoursOfAGame coloursOfAGame = new ColoursOfAGame();
   /**
-   * The sets there are for the game loaded, looked for the first time they are asked for after it or the chosen file
+   * The sets there are for the game loaded, looked for the first time they are asked for after it or the chosen one
    * changed, and not again until either does; nothing while they have not been looked for.
    */
-  private volatile List<ColoursOfAGame.ColoursSet> available;
+  private volatile Sets available;
   private volatile int changes;
+  /** The colours picked that are still on their way; anything picked after makes them too late to be put on. */
+  private volatile ColoursOfAGame.Elsewhere bringing;
   /** Colours turned off from the window: every game plays as a plain Spectrum, on the machine's own processor. */
   private boolean colourless;
 
@@ -143,50 +150,69 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   }
 
   /**
-   * Whether a game has colours of its own beside it, which is the same question this peripheral
-   * asks before taking them: a file with the game's name and {@code .gfx} next to it. Anything
-   * that wants to say a game is in 256 colours - a filter, a menu - asks here rather than knowing
-   * what the file is called.
+   * Whether a game has colours of its own beside it or carried in it. Anything that wants to say a game is in 256
+   * colours - a filter, a menu - asks here rather than knowing what the file is called.
    */
   public static boolean hasColours(String url) {
-    return ColoursOfAGame.hasItsOwn(url);
+    File file = new File(url);
+    return BesideTheGame.kindsBeside(file).contains(COLOURS) || SnapshotFormat.carriedBy(file).containsKey(COLOURS);
   }
 
-  public void beside(String url) {
-    loaded = url;
-    take(url, chosen == null ? null : stillTheChosenOnes(), false, false);
+  @Override
+  public void beside(TheGame game) {
+    loaded = game;
+    read = colourless ? null : lookAt(game);
+    take(false, false, false);
     lookForTheSets();
   }
 
+  /** Everything there is to read for a game's colours, read once per load or choice. */
+  private Look lookAt(TheGame game) {
+    List<ColoursSet> own = coloursOfAGame.own(game);
+    ColoursSet chosen = coloursOfAGame.chosenBefore(game)
+        .map(before -> own.contains(before) ? own.get(own.indexOf(before)) : before).orElse(null);
+    if (chosen != null && own.contains(chosen)) {
+      return new Look(chosen, new Found(chosen.files(), chosen, "colours from " + chosen.name(), chosen.name(), true));
+    }
+    File file = new File(ColoursOfAGame.path(game));
+    Map<String, byte[]> theGames = coloursOfAGame.byItsName(game);
+    if (!own.isEmpty()) theGames = ColoursOfAGame.merged(own.get(0).files(), theGames);
+    Found found;
+    if (chosen != null) {
+      found = new Found(ColoursOfAGame.merged(withoutItsMoment(chosen.files()), theGames), chosen, "colours from " + chosen.name(), chosen.name(), true);
+    } else if (!own.isEmpty()) {
+      ColoursSet its = own.get(0);
+      found = new Found(theGames, its, "colours " + its,
+          namedBy(theGames, its.said().equals("beside") || ColoursOfAGame.isNextTo(file, its) ? its.name() : file.getName()), false);
+    } else {
+      found = ofAnotherCopy(game, theGames, file);
+    }
+    if (found == null) coloursOfAGame.tellWhatIsNoGamesColours(game);
+    return new Look(chosen, found);
+  }
+
+  private static String namedBy(Map<String, byte[]> files, String otherwise) {
+    byte[] name = files.get(NAME);
+    return name == null ? otherwise : new String(name, StandardCharsets.UTF_8);
+  }
+
   /**
-   * The game's colours and what goes with them. Again, on a game already running, is not a load: the followers start
-   * as copies of the machine as it is now and whatever the person set in the window stays, rather than what the
-   * snapshot and its file said when it came.
+   * The game's colours and what goes with them, as they were read. Again, on a game already running, is not a load: the
+   * followers start as copies of the machine as it is now and whatever the person set in the window stays, rather than
+   * what the snapshot and its file said when it came.
    */
-  private void take(String url, Function<String, byte[]> chosenOnes, boolean again, boolean itsOwnRules) {
+  private void take(boolean again, boolean itsOwnRules, boolean picked) {
     byte[] asThePersonLeftThem = again && playing != null && !itsOwnRules ? rules.said() : null;
     over();
     cameFrom(null, NONE);
-    if (colourless) return;
-    Map<String, byte[]> carried = SnapshotFormat.carriedBy(new File(url));
-    Function<String, byte[]> own = ColoursOfAGame.besideOf(url, carried);
-    File byName = ColoursOfAGame.byName(url);
-    Found found;
-    if (chosenOnes != null) {
-      found = new Found(over(chosenOnes, own), chosen, "colours from " + chosen.getName(), true);
-    } else if (carried.containsKey(COLOURS)) {
-      found = new Found(own, new File(url), "colours carried in " + new File(url).getName(), false);
-    } else if (byName != null) {
-      found = new Found(own, byName, BY_NAME, false);
-    } else {
-      found = ofAnotherCopy(url, own);
-    }
-    if (found == null) return;
-    // a recording taken again has gone on from where its colours were made: the planes catch up with the machine
-    if (again && aRecording(url) && !found.ofAnotherMoment()) found = new Found(found.beside(), found.from(), found.said(), true);
-    Function<String, byte[]> beside = found.beside();
+    Look look = read;
+    if (colourless || look == null || look.found() == null) return;
+    Found found = look.found();
+    String url = ColoursOfAGame.path(loaded);
+    // picked while it plays, or a recording taken again, it has gone on from where its colours were made: the planes catch up
+    boolean ofAnotherMoment = found.ofAnotherMoment() || again && (picked || ColoursOfAGame.aRecording(url));
+    Function<String, byte[]> beside = found.files()::get;
     byte[] colours = beside.apply(COLOURS);
-    if (colours == null) return;
     if (machine != null && machine.paging().special()) {
       TellsThePerson.that("%s has colours, but the machine is in the +3's all-RAM paging, which they cannot follow: it plays without them".formatted(url));
       return;
@@ -194,17 +220,15 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     try {
       int top = theBankAtTheTopFor(beside.apply(SNAPSHOT));
       planes.take(colours, top);
-      if (found.ofAnotherMoment()) planes.takeWhatTheMachineShows(bank -> banks.ram(bank).bytes, top);
+      if (ofAnotherMoment) planes.takeWhatTheMachineShows(bank -> banks.ram(bank).bytes, top);
     } catch (IllegalArgumentException notColoursAfterAll) {
       TellsThePerson.that("%s has something called its colours that are not a game's colours: %s".formatted(url, notColoursAfterAll.getMessage()));
       return;
     }
-    cameFrom(found.from(), found.said());
-    File apart = chosen != null ? chosen : cameFrom != null && cameFrom.equals(byName) ? byName : null;
-    byte[] name = beside.apply(NAME);
-    playing = name != null && chosen == null ? new String(name, StandardCharsets.UTF_8) : (apart != null ? apart : new File(url)).getName();
+    cameFrom(found.set(), found.said());
+    playing = found.playing();
     banksBeside(beside, url);
-    romBeside(beside, url, cameFrom);
+    takeTheRomFrom(Stream.of(ROM, "gfa", ColoursOfAGame.ANY_ROM).map(beside).filter(Objects::nonNull).findFirst().orElse(null), url);
     backgroundsBeside(beside);
     rules.read(asThePersonLeftThem != null ? asThePersonLeftThem : beside.apply(SAYS));
     takeWhatTheGameAsksFor();
@@ -219,8 +243,13 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * where there is one beside them, or else the one at the top of the machine now.
    */
   private int theBankAtTheTopFor(byte[] snapshot) {
-    if (snapshot != null && (snapshot.length == SNA_128K || snapshot.length == SNA_128K_LONGER)) return snapshot[SNA_PAGING] & 0x07;
+    if (snapshot != null && saysTheBankAtTheTop(snapshot)) return snapshot[SNA_PAGING] & 0x07;
     return machine == null ? 0 : machine.paging().page(3);
+  }
+
+  /** Only a 128K snapshot does, and it is all a snapshot beside some colours is read for. */
+  static boolean saysTheBankAtTheTop(byte[] snapshot) {
+    return snapshot.length == SNA_128K || snapshot.length == SNA_128K_LONGER;
   }
 
   /**
@@ -261,7 +290,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
         if (bank != 5 && bank != 2) files.put(BANK.formatted(bank), planes.bankFile(bank));
       }
     }
-    if (planes.romColoured()) files.put(ROM_COLOURS[0], planes.romFile());
+    if (planes.romColoured()) files.put(ROM, planes.romFile());
     files.put(SAYS, rules.said());
     for (int number = 0; number < backgrounds.size(); number++) files.put(BACKGROUND.formatted(number), backgrounds.get(number));
     byte[] registers = nine.followers();
@@ -269,34 +298,59 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     return files;
   }
 
-  /** The colours file chosen from the window, or nothing when the one beside the snapshot decides. */
-  public File colouredBy() {
-    return chosen;
+  /** The set chosen for the game loaded, or nothing when the game's own decide. */
+  public ColoursSet colouredBy() {
+    Look look = read;
+    return look == null ? null : look.chosen();
   }
 
   /**
-   * Colours for the game from a file the person picks, over whatever is beside the snapshot or carried in it, for
-   * the game loaded now - laid on it at once - and every one after it, until nothing is chosen and the name decides
-   * again. The file is a game's colours or a snapshot that carries them, such as an {@code .ezx}, and what goes with
-   * them comes along - a bank's, the ROM's, what it says and the pictures under the screen - where it has them, the
-   * game's own where it has not. Never which game it is nor its followers' registers, which belong to that snapshot.
-   * A file that cannot be read or carries no game's colours is told and changes nothing.
+   * Colours for the game loaded from a file the person picks - a game's colours or a snapshot that carries them, such
+   * as an {@code .ezx} - taken as a set picked from the list is, and null to forget the choice. A file that cannot be
+   * read or carries no game's colours is told and changes nothing.
    */
   public void colouredBy(File colours) {
-    Function<String, byte[]> file = null;
-    if (colours != null) {
-      file = coloursIn(colours, "%s cannot be read for a game's colours: %s", "%s is not a game's colours: they are %d bytes, and it is %d");
-      if (file == null) return;
-    }
-    // another file that says how its colours are to be painted says it over what the window had
-    boolean itsOwnRules = file != null && !colours.equals(chosen) && file.apply(SAYS) != null;
-    chosen = colours;
+    bringing = null;
+    if (colours == null) colouredWith(null);
+    else coloursOfAGame.in(colours).ifPresent(this::colouredWith);
+  }
+
+  /**
+   * Colours the game loaded in a set, laid on it at once and kept for that game, with what goes with them - never
+   * which game it is nor its followers' registers, which belong to where it came from. Its first own set, or none,
+   * lets the game decide again.
+   */
+  public void colouredWith(ColoursSet set) {
+    bringing = null;
+    // another set that says how its colours are to be painted says it over what the window had
+    boolean itsOwnRules = set != null && !set.equals(inUse) && set.files().containsKey(SAYS);
     // choosing colours is asking for them: off, they come back on
     colourless = false;
+    if (loaded == null) {
+      if (set != null) TellsThePerson.that("Load the game first: its colours are chosen for it");
+      return;
+    }
+    if (set == null || coloursOfAGame.own(loaded).indexOf(set) == 0) coloursOfAGame.forget(loaded);
+    else coloursOfAGame.choose(loaded, set);
+    read = lookAt(loaded);
     lookForTheSets();
-    if (loaded == null) return;
     // halfway through a recording too: the nine only follow the machine, which goes on as it would (see ARecordingGoesOnWithoutItsColoursTest)
-    take(loaded, file, true, itsOwnRules);
+    take(true, itsOwnRules, set != null);
+  }
+
+  public TheGame loadedGame() {
+    return loaded;
+  }
+
+  /** A choice may arrive late: it is for the game it was made on, loaded again or not, and for no other. */
+  public Runnable onlyFor(TheGame asked, Runnable choice) {
+    return () -> {
+      if (loaded == asked || loaded != null && asked != null && loaded.isTheSameAs(asked)) choice.run();
+      else {
+        setColourless(false);
+        TellsThePerson.that("Another game was loaded: the colours picked were for the one before");
+      }
+    };
   }
 
   /** Whether colours are off, which a new machine reads from the settings. */
@@ -311,6 +365,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * them where it starts. What the settings put in when a machine is made too, with nothing loaded yet.
    */
   public void setColourless(boolean off) {
+    bringing = null;
     boolean was = colourless;
     colourless = off;
     if (was == off || loaded == null) return;
@@ -318,17 +373,35 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
       over();
       cameFrom(null, NONE);
     } else {
-      take(loaded, chosen == null ? null : stillTheChosenOnes(), true, false);
+      read = lookAt(loaded);
+      take(true, false, false);
     }
   }
 
-  /** Every set of colours there is for the game loaded, as {@link ColoursOfAGame} finds them. */
-  public List<ColoursOfAGame.ColoursSet> coloursAvailable() {
-    List<ColoursOfAGame.ColoursSet> sets = available;
+  /** Every set of colours there is to be read for the game loaded, as {@link ColoursOfAGame} finds them. */
+  public List<ColoursSet> coloursAvailable() {
+    return sets().here();
+  }
+
+  /** Those that have to be brought first. */
+  public List<ColoursOfAGame.Elsewhere> coloursElsewhere() {
+    return sets().elsewhere();
+  }
+
+  /** The sets as last looked for, or nothing where they have to be looked for again: for a window that must not wait. */
+  public List<Object> coloursAvailableIfKnown() {
+    Sets known = available;
+    return known == null ? null : Stream.<Object>concat(known.here().stream(), known.elsewhere().stream()).toList();
+  }
+
+  private Sets sets() {
+    Sets sets = available;
     if (sets == null) {
       synchronized (this) {
         int asked = changes;
-        sets = coloursOfAGame.of(loaded, chosen, this::fitsTheGame);
+        TheGame game = loaded;
+        sets = game == null ? new Sets(List.of(), List.of())
+            : new Sets(coloursOfAGame.of(game, this::fitsTheGame), coloursOfAGame.elsewhere(game));
         // a change while they were being looked for makes these old: they are given, not kept
         if (asked == changes) available = sets;
       }
@@ -336,19 +409,39 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     return sets;
   }
 
-  /** The sets as last looked for, or nothing where they have to be looked for again: for a window that must not wait. */
-  public List<ColoursOfAGame.ColoursSet> coloursAvailableIfKnown() {
-    return available;
+  /**
+   * The person picked colours that are somewhere else. The wait starts on the machine's queue, behind whatever was
+   * picked before, and only then are they brought, off it, by who can wait for the network.
+   */
+  public void bring(ColoursOfAGame.Elsewhere far, TheGame game, Consumer<Runnable> onTheMachine, Consumer<Runnable> offIt) {
+    onTheMachine.accept(() -> {
+      if (bringing != null && bringing.data().name().equals(far.data().name())) return;
+      // one of its own for each wait: an earlier one for the same colours is not this one
+      ColoursOfAGame.Elsewhere waited = new ColoursOfAGame.Elsewhere(far.data());
+      bringing = waited;
+      offIt.accept(() -> {
+        Optional<ColoursSet> brought = coloursOfAGame.bring(game, waited);
+        lookForTheSets();
+        onTheMachine.accept(() -> {
+          if (bringing != waited) return;
+          bringing = null;
+          brought.ifPresent(set -> onlyFor(game, () -> colouredWithBrought(set)).run());
+        });
+      });
+    });
+  }
+
+  /** Put on without having been seen to fit: all the same, saying so when they do not. */
+  private void colouredWithBrought(ColoursSet set) {
+    double fits = fitsTheGame(set);
+    if (fits < ColoursOfAGame.FITS) TellsThePerson.that("The colours of %s fit only %d%% of this game's memory - another edition, perhaps"
+        .formatted(set.name(), Math.round(fits * 100)));
+    colouredWith(set);
   }
 
   private void lookForTheSets() {
     changes++;
     available = null;
-  }
-
-  /** A set picked from {@link #coloursAvailable()}, taken as a chosen file is; the game's own lets nothing chosen decide. */
-  public void colouredWith(ColoursOfAGame.ColoursSet set) {
-    colouredBy(set.kind().itsOwn() ? null : set.file());
   }
 
   /** Keeps colours off or on for the machines made after this, in the settings file, as their settings read it. */
@@ -358,89 +451,37 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     settings.save();
   }
 
-  /** The chosen file as it is now; gone or changed, the person is told and the game's name decides again. */
-  private Function<String, byte[]> stillTheChosenOnes() {
-    Function<String, byte[]> file = coloursIn(chosen, "%s, the colours chosen, cannot be read any more (%s): the ones by the game's name instead",
-        "%s, the colours chosen, is not a game's colours any more: they are %d bytes, and it is %d. The ones by the game's name instead");
-    if (file == null) {
-      chosen = null;
-      lookForTheSets();
-    }
-    return file;
-  }
-
-  /**
-   * What a chosen file brings, by the same endings as what is beside a game: a snapshot that carries colours brings
-   * what it carries, and a file of colours itself brings the files of its own name. Only the colours are checked
-   * here, the part that makes it a game's colours at all.
-   */
-  private static Function<String, byte[]> coloursIn(File colours, String unreadable, String wrongSize) {
-    Map<String, byte[]> carried = SnapshotFormat.carriedBy(colours);
-    byte[] file = carried.get(COLOURS);
-    if (file == null && aSnapshot(colours)) {
-      TellsThePerson.that("%s is a snapshot that carries no colours".formatted(colours));
-      return null;
-    }
-    if (file == null) {
-      try {
-        file = Files.readAllBytes(colours.toPath());
-      } catch (IOException notThere) {
-        TellsThePerson.that(unreadable.formatted(colours, notThere.getMessage()));
-        return null;
-      }
-    }
-    if (file.length != Planes.LENGTH) {
-      TellsThePerson.that(wrongSize.formatted(colours, Planes.LENGTH, file.length));
-      return null;
-    }
-    byte[] theColours = file;
-    Function<String, byte[]> beside = ColoursOfAGame.besideOf(colours.getPath(), carried);
-    return ending -> switch (ending) {
-      case COLOURS -> theColours;
-      case NAME, REGISTERS -> null; // which game and where its followers were belong to that snapshot, not the one loaded
-      default -> beside.apply(ending);
-    };
-  }
-
-  private static boolean aSnapshot(File file) {
-    for (SnapshotFormat format : Plugins.found(SnapshotFormat.class)) {
-      if (format.reads(file)) return true;
-    }
-    return false;
-  }
-
-  private void cameFrom(File file, String said) {
-    cameFrom = file;
+  private void cameFrom(ColoursSet set, String said) {
+    inUse = set;
     cameFromSaid = said;
   }
 
-  /**
-   * The colours of another copy of the same game on this machine, for a game that has none chosen, carried or of its
-   * own name, and what that copy has with them - never which game it says it is nor its followers' registers. Whoever
-   * knows which files are the same game says which; of those, the colours that best fit the memory of the game loaded,
-   * and none if even the best fit too little - another edition under the same name, or a mistake of whoever said so,
-   * which is told once.
-   */
-  /** Colours found for a game, with what comes with them, the file they came from and how the window says so. */
+  private static Map<String, byte[]> withoutItsMoment(Map<String, byte[]> files) {
+    Map<String, byte[]> itsOwn = new LinkedHashMap<>(files);
+    itsOwn.keySet().removeAll(ColoursOfAGame.OF_ITS_MOMENT);
+    return itsOwn;
+  }
+
+  private record Sets(List<ColoursSet> here, List<ColoursOfAGame.Elsewhere> elsewhere) {
+  }
+
+  private record Look(ColoursSet chosen, Found found) {
+  }
+
   /** Where a game's colours were found; of another moment when they were not made with the snapshot loaded. */
-  private record Found(Function<String, byte[]> beside, File from, String said, boolean ofAnotherMoment) {
+  private record Found(Map<String, byte[]> files, ColoursSet set, String said, String playing, boolean ofAnotherMoment) {
   }
 
   /** How well colours of another copy fit the memory of the game loaded (see {@link Planes#fitNonZero}). */
-  private double fitsTheGame(byte[] colours, Function<String, byte[]> beside) {
-    return Planes.fitNonZero(colours, theMemoryOfTheGame(theBankAtTheTopFor(beside.apply(SNAPSHOT))));
+  private double fitsTheGame(ColoursSet set) {
+    return Planes.fitNonZero(set.colours(), theMemoryOfTheGame(theBankAtTheTopFor(set.files().get(SNAPSHOT))));
   }
 
-  private Found ofAnotherCopy(String url, Function<String, byte[]> own) {
-    ColoursOfAGame.Copy copy = coloursOfAGame.bestCopyOf(url, this::fitsTheGame);
+  private Found ofAnotherCopy(TheGame game, Map<String, byte[]> own, File file) {
+    ColoursSet copy = coloursOfAGame.bestCopyOf(game, this::fitsTheGame);
     if (copy == null) return null;
-    File from = copy.from();
-    File folder = from.getAbsoluteFile().getParentFile();
-    Function<String, byte[]> those = copy.beside();
-    return new Found(over(ending -> switch (ending) {
-      case NAME, REGISTERS -> null; // which game and where its followers were belong to that copy, not the one loaded
-      default -> those.apply(ending);
-    }, own), from, "colours of the same game, from " + (folder == null ? "" : folder.getName() + File.separator) + from.getName(), true);
+    Map<String, byte[]> files = ColoursOfAGame.merged(withoutItsMoment(copy.files()), own);
+    return new Found(files, copy, "colours of the same game, from " + copy.name(), namedBy(files, file.getName()), true);
   }
 
   /**
@@ -455,37 +496,30 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   }
 
   /**
-   * Where this game's colours came from, as the window says it: chosen, carried in the snapshot, by its name, another
-   * copy of the same game, or none at all.
+   * Where this game's colours came from, as the window says it: chosen, beside or inside the game, another copy of
+   * the same game, or none at all.
    */
   public String coloursSaid() {
+    ColoursOfAGame.Elsewhere waited = bringing;
+    if (waited != null) return "bringing " + waited.data().name() + "...";
     if (colourless) return "colours off";
-    if (chosen != null) return "colours from " + chosen.getName();
-    return loaded == null ? BY_NAME : cameFromSaid;
+    ColoursSet chosen = colouredBy();
+    return chosen != null ? "colours from " + chosen.name() : cameFromSaid;
   }
 
-  /** The file this game's colours came from - the chosen one, the snapshot, the one by its name or another copy - or nothing. */
+  /** The set the game is painted in, or nothing. */
+  public ColoursSet coloursInUse() {
+    return inUse;
+  }
+
+  /** The file whose colours they are - the game, a file chosen or another copy - or nothing. */
   public File coloursCameFrom() {
-    if (chosen != null) return chosen;
-    return loaded == null ? null : cameFrom;
-  }
-
-  /** What the first has, and what it has not from the second. */
-  private static Function<String, byte[]> over(Function<String, byte[]> first, Function<String, byte[]> second) {
-    return ending -> {
-      byte[] there = first.apply(ending);
-      return there != null ? there : second.apply(ending);
-    };
-  }
-
-  /** A recording is opened by its own name, and puts its colours on from where it starts every time it does. */
-  private static boolean aRecording(String url) {
-    return url.toLowerCase(java.util.Locale.ROOT).endsWith(".rzx");
+    return inUse == null ? null : inUse.from();
   }
 
   /** The folder of the snapshot being played, where a file chooser starts out; nothing without one. */
   public File loadedFrom() {
-    return loaded == null ? null : new File(loaded).getAbsoluteFile().getParentFile();
+    return loaded == null ? null : new File(ColoursOfAGame.path(loaded)).getAbsoluteFile().getParentFile();
   }
 
   /** Whether the screen is the game's colours or the ones the machine itself would show. */
@@ -639,28 +673,6 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     display.refreshAll();
   }
 
-  /**
-   * The colours of the ROM, which are not named after the game: every one of them that has any
-   * calls the file the same thing, because the ROM is the machine's and not the game's.
-   */
-  private void romBeside(Function<String, byte[]> beside, String url, File coloursFrom) {
-    for (String ending : ROM_COLOURS) {
-      if (takeTheRomFrom(beside.apply(ending), url)) return;
-    }
-    // beside the file the colours came from first, which may be in another folder than the game
-    if (coloursFrom != null && anyRomIn(coloursFrom.getAbsoluteFile().getParentFile(), url)) return;
-    anyRomIn(new File(url).getAbsoluteFile().getParentFile(), url);
-  }
-
-  private boolean anyRomIn(File folder, String url) {
-    File[] there = folder == null ? null : folder.listFiles();
-    if (there == null) return false;
-    for (File file : there) {
-      if (file.getName().equalsIgnoreCase(ANY_ROM) && takeTheRomFrom(ColoursOfAGame.read(file), url)) return true;
-    }
-    return false;
-  }
-
   private boolean takeTheRomFrom(byte[] colours, String url) {
     if (colours == null || colours.length == 0) return false; // an empty one is a placeholder, not wrong colours
     try {
@@ -746,16 +758,21 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
 
   @Override
   public void machineWasReset(boolean hard) {
-    loaded = null;
-    lookForTheSets();
+    noGame();
     over();
+  }
+
+  private void noGame() {
+    loaded = null;
+    read = null;
+    cameFrom(null, NONE);
+    lookForTheSets();
   }
 
   @Override
   public void activate(SpectrumMachine machine) {
     this.machine = machine;
-    loaded = null;
-    lookForTheSets();
+    noGame();
     over();
   }
 

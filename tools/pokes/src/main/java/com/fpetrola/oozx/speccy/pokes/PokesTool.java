@@ -17,10 +17,12 @@
 
 package com.fpetrola.oozx.speccy.pokes;
 
+import java.util.Optional;
+import com.fpetrola.oozx.games.TheGame;
+import com.fpetrola.oozx.games.Shelf;
 import dev.crystal.plugins.api.Offers;
 
 import com.fpetrola.oozx.Speccy;
-import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
 import com.fpetrola.oozx.speccy.devices.MachineTool;
 import com.fpetrola.oozx.speccy.devices.WhatGameThisIs;
@@ -64,11 +66,10 @@ public class PokesTool implements MachineTool {
   public void use(EmulatorWindow window) {
     Speccy machine = window.machine();
     String file = machine == null || machine.control == null ? null : machine.control.getFilename();
-    Desk.Game identified = file == null || file.isEmpty() ? null
-        : aboutGames.stream().map(one -> one.gameIn(file)).filter(java.util.Objects::nonNull)
-        .findFirst().orElse(null);
-    String gameName = identified != null ? identified.title() : file;
-    if (identified == null && gameName != null) {
+    Optional<TheGame.InTheCatalogue> identified = file == null || file.isEmpty() ? Optional.empty()
+        : aboutGames.stream().map(one -> one.gameIn(Shelf.create().of(file))).flatMap(Optional::stream).findFirst();
+    String gameName = identified.map(TheGame.InTheCatalogue::title).orElse(file);
+    if (identified.isEmpty() && gameName != null) {
       gameName = new java.io.File(gameName).getName().replaceAll("\\.(tap|tzx|z80|sna|szx)$", "");
     }
     if (gameName == null || gameName.isEmpty()) {
@@ -78,7 +79,7 @@ public class PokesTool implements MachineTool {
     }
     // Por el numero cuando el catalogo conoce el juego, que es como ZXDB une una entrada con su
     // .pok. El nombre es lo que queda cuando no, y es una adivinanza.
-    List<PokFile> found = pokes.findPokesForEntry(identified == null ? null : identified.id());
+    List<PokFile> found = pokes.findPokesForEntry(identified.map(TheGame.InTheCatalogue::id).orElse(null));
     if (found.isEmpty()) {
       found = pokes.findPokesForGame(gameName);
     }

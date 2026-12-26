@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.tools.games;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.speccy.config.OOZxConfiguration;
 import com.fpetrola.oozx.speccy.devices.Desk;
 import dev.plugdesk.desk.Widgets;
@@ -120,21 +121,12 @@ public class FavoritesFrame extends JInternalFrame {
     OOZxConfiguration.Favorite favorite = list.getSelectedValue();
     if (favorite == null) return;
     status.setText("Opening " + favorite.getTitle() + "...");
-    if (favorite.isRecording()) {
-      String from = favorite.getSource();
-      if (!from.startsWith("http") && !from.startsWith("file:")) {
-        from = new java.io.File(from).toURI().toString();
-      }
-      Desk.theOne().play(from, favorite.getTitle(), favorite.getEntry());
-    } else {
-      Desk.theOne().open(favorite.getSource());
-    }
+    Desk.theOne().open(favorite.on(Shelf.create(), GameSearchResult.asking(favorite.getTitle())), this::refresh);
   }
 
   private void removeSelected() {
     OOZxConfiguration.Favorite favorite = list.getSelectedValue();
-    if (favorite == null) return;
-    configuration.removeFavorite(favorite.getSource());
+    if (favorite != null) configuration.forget(favorite);
   }
 
   private static class FavoritesModel extends AbstractListModel<OOZxConfiguration.Favorite> {

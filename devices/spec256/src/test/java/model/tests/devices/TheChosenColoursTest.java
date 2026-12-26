@@ -17,6 +17,7 @@
 
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
@@ -25,6 +26,7 @@ import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import dev.plugdesk.app.TellsThePerson;
 import model.harness.MachineTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -37,9 +39,10 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Colours chosen from the window: a file the person picks wins over the one beside the snapshot, for the game
- * loaded now and the ones after it, until they go back to letting the name decide.
+ * Colours chosen from the window: a file the person picks wins over the game's own, for the game it was picked
+ * for and every time it is loaded, until they go back to letting the game decide.
  */
+@ExtendWith(AHomeOfItsOwn.class)
 class TheChosenColoursTest extends MachineTest {
   @TempDir
   Path where;
@@ -98,14 +101,15 @@ class TheChosenColoursTest extends MachineTest {
   void aChosenFileWinsOverTheOneBesideTheSnapshot() throws IOException {
     machine();
     colours("game.gfx", 0x11);
-    File chosen = colours("other.gfx", 0x22);
-    session().colouredBy(chosen);
+    String game = snapshot("game");
+    load(game);
+    session().colouredBy(colours("other.gfx", 0x22));
 
-    load(snapshot("game"));
+    load(game);
 
     assertEquals("Spec256", speccy.processors.current());
     assertEquals(0x22, firstByte());
-    assertEquals(chosen, session().colouredBy());
+    assertEquals("chosen before: other.gfx", String.valueOf(session().colouredBy()));
   }
 
   @Test
@@ -135,10 +139,10 @@ class TheChosenColoursTest extends MachineTest {
   void goingBackToTheNameLetsTheFileBesideDecideAgain() throws IOException {
     machine();
     colours("game.gfx", 0x11);
-    session().colouredBy(colours("other.gfx", 0x22));
     load(snapshot("game"));
+    session().colouredBy(colours("other.gfx", 0x22));
 
-    session().colouredBy(null);
+    session().colouredBy((File) null);
 
     assertNull(session().colouredBy());
     assertEquals(0x11, firstByte());
@@ -244,6 +248,7 @@ class TheChosenColoursTest extends MachineTest {
     machine();
     Path exolon = where.resolve("exolon.ezx");
     Files.copy(Path.of("../snapshots/src/test/resources/ezx/exolon.ezx"), exolon);
+    load(exolon.toString());
     session().colouredBy(colours("other.gfx", 0x22));
 
     load(exolon.toString());
@@ -253,37 +258,40 @@ class TheChosenColoursTest extends MachineTest {
   }
 
   @Test
-  void chosenThenLoadedAPlainSnapshotIsColoured() throws IOException {
+  void chosenWithNothingLoadedItIsToldAndNoGameTakesIt() throws IOException {
     machine();
-    session().colouredBy(colours("other.gfx", 0x22));
+    String was = speccy.processors.current();
+    File chosen = colours("other.gfx", 0x22);
 
+    List<String> said = saying(() -> session().colouredBy(chosen));
     load(snapshot("plain"));
 
-    assertEquals("Spec256", speccy.processors.current());
-    assertEquals("other.gfx", session().playing());
+    assertEquals(1, said.size(), "told: " + said);
+    assertEquals(was, speccy.processors.current());
   }
 
   @Test
-  void aChosenFileThatIsGoneByTheNextLoadIsToldAndTheNameDecides() throws IOException {
+  void aChosenFileThatIsGoneByTheNextLoadWasKeptWithTheGame() throws IOException {
     machine();
     colours("game.gfx", 0x11);
+    String game = snapshot("game");
+    load(game);
     File chosen = colours("other.gfx", 0x22);
     session().colouredBy(chosen);
     Files.delete(chosen.toPath());
 
-    List<String> said = saying(() -> load(snapshotQuietly("game")));
+    List<String> said = saying(() -> load(game));
 
-    assertTrue(said.stream().anyMatch(s -> s.contains("other.gfx")), "it names the chosen file: " + said);
-    assertNull(session().colouredBy());
-    assertEquals(0x11, firstByte());
+    assertEquals(List.of(), said);
+    assertEquals(0x22, firstByte());
   }
 
   @Test
   void duringARecordingTheChoiceIsTakenThereAndFromWhereItStarts() throws IOException {
     machine();
     colours("rec.gfx", 0x11);
-    String recording = where.resolve("rec.rzx").toString();
-    session().beside(recording);
+    String recording = Files.write(where.resolve("rec.rzx"), new byte[1]).toString();
+    session().beside(Shelf.create().of(recording));
 
     List<String> said = saying(() -> session().colouredBy(new File(where.resolve("other.gfx").toString())));
     assertFalse(said.isEmpty(), "missing file told");
@@ -291,7 +299,7 @@ class TheChosenColoursTest extends MachineTest {
     session().colouredBy(where.resolve("other.gfx").toFile());
 
     assertEquals("other.gfx", session().playing(), "halfway, as turning them on is: the machine goes on as it would");
-    session().beside(recording);
+    session().beside(Shelf.create().of(recording));
     assertEquals(0x22, firstByte(), "and from where the recording starts");
   }
 
@@ -312,7 +320,7 @@ class TheChosenColoursTest extends MachineTest {
 
     assertEquals(List.of(), said);
     assertEquals("Spec256", speccy.processors.current());
-    assertEquals(exolon.toFile(), session().colouredBy());
+    assertEquals("chosen before: exolon.ezx", String.valueOf(session().colouredBy()));
     assertTakenWhereTheyHaveAPicture(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), session().files().get("gfx"));
   }
 
@@ -340,9 +348,11 @@ class TheChosenColoursTest extends MachineTest {
     java.util.Arrays.fill(then, (byte) 0x5a);
     Files.write(where.resolve("other.regs"), then);
     Files.write(where.resolve("game.cfg"), "BkOverFF=0".getBytes());
+    String game = snapshot("game");
+    load(game);
     session().colouredBy(where.resolve("other.gfx").toFile());
 
-    load(snapshot("game"));
+    load(game);
 
     assertTrue(new String(session().files().get("cfg")).contains("BkOverFF=1"), "its cfg");
     assertTrue(session().files().containsKey("b00"), "its backgrounds");
@@ -353,20 +363,15 @@ class TheChosenColoursTest extends MachineTest {
   void aChosenEzxStillColoursTheNextLoad() throws IOException {
     machine();
     Path exolon = exolonEzx();
+    String plain = snapshot("plain");
+    load(plain);
     session().colouredBy(exolon.toFile());
 
-    List<String> said = saying(() -> load(snapshotQuietly("plain")));
+    List<String> said = saying(() -> load(plain));
 
     assertEquals(List.of(), said);
     assertEquals("Spec256", speccy.processors.current());
     assertEquals("exolon.ezx", session().playing());
   }
 
-  private String snapshotQuietly(String name) {
-    try {
-      return snapshot(name);
-    } catch (IOException e) {
-      throw new java.io.UncheckedIOException(e);
-    }
-  }
 }

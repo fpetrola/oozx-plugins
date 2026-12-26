@@ -18,6 +18,7 @@
 
 package com.fpetrola.oozx.speccy.devices.spec256;
 
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.MachineFrame;
 
@@ -40,22 +41,33 @@ public class Spec256Frame extends MachineFrame {
   private final JLabel playing = new JLabel();
   private final JLabel said = new JLabel();
   private final JLabel under = new JLabel();
-  private final JCheckBox colourful = new JCheckBox("Colours");
   private final JCheckBox reads = new JCheckBox("Reads");
   private final JTextField taken = new JTextField(12);
   private final JButton previous = new JButton("<");
   private final JButton next = new JButton(">");
   private final JLabel from = new JLabel();
   private final JButton choose = new JButton("Colours file...");
-  private final JButton byName = new JButton("By name");
-  /** The sets of colours there are for the game, the one in use selected, and the file chooser at the end. */
-  private final JComboBox<Object> sets = new JComboBox<>();
-  private static final String ANOTHER_FILE = "Choose file...";
+  private final JButton byName = new JButton("Its own");
+  /** No colours, the sets of colours there are for the game, the one in use selected, and the file chooser at the end. */
+  private final JComboBox<Object> sets = new JComboBox<>() {
+    /** What the list that drops takes its width from: as wide as its longest line, however narrow the box. */
+    @Override
+    public Dimension getSize() {
+      Dimension size = super.getSize();
+      for (int i = 0; i < getItemCount(); i++) {
+        size.width = Math.max(size.width, getRenderer().getListCellRendererComponent(new JList<>(), getItemAt(i), i, false, false)
+            .getPreferredSize().width);
+      }
+      return size;
+    }
+  };
+  private static final String ANOTHER_FILE = "Choose file...", NO_COLOURS = "No colours";
   /** Filling the combo selects in it, which is not the person picking. */
   private boolean filling;
   /** Whether the sets are being looked for, off the window's thread: they read files and ask other plugins. */
   private final java.util.concurrent.atomic.AtomicBoolean looking = new java.util.concurrent.atomic.AtomicBoolean();
-  /** What the box asked for and the machine has not done yet - it waits while paused - so the box keeps showing it. */
+  private TheGame listed;
+  /** What the list asked for and the machine has not done yet - it waits while paused - so the list keeps showing it. */
   private Boolean colourlessAsked;
   private final JLabel[] swatches = new JLabel[256];
   private final Timer refresh = new Timer(REFRESH_MILLIS, e -> refresh());
@@ -74,10 +86,6 @@ public class Spec256Frame extends MachineFrame {
       palette.add(swatch);
     }
 
-    colourful.setToolTipText("<html><b>Colours</b>: the game in its 256 colours, on eight processors following the machine's own.<br>"
-        + "Off, it plays as a plain Spectrum at full speed - also halfway through a recording - keeping where it is,<br>"
-        + "and none loaded after takes any: kept for the next time. On again, or picking a set, brings them back.</html>");
-    colourful.addActionListener(e -> colours(colourful.isSelected()));
     reads.setToolTipText("<html><b>Read where the machine reads</b><br>A follower reads where the machine reads, but only where a picture is: eight planes<br>"
         + "that all say the same thing are a table, and a follower looking one up with a colour of<br>"
         + "its own is right to go where the machine did not - that is a mirrored sprite keeping its<br>"
@@ -102,18 +110,22 @@ public class Spec256Frame extends MachineFrame {
       refresh();
     });
     choose.setToolTipText("<html><b>Colours from a file of your choosing</b><br>A .gfx, or a snapshot that carries colours (.ezx, .szx),<br>"
-        + "for this game and the ones loaded after it, over the ones by the game's name.<br>What comes with them - a bank's, the ROM's, the .cfg and the pictures<br>under the screen - comes along; what it lacks still comes by name.</html>");
+        + "for this game, kept for it, over its own.<br>What comes with them - a bank's, the ROM's, the .cfg and the pictures<br>under the screen - comes along; what it lacks still comes from the game's own.</html>");
     choose.addActionListener(e -> choose());
-    byName.setToolTipText("Forget the chosen file: the colours the snapshot carries, the .gfx with its name beside it, or another copy of the same game");
+    byName.setToolTipText("Forget the chosen colours: the game's own, or those of another copy of the same game");
     byName.addActionListener(e -> {
-      apply(game -> game.colouredBy((java.io.File) null));
+      apply(Spec256Peripheral::loadedGame, game -> game.colouredBy((java.io.File) null));
     });
-    sets.setToolTipText("The sets of colours there are for this game: by its name, carried in its snapshot, other copies, the one chosen");
+    sets.setToolTipText("<html>The sets of colours there are for this game: its own, other copies, the one chosen before.<br>"
+        + "No colours plays it as a plain Spectrum at full speed - also halfway through a recording - keeping where<br>"
+        + "it is, and none loaded after takes any: kept for the next time. Picking a set brings them back.</html>");
     sets.addActionListener(e -> {
       if (filling) return;
       Object picked = sets.getSelectedItem();
       if (ANOTHER_FILE.equals(picked)) choose();
-      else if (picked instanceof ColoursOfAGame.ColoursSet set) apply(game -> game.colouredWith(set));
+      else if (NO_COLOURS.equals(picked)) colours(false);
+      else if (picked instanceof ColoursOfAGame.ColoursSet set) apply(game -> listed, game -> game.colouredWith(set));
+      else if (picked instanceof ColoursOfAGame.Elsewhere far) bring(far);
     });
     previous.addActionListener(e -> show(-1));
     next.addActionListener(e -> show(1));
@@ -123,7 +135,12 @@ public class Spec256Frame extends MachineFrame {
     top.add(said);
 
     JPanel bottom = new JPanel(new GridLayout(4, 1));
-    bottom.add(inARow(colourful, sets, choose, byName));
+    // the box takes what the buttons leave, whatever its lines say
+    sets.setPrototypeDisplayValue("beside: a game.gfx");
+    JPanel chosen = new JPanel(new BorderLayout(4, 0));
+    chosen.add(sets);
+    chosen.add(inARow(choose, byName), BorderLayout.EAST);
+    bottom.add(chosen);
     bottom.add(inARow(from));
     bottom.add(inARow(reads));
     bottom.add(inARow(new JLabel("takes"), taken, under, previous, next));
@@ -178,6 +195,7 @@ public class Spec256Frame extends MachineFrame {
     Speccy on = machine();
     Spec256Peripheral game = gameOn(on);
     if (game == null) return;
+    TheGame asked = game.loadedGame();
     java.io.File source = game.coloursCameFrom();
     JFileChooser chooser = new JFileChooser(source != null ? source.getAbsoluteFile().getParentFile() : game.loadedFrom());
     chooser.setFileFilter(new FileNameExtensionFilter("Spec256 colours or a snapshot carrying them (gfx, ezx, szx)", "gfx", "ezx", "szx"));
@@ -185,10 +203,10 @@ public class Spec256Frame extends MachineFrame {
     java.io.File picked = chooser.getSelectedFile();
     // on the machine's own thread, between frames: the timer shows it once it is done
     if (machine() != on) return;
-    turnedOn(on, game, () -> game.colouredBy(picked));
+    turnedOn(on, game, game.onlyFor(asked, () -> game.colouredBy(picked)));
   }
 
-  /** Colours on or off from the one switch, remembered for the next machine, done between frames. */
+  /** Colours on or off from the list, remembered for the next machine, done between frames. */
   private void colours(boolean on) {
     Speccy machine = machine();
     Spec256Peripheral game = gameOn(machine);
@@ -203,11 +221,10 @@ public class Spec256Frame extends MachineFrame {
     });
   }
 
-  /** Picking colours is asking for them: the switch shows on, and the next machine starts with them too. */
+  /** Picking colours is asking for them: the list shows them, and the next machine starts with them too. */
   private void turnedOn(Speccy on, Spec256Peripheral game, Runnable taking) {
     game.remember(false);
     colourlessAsked = false;
-    colourful.setSelected(true);
     on.loop.later(() -> {
       taking.run();
       SwingUtilities.invokeLater(() -> {
@@ -216,43 +233,54 @@ public class Spec256Frame extends MachineFrame {
     });
   }
 
-  private void apply(java.util.function.Consumer<Spec256Peripheral> what) {
+  private void apply(java.util.function.Function<Spec256Peripheral, TheGame> shown, java.util.function.Consumer<Spec256Peripheral> what) {
     Speccy on = machine();
     Spec256Peripheral game = gameOn(on);
     if (game == null) return;
-    turnedOn(on, game, () -> what.accept(game));
+    turnedOn(on, game, game.onlyFor(shown.apply(game), () -> what.accept(game)));
+  }
+
+  private void bring(ColoursOfAGame.Elsewhere far) {
+    Speccy on = machine();
+    Spec256Peripheral game = gameOn(on);
+    if (game == null) return;
+    // picking colours is asking for them; whatever is picked while they come says otherwise after this
+    game.remember(false);
+    colourlessAsked = null;
+    game.bring(far, listed, on.loop::later, work -> offTheWindow("Spec256 bringing colours", work));
+    refresh();
+  }
+
+  private static void offTheWindow(String name, Runnable work) {
+    Thread.ofPlatform().name(name).daemon().start(work);
   }
 
   /** The sets there are, the one the colours came from selected, without the person having picked anything. */
   private void fillSets(Spec256Peripheral game) {
     if (sets.isPopupVisible()) return;
-    java.util.List<Object> items = new java.util.ArrayList<>();
+    java.util.List<Object> items = new java.util.ArrayList<>(java.util.List.of(NO_COLOURS));
     if (game != null) {
-      java.util.List<ColoursOfAGame.ColoursSet> known = game.coloursAvailableIfKnown();
+      TheGame of = game.loadedGame();
+      java.util.List<Object> known = game.coloursAvailableIfKnown();
       if (known == null) {
         if (looking.compareAndSet(false, true)) {
-          Thread finder = new Thread(() -> {
+          offTheWindow("Spec256 colour sets", () -> {
             try {
               game.coloursAvailable();
             } finally {
               looking.set(false);
               SwingUtilities.invokeLater(this::refresh);
             }
-          }, "Spec256 colour sets");
-          finder.setDaemon(true);
-          finder.start();
+          });
         }
         return;
       }
       items.addAll(known);
+      listed = of;
     }
     items.add(ANOTHER_FILE);
-    java.io.File source = game == null || game.isColourless() ? null : game.coloursCameFrom();
-    Object selected = null;
-    for (Object item : items) {
-      if (item instanceof ColoursOfAGame.ColoursSet set && source != null
-          && set.file().getAbsoluteFile().equals(source.getAbsoluteFile())) selected = item;
-    }
+    boolean off = game != null && (colourlessAsked != null ? colourlessAsked : game.isColourless());
+    Object selected = off ? NO_COLOURS : game == null ? null : game.coloursInUse();
     boolean same = items.size() == sets.getItemCount();
     for (int i = 0; same && i < items.size(); i++) same = String.valueOf(items.get(i)).equals(String.valueOf(sets.getItemAt(i)));
     filling = true;
@@ -261,8 +289,7 @@ public class Spec256Frame extends MachineFrame {
         sets.removeAllItems();
         for (Object item : items) sets.addItem(item);
       }
-      if (selected == null) sets.setSelectedIndex(-1);
-      else for (int i = 0; i < sets.getItemCount(); i++) if (String.valueOf(sets.getItemAt(i)).equals(String.valueOf(selected))) sets.setSelectedIndex(i);
+      sets.setSelectedIndex(items.indexOf(selected));
     } finally {
       filling = false;
     }
@@ -284,11 +311,9 @@ public class Spec256Frame extends MachineFrame {
     Spec256Peripheral game = game();
     choose.setEnabled(game != null);
     byName.setEnabled(game != null && game.colouredBy() != null);
-    colourful.setEnabled(game != null);
     sets.setEnabled(game != null);
-    if (game != null && colourlessAsked == null) colourful.setSelected(!game.isColourless());
     fillSets(game);
-    String colours = game == null ? "colours by the game's name" : game.coloursSaid();
+    String colours = game == null ? "no colours for this game" : game.coloursSaid();
     // a change of colours is made between frames, so while paused it waits for the machine to run again
     boolean paused = machine() != null && machine().loop.isPaused();
     say(from, paused ? colours + " (paused: a change applies when it runs again)" : colours);

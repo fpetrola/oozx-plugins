@@ -40,9 +40,14 @@ public class LocalGames {
   public static final double CERTAINTY = 0.2;
 
   private static GameLibrary library;
+  private static final Object BEHIND = new Object();
 
   public static Path file() {
     return Configuration.home().toPath().resolve("library.json");
+  }
+
+  public static Path learntFile() {
+    return file().resolveSibling("learnt.json");
   }
 
   /** The one library of this machine, read from disk the first time somebody asks for it. */
@@ -79,6 +84,11 @@ public class LocalGames {
         }
       });
       try {
+        library.learnsIn(learntFile());
+      } catch (IOException unreadable) {
+        System.err.println("what was learnt could not be read: " + unreadable.getMessage());
+      }
+      try {
         library.load(file());
         // A library written against an older catalogue is asked again here, once. Without it the
         // gallery kept showing a game as unknown, with no picture and no map, until somebody
@@ -89,8 +99,31 @@ public class LocalGames {
       } catch (IOException unreadable) {
         System.err.println("the library could not be read: " + unreadable.getMessage());
       }
+      askBehind(library);
     }
     return library;
+  }
+
+  /** Not for the event thread. The kind is the catalogue's genre type: a compilation is not one game. */
+  public static boolean learn(Path file, String id, String title, String genreType) {
+    try {
+      boolean learnt = !"Compilation".equals(genreType) && library().learn(file, id, title, CERTAINTY);
+      if (learnt) {
+        askBehind(library());
+      }
+      return learnt;
+    } catch (IOException | RuntimeException notLearnt) {
+      System.err.println("could not learn " + file + ": " + notLearnt.getMessage());
+      return false;
+    }
+  }
+
+  private static void askBehind(GameLibrary library) {
+    Thread.ofPlatform().name("learnt games").daemon().priority(Thread.MIN_PRIORITY).start(() -> {
+      synchronized (BEHIND) {
+        library.askUnknown(CERTAINTY, file());
+      }
+    });
   }
 
   /**

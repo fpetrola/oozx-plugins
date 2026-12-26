@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.devices.spec256;
 
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.plugins.BesideTheGame;
 import dev.crystal.plugins.api.Answers;
 
@@ -27,7 +28,7 @@ public class Spec256Colours implements BesideTheGame {
     return "256 colors";
   }
 
-  public boolean isBeside(String game) {
-    return Spec256Peripheral.hasColours(game);
+  public boolean isBeside(TheGame game) {
+    return Spec256Peripheral.hasColours(game.origin());
   }
 }

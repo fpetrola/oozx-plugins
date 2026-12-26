@@ -21,12 +21,15 @@ import com.fpetrola.emulation.helpers.snapshots.SnapshotLoader;
 import com.fpetrola.emulation.helpers.snapshots.SpectrumState;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import com.fpetrola.oozx.Speccy;
+import com.fpetrola.oozx.games.Shelf;
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.speccy.peripherals.FilesOfItsOwn;
 import com.fpetrola.oozx.speccy.modules.z80.SpectrumZ80Clock;
 import com.fpetrola.oozx.speccy.modules.z80.PeripheralIO;
 import com.fpetrola.z80.cpu.IO;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.ide.rzx.RzxParser;
+import com.fpetrola.z80.ide.rzx.SnapshotBlock;
 import com.fpetrola.z80.minizx.RZXPlayerIO;
 import com.fpetrola.z80.minizx.RzxPlayback;
 import com.google.inject.AbstractModule;
@@ -37,6 +40,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.UUID;
 
 /**
  * A machine set up to replay a recording: its ports read from the recording rather than from the
@@ -62,11 +68,10 @@ public class RzxSession {
   /** The recording's own starting state, written out once and read again to go back to it. */
   private Path snapshot;
   /**
-   * Where the game's own files are looked for (its colours, for one): the snapshot is loaded from
-   * a temporary file, and nothing of the game is beside THAT. The recording's place on opening it,
-   * or whatever someone chose; none for a recording still being made.
+   * The game whose files the devices are told of (its colours, for one): the one the recording was opened as, or
+   * whatever someone chose; none for a recording still being made.
    */
-  private String besideOf;
+  private TheGame game;
 
   private RzxSession(RzxFile recording, Speccy speccy, RzxPlayback playback, SwitchableIO ports) {
     this.recording = recording;
@@ -148,19 +153,12 @@ public class RzxSession {
   }
 
   public static RzxSession open(File file) {
-    return open(file, false);
+    return open(Shelf.create().of(file.getAbsolutePath()), file);
   }
 
-  private static RzxSession open(File file, boolean withoutItsFiles) {
-    RzxFile recording = new RzxParser().parseFile(file.getAbsolutePath());
-    if (recording == null) {
-      throw new IllegalArgumentException(file.getName() + " is not a recording this can read");
-    }
-    if (recording.getSnapshotBlock() == null || recording.getSnapshotBlock().getSnapshotData() == null) {
-      throw new IllegalArgumentException(
-          file.getName() + " carries no snapshot, so there is no state to start it from");
-    }
-    return of(recording, withoutItsFiles ? null : file.getAbsolutePath(), file, withoutItsFiles);
+  /** The recording of a game, which is what the devices are told of. */
+  public static RzxSession open(TheGame game, File file) {
+    return of(read(file), game, file, false);
   }
 
   /**
@@ -169,7 +167,15 @@ public class RzxSession {
    * machine's own processor gives as well and many times faster than nine in step.
    */
   public static RzxSession openWithoutItsFiles(File file) {
-    return open(file, true);
+    return of(read(file), null, file, true);
+  }
+
+  private static RzxFile read(File file) {
+    RzxFile recording = new RzxParser().parseFile(file.getAbsolutePath());
+    if (recording == null) {
+      throw new IllegalArgumentException(file.getName() + " is not a recording this can read");
+    }
+    return recording;
   }
 
   /** Whether the starting state is loaded without telling anyone where it came from. */
@@ -187,7 +193,7 @@ public class RzxSession {
 
   private RzxRecorder following;
 
-  private static RzxSession of(RzxFile recording, String besideOf, File recordedFile, boolean withoutItsFiles) {
+  private static RzxSession of(RzxFile recording, TheGame game, File recordedFile, boolean withoutItsFiles) {
     // Found before a machine is built for it: a snapshot that is missing is the whole answer.
     Path start = snapshotFileOf(recording, recordedFile);
     RZXPlayerIO player = new RZXPlayerIO();
@@ -213,7 +219,7 @@ public class RzxSession {
     speccy.init();
     RzxSession session = new RzxSession(recording, speccy, playbackOf(speccy, player, recording), ports);
     session.snapshot = start;
-    session.besideOf = besideOf;
+    session.game = game;
     session.withoutItsFiles = withoutItsFiles;
     session.loadTheStart();
     return session;
@@ -255,9 +261,9 @@ public class RzxSession {
       return;
     }
     Snapshots.of(speccy).load(snapshot.toAbsolutePath().toString());
-    if (besideOf == null) return;
+    if (game == null) return;
     FilesOfItsOwn files = speccy.peripheralRegistry.anyThatIs(FilesOfItsOwn.class);
-    if (files != null) files.beside(besideOf);
+    if (files != null) files.beside(game);
   }
 
   /**
@@ -266,8 +272,15 @@ public class RzxSession {
    * where the recording starts.
    */
   public synchronized boolean besideOf(String url) {
-    besideOf = url;
-    rewind();
+    TheGame before = game;
+    game = Shelf.create().of(url);
+    try {
+      rewind();
+    } catch (RuntimeException notTaken) {
+      game = before;
+      rewind();
+      throw notTaken;
+    }
     FilesOfItsOwn files = speccy.peripheralRegistry.anyThatIs(FilesOfItsOwn.class);
     return files != null && !files.files().isEmpty();
   }
@@ -354,15 +367,24 @@ public class RzxSession {
   /**
    * The state the recording starts from, on disk. It is loaded through the ordinary snapshot
    * path rather than decoded here: the format reader deliberately knows nothing about snapshots.
+   * One carried inside is taken out to a place named by its content, the same however often it is asked.
    */
-  static Path snapshotFileOf(RzxFile recording, File recordedFile) {
-    if (recording.getSnapshotBlock().isExternalData())
-      return SnapshotBeside.of(recording.getSnapshotBlock(), recordedFile);
+  public static Path snapshotFileOf(RzxFile recording, File recordedFile) {
+    SnapshotBlock block = recording.getSnapshotBlock();
+    if (block == null || block.getSnapshotData() == null)
+      throw new IllegalArgumentException((recordedFile == null ? "the recording" : recordedFile.getName())
+          + " carries no snapshot, so there is no state to start it from");
+    if (block.isExternalData())
+      return SnapshotBeside.of(block, recordedFile);
+    String extension = block.getSnapshotExtension();
+    String name = (recordedFile == null ? "recording" : recordedFile.getName().replaceFirst("\\.[^.]*$", ""))
+        + "." + (extension != null && extension.matches("\\w+") ? extension : "z80");
+    Path file = Path.of(System.getProperty("java.io.tmpdir"), "oozx-recording-starts-" + System.getProperty("user.name")).resolve(UUID.nameUUIDFromBytes(block.getSnapshotData()).toString()).resolve(name);
     try {
-      String extension = recording.getSnapshotBlock().getSnapshotExtension();
-      Path file = Files.createTempFile("rzx-snapshot", "." + (extension == null ? "z80" : extension));
-      file.toFile().deleteOnExit();
-      Files.write(file, recording.getSnapshotBlock().getSnapshotData());
+      if (!Files.exists(file) || !Arrays.equals(Files.readAllBytes(file), block.getSnapshotData())) {
+        Path partial = Files.createTempFile(Files.createDirectories(file.getParent()), "partial", null);
+        Files.move(Files.write(partial, block.getSnapshotData()), file, StandardCopyOption.ATOMIC_MOVE);
+      }
       return file;
     } catch (IOException e) {
       throw new UncheckedIOException("could not write the recording's snapshot", e);

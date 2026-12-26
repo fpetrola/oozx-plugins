@@ -45,9 +45,9 @@ class HowLongTheColoursTakeOnGameOver {
     long afterBoxes = System.nanoTime();
     ByColour.Played played = new ReplayedRecording().of(RECORDING, from, to);
     long afterReplay = System.nanoTime();
-    ColourCache cache = new ColourCache(kept);
-    cache.keep("game over", from, to, boxes);
-    var said = new ByColour(() -> List.of(new Spec256ColouredBoxes()), (r, f, t) -> played, cache).find(RECORDING, "game over", from, to, Set.of());
+    ColourCache cache = TheColoursAreOneMoreSourceTest.keptIn(kept, "game over");
+    cache.keep(from, to, boxes, false);
+    var said = new ByColour(() -> List.of(new Spec256ColouredBoxes()), (r, f, t) -> played).find(RECORDING, cache, from, to, Set.of());
     long end = System.nanoTime();
     System.out.printf("MEASURE frames %d-%d: boxes %.1f s, replay %.1f s, matching %.1f s, total %.1f s; said %s%n", from, to,
         (afterBoxes - start) / 1e9, (afterReplay - afterBoxes) / 1e9, (end - afterReplay) / 1e9, (end - start) / 1e9, said);

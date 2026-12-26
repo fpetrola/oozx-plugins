@@ -16,6 +16,7 @@
  */
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.spec256.tags.Complemented;
 import com.fpetrola.oozx.speccy.devices.spec256.tags.Recording;
@@ -121,7 +122,7 @@ class TagsCarriedToTheScreenTest extends MachineTest {
 
     @Override
     public void colouredBy(Path colours) {
-      speccy.peripheralRegistry.anyThatIs(com.fpetrola.oozx.speccy.peripherals.FilesOfItsOwn.class).beside(colours.toString());
+      speccy.peripheralRegistry.anyThatIs(com.fpetrola.oozx.speccy.peripherals.FilesOfItsOwn.class).beside(Shelf.create().of(colours.toString()));
     }
 
     @Override

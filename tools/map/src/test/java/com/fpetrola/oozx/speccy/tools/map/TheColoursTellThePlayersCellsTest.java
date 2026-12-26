@@ -21,13 +21,12 @@ import com.fpetrola.oozx.speccy.devices.spec256.tags.Spec256ColouredBoxes;
 import com.fpetrola.oozx.speccy.devices.spec256.tags.Zone;
 import com.fpetrola.z80.method.colour.PlayerCells;
 import com.fpetrola.z80.method.colour.ZoneTag;
+import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -46,9 +45,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class TheColoursTellThePlayersCellsTest {
   private static final File TOP = new File(System.getenv("HOME"), "detodo/spectrum/rzx-top");
 
-  @TempDir
-  Path kept;
-
   private PlayerCells.Answer<ZoneTag> answerOf(File recording, Zone around, int from, int to) {
     return answerOf(recording, new Spec256ColouredBoxes(around.slices(1024), 1), "8 zones", from, to);
   }
@@ -56,8 +52,8 @@ class TheColoursTellThePlayersCellsTest {
   private PlayerCells.Answer<ZoneTag> answerOf(File recording, Spec256ColouredBoxes answerer, String zones, int from, int to) {
     assumeTrue(recording.isFile(), "needs " + recording);
     long started = System.nanoTime();
-    ByColour colours = new ByColour(() -> List.of(answerer), new ReplayedRecording(), new ColourCache(kept));
-    PlayerCells.Answer<ZoneTag> answer = colours.find(recording, recording.getName(), from, to, Set.of()).orElseThrow();
+    ByColour colours = new ByColour(() -> List.of(answerer), new ReplayedRecording());
+    PlayerCells.Answer<ZoneTag> answer = colours.find(recording, new ColourCache(Optional.empty(), recording.getName()), from, to, Set.of()).orElseThrow();
     System.out.printf("%s, %s, frames %d-%d: %.1f s; %s%n", recording.getName(), zones, from, to, (System.nanoTime() - started) / 1e9, answer);
     return answer;
   }

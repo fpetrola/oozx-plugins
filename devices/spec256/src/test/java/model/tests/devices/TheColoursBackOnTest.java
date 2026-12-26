@@ -16,6 +16,7 @@
  */
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.spec256.ColoursOfAGame;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
@@ -26,6 +27,7 @@ import dev.plugdesk.app.Configuration;
 import model.harness.MachineTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -40,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Colours off are never for good: on again, a file chosen or a set picked from those the game has, and the game
  * plays in them; and the sets it has are listed for the window to pick from.
  */
+@ExtendWith(AHomeOfItsOwn.class)
 class TheColoursBackOnTest extends MachineTest {
   @TempDir
   Path where;
@@ -102,6 +105,10 @@ class TheColoursBackOnTest extends MachineTest {
     return session().files().get("gfx")[Planes.BANK_LENGTH] & 0xff;
   }
 
+  private String aRecording() throws IOException {
+    return Files.write(where.resolve("rec.rzx"), new byte[1]).toString();
+  }
+
   @Test
   void offAndOnAgainWhileItPlaysTheColoursComeBack() throws IOException {
     machine();
@@ -136,18 +143,19 @@ class TheColoursBackOnTest extends MachineTest {
     session().setColourless(true);
 
     session().colouredBy(colours("other/other.gfx", 0x22));
+    colours("plain.gfx", 0x11);
     load(snapshot("plain.sna"));
 
     assertFalse(session().isColourless());
     assertEquals("Spec256", speccy.processors.current());
-    assertEquals(0x22, colourOnThePlanes());
+    assertEquals(0x11, colourOnThePlanes(), "what was picked with no game is nobody's");
   }
 
   @Test
   void onAgainHalfWayThroughARecordingTheColoursComeBack() throws IOException {
     machine();
     colours("rec.gfx", 0x11);
-    session().beside(where.resolve("rec.rzx").toString());
+    session().beside(Shelf.create().of(aRecording()));
     session().setColourless(true);
 
     session().setColourless(false);
@@ -160,9 +168,9 @@ class TheColoursBackOnTest extends MachineTest {
   @Test
   void theSetsAGameHasAreListedWithTheOneInUse() throws IOException {
     machine();
-    File byName = colours("here/game.gfx", 0x11);
+    colours("here/game.gfx", 0x11);
     snapshot("elsewhere/copy.sna");
-    File ofTheCopy = coloursOfTheSameGame("elsewhere/copy.gfx", 0x33);
+    coloursOfTheSameGame("elsewhere/copy.gfx", 0x33);
     String game = snapshot("here/game.sna");
     OtherCopiesAsATestSays.say(game, where.resolve("elsewhere/copy.sna").toString());
     File chosen = colours("mine/mine.gfx", 0x44);
@@ -171,10 +179,9 @@ class TheColoursBackOnTest extends MachineTest {
 
     List<ColoursOfAGame.ColoursSet> sets = session().coloursAvailable();
 
-    assertEquals(List.of(byName, ofTheCopy, chosen), sets.stream().map(ColoursOfAGame.ColoursSet::file).toList());
-    assertEquals(List.of(ColoursOfAGame.Kind.BY_NAME, ColoursOfAGame.Kind.ANOTHER_COPY, ColoursOfAGame.Kind.CHOSEN),
-        sets.stream().map(ColoursOfAGame.ColoursSet::kind).toList());
-    assertEquals(chosen, session().coloursCameFrom(), "the one in use, for the window to show");
+    assertEquals(List.of("beside: game.gfx", "another copy: elsewhere" + File.separator + "copy.sna", "chosen before: mine.gfx"),
+        sets.stream().map(String::valueOf).toList());
+    assertEquals("chosen before: mine.gfx", String.valueOf(session().coloursInUse()), "the one in use, for the window to show");
   }
 
   @Test
@@ -195,9 +202,9 @@ class TheColoursBackOnTest extends MachineTest {
 
     session().colouredWith(session().coloursAvailable().get(0));
 
-    assertNull(session().colouredBy(), "the one by its name is the game's own: nothing chosen");
+    assertNull(session().colouredBy(), "the first of its own lets the game decide: nothing chosen");
     assertEquals(0x11, colourOnThePlanes());
-    assertEquals("colours by the game's name", session().coloursSaid());
+    assertEquals("colours beside: game.gfx", session().coloursSaid());
   }
 
   @Test
@@ -221,7 +228,7 @@ class TheColoursBackOnTest extends MachineTest {
   void aFileChosenHalfWayThroughARecordingIsTakenThere() throws IOException {
     machine();
     colours("rec.gfx", 0x11);
-    session().beside(where.resolve("rec.rzx").toString());
+    session().beside(Shelf.create().of(aRecording()));
 
     session().colouredBy(colours("other/other.gfx", 0x22));
 

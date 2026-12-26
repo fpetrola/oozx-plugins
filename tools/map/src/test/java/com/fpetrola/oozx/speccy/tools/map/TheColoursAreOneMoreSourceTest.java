@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.tools.map;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.z80.method.colour.Box;
 import com.fpetrola.z80.method.colour.BoxesByTag;
 import com.fpetrola.z80.method.colour.ColouredBoxes;
@@ -27,6 +28,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -95,12 +99,26 @@ class TheColoursAreOneMoreSourceTest {
     };
   };
 
+  /** The boxes of a start, kept with a game of this test's own, taken from the shelf anew each time. */
+  private ColourCache kept(String start) {
+    return keptIn(kept, start);
+  }
+
+  static ColourCache keptIn(Path folder, String start) {
+    try {
+      Path file = Files.writeString(folder.resolve("game.z80"), folder.toString());
+      return new ColourCache(Optional.of(Shelf.create().of(file.toString())), start);
+    } catch (IOException cannot) {
+      throw new UncheckedIOException(cannot);
+    }
+  }
+
   private ByColour colours(List<ColouredBoxes> answerers) {
-    return new ByColour(() -> answerers, replays, new ColourCache(kept));
+    return new ByColour(() -> answerers, replays);
   }
 
   private Optional<PlayerCells.Answer<ZoneTag>> find(List<ColouredBoxes> answerers, Set<Integer> keyWritten) {
-    return colours(answerers).find(RECORDING, "a game", 0, FRAMES, keyWritten);
+    return colours(answerers).find(RECORDING, kept("a game"), 0, FRAMES, keyWritten);
   }
 
   @Test
@@ -130,14 +148,43 @@ class TheColoursAreOneMoreSourceTest {
     PlayerCells.Answer<ZoneTag> again = find(List.of(answerer), Set.of()).orElseThrow();
     assertEquals(1, asked.get(), "kept on the disk, not asked again");
     assertEquals(X, again.x());
-    new ByColour(() -> List.of(answerer), replays, new ColourCache(kept)).find(RECORDING, "another game", 0, FRAMES, Set.of());
-    assertEquals(2, asked.get(), "another game is asked");
+  }
+
+  /** Another copy starting from another snapshot is another recording: its boxes are its own. */
+  @Test
+  void anotherStartOfTheSameGameIsAskedAgain() {
+    find(List.of(answerer), Set.of()).orElseThrow();
+    colours(List.of(answerer)).find(RECORDING, kept("another start"), 0, FRAMES, Set.of()).orElseThrow();
+    assertEquals(2, asked.get());
+  }
+
+  @Test
+  void twoGamesStartingAlikeDoNotShareTheirBoxes() throws IOException {
+    find(List.of(answerer), Set.of()).orElseThrow();
+    Path other = Files.createDirectory(kept.resolve("other"));
+    colours(List.of(answerer)).find(RECORDING, keptIn(other, "a game"), 0, FRAMES, Set.of()).orElseThrow();
+    assertEquals(2, asked.get());
+  }
+
+  @Test
+  void aGameWhoseFileCannotBeReadAnyMoreIsSearchedAllTheSame() throws IOException {
+    Path file = Files.writeString(kept.resolve("moved.z80"), "gone");
+    ColourCache cache = new ColourCache(Optional.of(Shelf.create().of(file.toString())), "a game");
+    Files.delete(file);
+    assertEquals(X, colours(List.of(answerer)).find(RECORDING, cache, 0, FRAMES, Set.of()).orElseThrow().x());
+  }
+
+  @Test
+  void withoutAGameNothingIsKeptAndItAnswersTheSame() {
+    for (int twice = 0; twice < 2; twice++)
+      assertEquals(X, colours(List.of(answerer)).find(RECORDING, new ColourCache(Optional.empty(), "a game"), 0, FRAMES, Set.of()).orElseThrow().x());
+    assertEquals(2, asked.get());
   }
 
   @Test
   void whatTheColoursSayIsToldBesideTheMapsPickAgreeingOrNot() {
     ByColour colours = colours(List.of(answerer));
-    colours.find(RECORDING, "a game", 0, FRAMES, Set.of()).orElseThrow();
+    colours.find(RECORDING, kept("a game"), 0, FRAMES, Set.of()).orElseThrow();
     String agrees = colours.told(X, Y), differs = colours.told(X_COPY, Y);
     assertTrue(agrees.contains("6000") && agrees.contains("6001") && agrees.contains("agrees"), agrees);
     assertTrue(differs.contains("differs") && differs.contains("7000"), differs);
@@ -163,7 +210,7 @@ class TheColoursAreOneMoreSourceTest {
       return answerer.of(recording, from, to);
     };
     ByColour colours = colours(List.of(slow));
-    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, "a game", false), 0, FRAMES, Set.of());
+    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, kept("a game"), false), 0, FRAMES, Set.of());
     asking.await();
     colours.stop();
     answering.countDown();
@@ -171,11 +218,11 @@ class TheColoursAreOneMoreSourceTest {
     assertTrue(colours.answer() == null, "no answer told");
     assertEquals("", colours.told(X, Y));
     assertEquals(0, played.get(), "nothing played after it was stopped");
-    assertTrue(new ColourCache(kept).of("a game", 0, FRAMES).isEmpty(), "nothing kept");
+    assertTrue(kept("a game").of(0, FRAMES).isEmpty(), "nothing kept");
   }
 
   private ByColour colours(List<ColouredBoxes> answerers, long freeMegabytes) {
-    return new ByColour(() -> answerers, replays, new ColourCache(kept), () -> freeMegabytes << 20);
+    return new ByColour(() -> answerers, replays, () -> freeMegabytes << 20);
   }
 
   @Test
@@ -212,8 +259,8 @@ class TheColoursAreOneMoreSourceTest {
         return replays.of(recording, from, to);
       }
     };
-    ByColour colours = new ByColour(() -> List.of(answerer), counting, new ColourCache(kept));
-    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, "a game", false), 0, FRAMES, Set.of());
+    ByColour colours = new ByColour(() -> List.of(answerer), counting);
+    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, kept("a game"), false), 0, FRAMES, Set.of());
     halfway.await();
     assertEquals("colours: searching\u2026 replaying 100/320 frames", colours.told(X, Y));
     goOn.countDown();
@@ -234,7 +281,7 @@ class TheColoursAreOneMoreSourceTest {
     };
     ByColour colours = colours(List.of(broken), 2000);
     assertTrue(colours.worthAsking(5000));
-    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, "a game", false), 0, FRAMES, Set.of());
+    Thread reading = colours.inBackground(() -> new ByColour.Recorded(RECORDING, kept("a game"), false), 0, FRAMES, Set.of());
     asking.await();
     assertEquals("colours: searching\u2026 reading the boxes by colour", colours.told(X, Y));
     answering.countDown();
@@ -246,14 +293,14 @@ class TheColoursAreOneMoreSourceTest {
   @Test
   void theAnswerIsToldAsTheColours() {
     ByColour colours = colours(List.of(answerer));
-    colours.find(RECORDING, "a game", 0, FRAMES, Set.of()).orElseThrow();
+    colours.find(RECORDING, kept("a game"), 0, FRAMES, Set.of()).orElseThrow();
     assertTrue(colours.told(X, Y).startsWith("colours: "), colours.told(X, Y));
   }
 
   @Test
   void offTheMapsOwnPickStays() {
     ByColour colours = colours(List.of(answerer));
-    colours.find(RECORDING, "a game", 0, FRAMES, Set.of()).orElseThrow();
+    colours.find(RECORDING, kept("a game"), 0, FRAMES, Set.of()).orElseThrow();
     assertEquals("the map's", colours.preferred(false, "the map's", (x, y) -> String.format("%04X %04X", x, y)));
   }
 
@@ -261,7 +308,7 @@ class TheColoursAreOneMoreSourceTest {
   void onThePlayersCellsAreTheColours() {
     ByColour colours = colours(List.of(answerer));
     assertEquals("the map's", colours.preferred(true, "the map's", (x, y) -> "colours"), "no answer yet: the map's");
-    colours.find(RECORDING, "a game", 0, FRAMES, Set.of()).orElseThrow();
+    colours.find(RECORDING, kept("a game"), 0, FRAMES, Set.of()).orElseThrow();
     assertEquals("6000 6001", colours.preferred(true, "the map's", (x, y) -> String.format("%04X %04X", x, y)));
     assertEquals("the map's", colours.preferred(true, "the map's", (x, y) -> null), "the colours' cells keep nobody: the map's");
   }

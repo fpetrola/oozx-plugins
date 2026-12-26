@@ -17,6 +17,8 @@
 
 package com.fpetrola.oozx.speccy.tools.map;
 
+import com.fpetrola.oozx.games.TheGame;
+import java.util.Optional;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.rzx.RzxRecorder;
 
@@ -55,6 +57,11 @@ final class LiveMap {
     /** Who answers the boxes by colour, one more source of the player's cells ({@link ByColour}); nobody unless said, as they cost tens of seconds. */
     default List<ColouredBoxes> colouredBoxes() {
       return List.of();
+    }
+
+    /** The game on the machine, which what takes long to work out is kept with; none unless said. */
+    default Optional<TheGame> game() {
+      return Optional.empty();
     }
 
     /** Whether the player's cells found by colour are taken over the map's own pick when there are some; not unless said. */
@@ -156,7 +163,7 @@ final class LiveMap {
         Thread.sleep(LEAPS_EVERY_MILLIS);
         leapAgain();
         if (asksTheKeys(settled, copied, keys)) keys.again();
-        colours.again(recorder, keyWritten(keys));
+        colours.again(recorder, twins::game, keyWritten(keys));
       } catch (InterruptedException stopped) {
         return;
       } catch (Exception | LinkageError failed) {

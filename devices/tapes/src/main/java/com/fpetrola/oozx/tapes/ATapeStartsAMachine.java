@@ -15,6 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */package com.fpetrola.oozx.tapes;
 
+import java.util.Optional;
+import java.nio.file.Path;
+import com.fpetrola.oozx.games.TheGame;
 import dev.crystal.plugins.api.Answers;
 
 import com.fpetrola.oozx.Speccy;
@@ -41,14 +44,15 @@ public class ATapeStartsAMachine implements StartsAMachineOn {
 
   /** What the tape says it was made for, or a 128 when its own name says so. */
   @Override
-  public String machineFor(File file) {
+  public Optional<String> machineFor(TheGame game) {
+    File file = game.fileHandedTo(Path::toFile);
     return TapeHardware.bestMachineFor(file)
-        .orElseGet(() -> file.getName().toLowerCase().contains("128") ? "Spectrum 128K" : null);
+        .or(() -> Optional.of("Spectrum 128K").filter(named -> file.getName().toLowerCase().contains("128")));
   }
 
   @Override
-  public Going start(Speccy machine, File file) {
-    TapeAutoLoader loading = new TapeAutoLoader(machine, file);
+  public Going start(Speccy machine, TheGame game) {
+    TapeAutoLoader loading = new TapeAutoLoader(machine, game.fileHandedTo(Path::toFile));
     return new Going() {
       public boolean done() {
         return loading.isDone();

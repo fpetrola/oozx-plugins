@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -50,12 +51,18 @@ public class GameLibrary {
   private static final ObjectMapper JSON = new ObjectMapper();
   /** Bumped whenever a copy starts recording something new, or a file would now be answered differently. */
   private static final int FORMAT = 3;
+  /** Below this, one chunk shared by accident would be a tenth of the game or more, too close to sure. */
+  private static final int TOO_SMALL = 10;
 
   private final Map<String, Copy> byPath = new LinkedHashMap<>();
   /** The paths of the copies of each game, kept along with byPath so that asking for them is not a walk of the library. */
   private final Map<String, Set<String>> byGame = new HashMap<>();
   private final GameFingerprint.Index catalogue;
   private final Emulator emulator;
+  private GameFingerprint.Index learnt = new GameFingerprint.Index();
+  private Path learntFile;
+  private boolean learntUnreadable;
+  private final Set<String> asked = new HashSet<>();
 
   /**
    * What the emulator knows about a file and this end does not: whether it can open it, where the
@@ -133,6 +140,88 @@ public class GameLibrary {
     }
   }
 
+  public synchronized void learnsIn(Path file) throws IOException {
+    learntUnreadable = true;
+    learnt = read(file);
+    learntUnreadable = false;
+    learntFile = file;
+  }
+
+  private static GameFingerprint.Index read(Path file) throws IOException {
+    GameFingerprint.Index index = new GameFingerprint.Index();
+    if (Files.exists(file)) {
+      index.load(file);
+    }
+    return index;
+  }
+
+  /** Takes somebody's word for which game a file is, when that is worth remembering. */
+  public boolean learn(Path file, String id, String title, double certainty) throws IOException {
+    synchronized (this) {
+      if (learntFile == null || !emulator.loadable(file) || catalogue.knows(id) || learnt.knows(id)) {
+        return false;
+      }
+    }
+    Prints prints = prints(file);
+    synchronized (this) {
+      learnt = read(learntFile); // another emulator may have learnt since
+      if (learnt.knows(id) || prints.whole().chunks().size() < TOO_SMALL) {
+        return false;
+      }
+      GameFingerprint.Match other = match(prints, certainty);
+      if (sure(other, certainty)) {
+        System.err.println(file + " was not learnt as " + title + ": it looks like " + other.game().title);
+        return false;
+      }
+      learnt.add(GameFingerprint.named(id, title), prints.whole());
+      learnt.save(learntFile);
+      asked.clear();
+      return true;
+    }
+  }
+
+  /** Asks again about the unknown copies once something was learnt, saving at each name: a cut loses nothing. */
+  public int askUnknown(double certainty, Path where) {
+    int named = 0;
+    for (Copy copy : toAsk()) {
+      try {
+        Path file = Path.of(copy.path());
+        Copy answer = ask(file, copy, certainty);
+        if (answer.identified() && answer == of(file)) {
+          save(where);
+          named++;
+        }
+      } catch (IOException | RuntimeException unreadable) {
+        // It keeps the answer it had.
+      }
+    }
+    return named;
+  }
+
+  private synchronized List<Copy> toAsk() {
+    return learnt.size() == 0 ? List.of() : unknown().stream().filter(copy -> !asked.contains(copy.path())).toList();
+  }
+
+  private record Prints(GameFingerprint whole, GameFingerprint inSight) {
+  }
+
+  private Prints prints(Path file) throws IOException {
+    return new Prints(GameFingerprint.of(emulator.payload(file)), GameFingerprint.of(emulator.inSight(file)));
+  }
+
+  private GameFingerprint.Match match(Prints prints, double certainty) {
+    GameFingerprint.Match match = catalogue.identify(prints.whole(), prints.inSight());
+    if (sure(match, certainty)) {
+      return match;
+    }
+    GameFingerprint.Match taught = learnt.identify(prints.whole(), prints.inSight());
+    return sure(taught, certainty) ? taught : match;
+  }
+
+  private static boolean sure(GameFingerprint.Match match, double certainty) {
+    return match != null && match.score() >= certainty;
+  }
+
   /**
    * Walks a directory and identifies what is new in it. A file already in the library with the same
    * size and date is left alone, so a rescan costs a listing rather than a fingerprint of every
@@ -182,23 +271,40 @@ public class GameLibrary {
    * size and date is answered from what was written, which is what makes asking cheap enough to do
    * every time a game is loaded.
    */
-  public synchronized Copy identify(Path file, double certainty) throws IOException {
+  public Copy identify(Path file, double certainty) throws IOException {
     long size = Files.size(file);
     long modified = Files.getLastModifiedTime(file).toMillis();
-    Copy known = byPath.get(file.toString());
-    // The catalogue as well as the file: a game that was unknown, or was taken for another one,
-    // is asked again when a new catalogue ships rather than keeping the old answer for ever.
-    if (known != null && known.size() == size && known.modified() == modified
-        && known.stamp() == stamp()) {
-      return known;
+    Copy known = of(file);
+    return known != null && known.size() == size && known.modified() == modified && stillHolds(known)
+        ? known : ask(file, known, certainty);
+  }
+
+  /** A new catalogue asks again, and so does losing what taught a name; unless what was learnt cannot be read. */
+  private synchronized boolean stillHolds(Copy copy) {
+    boolean taught = copy.identified() && !catalogue.knows(copy.game().id);
+    return taught && learntUnreadable
+        || copy.stamp() == stamp() && (!taught || learntFile == null || learnt.knows(copy.game().id));
+  }
+
+  private Copy ask(Path file, Copy known, double certainty) throws IOException {
+    long size = Files.size(file);
+    long modified = Files.getLastModifiedTime(file).toMillis();
+    Prints prints = prints(file);
+    boolean unchanged = known != null && known.size() == size && known.modified() == modified && known.carried() != null;
+    List<String> beside = unchanged ? known.beside() : emulator.beside(file);
+    List<String> carried = unchanged ? known.carried() : emulator.carried(file);
+    synchronized (this) {
+      Copy now = byPath.get(file.toString());
+      GameFingerprint.Match match = match(prints, certainty);
+      Copy copy = new Copy(file.toString(), size, modified, sure(match, certainty) ? match.game() : null,
+          match == null ? 0 : match.score(), stamp(), null, null).besideIs(beside, carried);
+      if (now != known) {
+        return now != null ? now : copy;
+      }
+      asked.add(copy.path());
+      put(copy);
+      return copy;
     }
-    GameFingerprint.Match match = catalogue.identify(GameFingerprint.of(emulator.payload(file)), GameFingerprint.of(emulator.inSight(file)));
-    boolean sure = match != null && match.score() >= certainty;
-    Copy copy = new Copy(file.toString(), size, modified, sure ? match.game() : null,
-        match == null ? 0 : match.score(), stamp(), null, null)
-        .besideIs(emulator.beside(file), emulator.carried(file));
-    put(copy);
-    return copy;
   }
 
   /**
@@ -324,8 +430,7 @@ public class GameLibrary {
   }
 
   public synchronized void save(Path file) throws IOException {
-    Files.createDirectories(file.getParent());
-    JSON.writeValue(file.toFile(), byPath.values());
+    GameFingerprint.writeWhole(JSON, file, byPath.values());
   }
 
   public synchronized void load(Path file) throws IOException {

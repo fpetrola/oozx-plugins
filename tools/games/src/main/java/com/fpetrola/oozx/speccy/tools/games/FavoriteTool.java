@@ -41,6 +41,6 @@ public class FavoriteTool implements MachineTool {
   }
 
   public void use(EmulatorWindow window) {
-    Desk.theOne().keep(GameDetailsTool.theGameIn(window));
+    Desk.theOne().keep(window);
   }
 }

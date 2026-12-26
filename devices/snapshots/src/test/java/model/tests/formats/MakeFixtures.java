@@ -85,7 +85,7 @@ class MakeFixtures {
     save("manicminer.z80", v3);
     save("manicminer.sna", Reference.convert(v3, "z80", "sna").orElseThrow());
     save("manicminer.szx", Reference.convert(v3, "z80", "szx").orElseThrow());
-    SpectrumState state = new SnapshotZ80().loadFromBytes(v3);
+    SpectrumState state = new SnapshotZ80().load(v3);
     save("manicminer.sp", sp(state));
     save("manicminer-v2.z80", versionTwo(v3));
     save("manicminer-v1.z80", versionOne(v3, state, false));

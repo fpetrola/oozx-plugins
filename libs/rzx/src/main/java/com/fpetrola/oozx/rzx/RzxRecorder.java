@@ -36,6 +36,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * A machine being played, kept from a moment on so that a {@link RzxSession} can play the same
@@ -49,8 +50,6 @@ import java.util.List;
  */
 public final class RzxRecorder {
 
-  private static final String SNAPSHOT = "z80";
-
   private final Speccy speccy;
   private final Register registerR;
   private final List<InputRecordingBlock.Frame> frames = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -59,13 +58,22 @@ public final class RzxRecorder {
   private final Runnable taken;
   private final Processors.ReadListener reading;
   private byte[] snapshot;
+  private final String extension;
+  private final Supplier<byte[]> start;
   private int fetches, previousR;
   private boolean acknowledged, started;
   private long frameSeen;
 
   /** Recording the machine from here on: what its port reads answer, whoever answers them. */
   public RzxRecorder(Speccy speccy) {
+    this(speccy, "z80", () -> z80Of(speccy));
+  }
+
+  /** The same, starting from the machine as that says it, asked on the machine's thread when the first frame begins; nothing said, nothing is recorded. */
+  public RzxRecorder(Speccy speccy, String extension, Supplier<byte[]> start) {
     this.speccy = speccy;
+    this.extension = extension;
+    this.start = start;
     this.registerR = speccy.cpu.getOoz80().getState().getRegisterR();
     this.frameSeen = speccy.machine.current.frameCount();
     this.reading = (port, value) -> { if (started) answers.write(value & 0xff); };
@@ -107,8 +115,9 @@ public final class RzxRecorder {
       // of the recording would ever take it.
       // interruption() lowers the line again, so the step that follows does not take it a second time.
       if (interruptTakenInThisStep()) speccy.cpu.getOoz80().interruption();
-      snapshot = snapshotNow();
-      started = true;
+      snapshot = start.get();
+      started = snapshot.length > 0;
+      if (!started) stop();
     }
     fetches = 0;
     answers.reset();
@@ -128,9 +137,9 @@ public final class RzxRecorder {
     fetches += stepped > 2 ? 2 : stepped;
   }
 
-  private byte[] snapshotNow() {
+  private static byte[] z80Of(Speccy speccy) {
     try {
-      Path file = Files.createTempFile("rzx-recorder", "." + SNAPSHOT);
+      Path file = Files.createTempFile("rzx-recorder", ".z80");
       file.toFile().deleteOnExit();
       Snapshots.of(speccy).save(file.toAbsolutePath().toString());
       return Files.readAllBytes(file);
@@ -162,7 +171,7 @@ public final class RzxRecorder {
     RzxHeader header = new RzxHeader();
     header.signature = "RZX!";
     SnapshotBlock block = new SnapshotBlock();
-    block.setSnapshotExtension(SNAPSHOT);
+    block.setSnapshotExtension(extension);
     block.setSnapshotData(snapshot);
     block.setUncompressedLength(snapshot.length);
     InputRecordingBlock input = new InputRecordingBlock();
@@ -186,7 +195,7 @@ public final class RzxRecorder {
     synchronized (frames) {
       copy = new ArrayList<>(frames);
     }
-    RzxWriter.write(snapshot, SNAPSHOT, copy, out);
+    RzxWriter.write(snapshot, extension, copy, out);
   }
 
   public void stop() {

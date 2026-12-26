@@ -18,6 +18,9 @@
 package com.fpetrola.oozx.speccy.tools.map;
 
 import com.fpetrola.oozx.Speccy;
+import com.fpetrola.oozx.games.TheGame;
+import com.fpetrola.oozx.speccy.devices.Desk;
+import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
 import com.fpetrola.oozx.speccy.devices.MachineFrame;
 import com.fpetrola.z80.method.colour.ColouredBoxes;
 import dev.plugdesk.app.Plugins;
@@ -38,6 +41,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.util.Map;
+import java.util.Optional;
 
 /** The map of the game being played, drawn as the rooms come: each on its square, the one in play outlined. */
 public class MapFrame extends MachineFrame {
@@ -120,7 +124,7 @@ public class MapFrame extends MachineFrame {
     javax.swing.JInternalFrame window = getMachineWindow();
     if (window == null) return java.util.List.of();
     try {
-      return com.fpetrola.oozx.speccy.devices.Desk.theOne().coreOf(window).getPanel() instanceof com.fpetrola.oozx.speccy.screen.SpeccyScreen screen
+      return Desk.theOne().coreOf(window).getPanel() instanceof com.fpetrola.oozx.speccy.screen.SpeccyScreen screen
           ? screen.getScreenSettings().settings() : java.util.List.of();
     } catch (RuntimeException none) {
       return java.util.List.of();
@@ -139,6 +143,11 @@ public class MapFrame extends MachineFrame {
       @Override
       public java.util.List<ColouredBoxes> colouredBoxes() {
         return Plugins.found(ColouredBoxes.class);
+      }
+
+      @Override
+      public Optional<TheGame> game() {
+        return getMachineWindow() instanceof EmulatorWindow window ? Desk.theOne().gameOn(window) : Optional.empty();
       }
 
       @Override

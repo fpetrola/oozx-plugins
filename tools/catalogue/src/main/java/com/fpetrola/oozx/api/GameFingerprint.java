@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
@@ -229,7 +231,7 @@ public record GameFingerprint(Set<Integer> chunks) {
     }
 
     public void save(Path file) throws IOException {
-      JSON.writeValue(file.toFile(), byId.values());
+      writeWhole(JSON, file, byId.values());
     }
 
     public void load(Path file) throws IOException {
@@ -240,6 +242,10 @@ public record GameFingerprint(Set<Integer> chunks) {
 
     public void load(InputStream json) throws IOException {
       for (Known known : JSON.readValue(json, Known[].class)) {
+        if (known == null || known.game() == null || known.game().id == null
+            || known.fingerprint() == null || known.fingerprint().chunks() == null) {
+          throw new IOException("not a catalogue, it holds " + known);
+        }
         add(known);
       }
     }
@@ -256,6 +262,18 @@ public record GameFingerprint(Set<Integer> chunks) {
         throw new IllegalStateException("the shipped catalogue could not be read", notThere);
       }
       return index;
+    }
+  }
+
+  /** Cut halfway, or written by two at once, the file is still whole. */
+  static void writeWhole(ObjectMapper json, Path file, Object value) throws IOException {
+    Path beside = file.resolveSibling(file.getFileName() + "." + UUID.randomUUID() + ".writing");
+    Files.createDirectories(file.toAbsolutePath().getParent());
+    try {
+      json.writeValue(beside.toFile(), value);
+      Files.move(beside, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    } finally {
+      Files.deleteIfExists(beside);
     }
   }
 

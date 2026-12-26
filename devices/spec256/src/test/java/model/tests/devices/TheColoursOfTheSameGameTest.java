@@ -26,6 +26,7 @@ import model.harness.MachineTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -44,6 +45,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * A game with no colours of its own beside it takes those of another copy of the same game on this machine, but
  * only where they fit its memory, and only when nothing chosen, carried or of its own name gave any.
  */
+@ExtendWith(AHomeOfItsOwn.class)
 class TheColoursOfTheSameGameTest extends MachineTest {
   @TempDir
   Path where;
@@ -225,13 +227,14 @@ class TheColoursOfTheSameGameTest extends MachineTest {
     colours("elsewhere/copy.gfx", 10);
     String game = snapshot("here/game.sna");
     OtherCopiesAsATestSays.say(game, copy);
-    File chosen = new File(plainColours("chosen/other.gfx", 0x22));
-    session().colouredBy(chosen);
+    load(game);
+    session().colouredBy(new File(plainColours("chosen/other.gfx", 0x22)));
+    int asked = OtherCopiesAsATestSays.asked().size();
 
     load(game);
 
     assertEquals(0x22, gfx()[Planes.BANK_LENGTH] & 0xff, "away from the screen, which agrees with the machine");
-    assertEquals(List.of(), OtherCopiesAsATestSays.asked(), "nobody asked");
+    assertEquals(asked, OtherCopiesAsATestSays.asked().size(), "nobody asked");
     assertEquals("colours from other.gfx", session().coloursSaid());
   }
 
@@ -249,7 +252,7 @@ class TheColoursOfTheSameGameTest extends MachineTest {
 
     assertArrayEquals(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), gfx());
     assertEquals(List.of(), OtherCopiesAsATestSays.asked(), "nobody asked");
-    assertEquals("colours carried in exolon.ezx", session().coloursSaid());
+    assertEquals("colours inside: exolon.gfx", session().coloursSaid());
   }
 
   @Test
@@ -265,7 +268,7 @@ class TheColoursOfTheSameGameTest extends MachineTest {
 
     assertEquals(0x11, gfx()[0] & 0xff);
     assertEquals(List.of(), OtherCopiesAsATestSays.asked(), "nobody asked");
-    assertEquals("colours by the game's name", session().coloursSaid());
+    assertEquals("colours beside: game.gfx", session().coloursSaid());
   }
 
   @Test
@@ -331,10 +334,10 @@ class TheColoursOfTheSameGameTest extends MachineTest {
     String itsColours = colours("elsewhere/copy.gfx", 10);
     String game = snapshot("here/game.sna");
     OtherCopiesAsATestSays.say(game, copy);
-    session().colouredBy(new File(plainColours("chosen/other.gfx", 0x22)));
     load(game);
+    session().colouredBy(new File(plainColours("chosen/other.gfx", 0x22)));
 
-    session().colouredBy(null);
+    session().colouredBy((File) null);
 
     assertArrayEquals(read(itsColours), gfx());
     assertEquals(new File(copy), session().coloursCameFrom());
@@ -361,9 +364,11 @@ class TheColoursOfTheSameGameTest extends MachineTest {
     byte[] rom = new byte[Planes.ROM_LENGTH];
     Arrays.fill(rom, (byte) 0x33);
     write("chosen/rom0.gfx", rom);
+    String game = snapshot("here/game.sna");
+    load(game);
     session().colouredBy(new File(chosen));
 
-    load(snapshot("here/game.sna"));
+    load(game);
 
     assertTrue(session().files().containsKey("gfb"), "the ROM's colours beside the chosen file");
   }
@@ -480,5 +485,22 @@ class TheColoursOfTheSameGameTest extends MachineTest {
 
     assertEquals(List.of(), said);
     assertEquals("Spec256", speccy.processors.current());
+  }
+  @Test
+  void theGamesOwnColoursOfTheRomWinOverTheRomOfTheCopysFolder() {
+    machine();
+    String copy = snapshot("elsewhere/copy.sna");
+    colours("elsewhere/copy.gfx", 10);
+    byte[] rom = new byte[Planes.ROM_LENGTH];
+    Arrays.fill(rom, (byte) 0x33);
+    write("elsewhere/rom0.gfx", rom);
+    String game = snapshot("here/game.sna");
+    Arrays.fill(rom, (byte) 0x22);
+    write("here/game.gfb", rom);
+    OtherCopiesAsATestSays.say(game, copy);
+
+    load(game);
+
+    assertEquals(0x22, session().files().get("gfb")[0]);
   }
 }

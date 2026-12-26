@@ -17,6 +17,9 @@
 
 package com.fpetrola.oozx.speccy.tools.games;
 
+import java.util.Optional;
+import com.fpetrola.oozx.speccy.media.Download;
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.api.AdditionalDownload;
 import com.fpetrola.oozx.api.GameDetail;
 import com.fpetrola.oozx.api.ZxInfoApiHandler;
@@ -53,7 +56,6 @@ import java.awt.Image;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.io.File;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -112,7 +114,7 @@ class GameCard extends JInternalFrame {
   private final JButton back = new JButton("← Everything");
   private int kinds;
   private String game;
-  private final Desk.Game asked;
+  private final Optional<TheGame> asked;
   private final Consumer<String> askAgain;
   private boolean filled;
   /** How big the card's insides are drawn: as wide as it was made they are as they were meant, narrower they shrink. */
@@ -121,8 +123,8 @@ class GameCard extends JInternalFrame {
   private Heading heading;
 
   /** The card at once, saying it is looking: what is known of the game is {@link #fill filled} in as it comes. */
-  GameCard(Desk.Game asked, Consumer<String> askAgain) {
-    super(asked.file() == null ? "Looking..." : new File(asked.file()).getName(), true, true, true, true);
+  GameCard(Optional<TheGame> asked, Consumer<String> askAgain) {
+    super(asked.map(TheGamesKnown::fileName).orElse("Looking..."), true, true, true, true);
     this.asked = asked;
     this.askAgain = askAgain;
     setSize(780, 660);
@@ -213,22 +215,24 @@ class GameCard extends JInternalFrame {
   }
 
   /** One tile per kind of thing there is, with how many, and the first of them as its picture. */
-  private JComponent wall(Desk.Game asked, GameDetail known) {
+  private JComponent wall(Optional<TheGame> asked, GameDetail known) {
     JPanel wall = inColumns(() -> (int) (Tile.WIDE * zoom));
     way(wall, "About", 0, null, () -> about(known));
     way(wall, "Play it", 0, null, () -> toPlay(known));
-    Desk.Game game = new Desk.Game(asked.file(), asked.machine(), known.id, known.title);
-    // What each plugin has of this game: the card does not know what they are, only that they have a name, a count and a page.
-    for (com.fpetrola.oozx.speccy.devices.AboutAGame part : dev.plugdesk.app.Plugins.found(com.fpetrola.oozx.speccy.devices.AboutAGame.class)) {
-      int howMany = part.howMany(game);
-      if (howMany > 0) way(wall, part.what(), howMany, null, () -> part.page(game));
+    if (known.id != null) {
+      TheGame.InTheCatalogue catalogued = TheGame.InTheCatalogue.of(known.id, known.title, Optional.empty());
+      // What each plugin has of this game: the card does not know what they are, only that they have a name, a count and a page.
+      for (com.fpetrola.oozx.speccy.devices.AboutAGame part : dev.plugdesk.app.Plugins.found(com.fpetrola.oozx.speccy.devices.AboutAGame.class)) {
+        int howMany = part.howMany(catalogued);
+        if (howMany > 0) way(wall, part.what(), howMany, null, () -> part.page(catalogued, asked));
+      }
     }
     List<RzxRecording> recordings = known.id == null ? List.of() : new RzxArchive()
         .recordingsFor(Integer.parseInt(known.id)).stream().filter(RzxRecording::isPlayable).toList();
     if (!recordings.isEmpty()) {
       way(wall, "Recordings", recordings.size(), null, () -> table(new String[]{"Recording", "By", "Note"},
           recordings.stream().map(one -> new String[]{one.title(), one.submitter(), one.note()}).toList(),
-          row -> Desk.theOne().play(recordings.get(row).download().url(), recordings.get(row).title()),
+          row -> Desk.theOne().open(card(known, null).game(recordings.get(row).download().url()), () -> { }),
           "Pick a recording and watch it; you can take over whenever you like", "\u25B6 Watch"));
     }
     if (known.releases != null && !known.releases.isEmpty()) {
@@ -281,6 +285,13 @@ class GameCard extends JInternalFrame {
     }, "What the catalogue says of it");
   }
 
+  static GameSearchResult card(GameDetail known, String file) {
+    GameSearchResult card = new GameSearchResult(known.id, known.title, null, null, null, file);
+    card.machine = known.machineType;
+    card.genreType = known.genreType;
+    return card;
+  }
+
   /** The files of the game that a machine can be started from, asked of the catalogue when somebody comes to see them. */
   private static JComponent toPlay(GameDetail known) {
     JPanel page = new JPanel(new BorderLayout());
@@ -298,8 +309,7 @@ class GameCard extends JInternalFrame {
           List<String> files = get();
           page.remove(looking);
           page.add(table(new String[]{"File", "From"}, files.stream().map(url -> new String[]{nameOf(url), java.net.URI.create(url.replace(" ", "%20")).getHost()}).toList(),
-              row -> Desk.theOne().open(new Desk.Game(files.get(row), null, known.id, known.title), () -> {
-              }), files.isEmpty() ? "The catalogue has no file of it that can be loaded" : "Pick a file and it starts on a machine of its own", "\u25B6 Load"));
+              row -> card(known, files.get(row)).open(() -> { }), files.isEmpty() ? "The catalogue has no file of it that can be loaded" : "Pick a file and it starts on a machine of its own", "\u25B6 Load"));
         } catch (Exception notAnswered) {
           looking.setText("The catalogue did not answer: " + notAnswered.getMessage());
         }
@@ -504,7 +514,7 @@ class GameCard extends JInternalFrame {
     String url = path.startsWith("http") ? path : ZxInfoApiHandler.mediaUrl(path);
     java.nio.file.Path place = DownloadAndUnzip.placeFor(url);
     synchronized (COMING.computeIfAbsent(url, first -> new Object())) {
-      if (!java.nio.file.Files.exists(place)) DownloadAndUnzip.fetchAll(url);
+      if (!java.nio.file.Files.exists(place)) Download.of(url).brought();
       if (!java.nio.file.Files.isDirectory(place)) return place;
       // What came in a zip is a folder of its name; what was asked for is the file inside it, which is the one the
       // zip is named after when it holds more than one.
@@ -578,13 +588,13 @@ class GameCard extends JInternalFrame {
     private JLabel screen;
     private static final int NARROW = 640;
 
-    Heading(Desk.Game asked, GameDetail known, boolean looking) {
+    Heading(Optional<TheGame> asked, GameDetail known, boolean looking) {
       super(new BorderLayout(18, 0));
       setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 90));
       words = new JPanel();
       words.setOpaque(false);
       words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
-      String file = asked.file() == null ? null : new File(asked.file()).getName();
+      String file = asked.map(TheGamesKnown::fileName).orElse(null);
       if (file != null) words.add(line(file + (known == null ? "" : "   →   recognised by what is inside it"), 12f, Font.PLAIN, STRIPES[3]));
       words.add(javax.swing.Box.createVerticalStrut(6));
       words.add(line(looking ? "Looking at what is inside it..." : known == null ? "I do not know this one" : known.title, 30f, Font.BOLD, PAPER));

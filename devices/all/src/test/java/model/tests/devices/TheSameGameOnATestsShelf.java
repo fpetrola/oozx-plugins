@@ -16,6 +16,7 @@
  */
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.plugins.TheSameGameElsewhere;
 import com.fpetrola.oozx.speccy.tools.games.TheSameGameOnThisMachine;
 
@@ -29,7 +30,7 @@ public class TheSameGameOnATestsShelf implements TheSameGameElsewhere {
   static volatile TheSameGameOnThisMachine shelf;
 
   @Override
-  public List<String> with(String game, String kind) {
+  public List<String> with(TheGame game, String kind) {
     TheSameGameOnThisMachine asked = shelf;
     return asked == null ? List.of() : asked.with(game, kind);
   }

@@ -151,7 +151,7 @@ class TheColoursCutMixedZonesTest {
   }
 
   private Optional<PlayerCells.Answer<ZoneTag>> find(ColouredBoxes who) {
-    return new ByColour(() -> List.of(who), replays, new ColourCache(kept)).find(RECORDING, "a game", 0, FRAMES, Set.of());
+    return new ByColour(() -> List.of(who), replays).find(RECORDING, TheColoursAreOneMoreSourceTest.keptIn(kept, "a game"), 0, FRAMES, Set.of());
   }
 
   @Test
