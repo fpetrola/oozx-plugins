@@ -73,6 +73,8 @@ public final class PlayerByTrial {
     FAR_Y,
     /** no Y passed: the one near the X that comes closest to it. */
     LAST_RESORT,
+    /** the Y is one beside the X that moves the drawing though the game puts it back at once: it may be only a copy. */
+    PUT_BACK,
     /** the X is one of a list of things alike, and the player may be another of them. */
     IN_A_LIST,
     /** several passed, and how they move over the whole game chose others than the trial alone. */

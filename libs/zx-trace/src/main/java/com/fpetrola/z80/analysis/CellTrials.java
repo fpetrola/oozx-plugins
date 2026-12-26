@@ -99,7 +99,7 @@ final class CellTrials {
   record AtAMoment(Role role, double unit, int seen, double player, double purity) {
   }
 
-  private static final int EVERY = 25, ON = 24, NEIGHBOURS = 4;
+  private static final int EVERY = 25, ON = 24, NEIGHBOURS = 4, STUCK = 2;
   /** how many it takes to say where a drawing is. */
   private static final int SIGHTS = 3;
   /** how many times a step has to be seen each way to be taken for a row. */
@@ -175,7 +175,7 @@ final class CellTrials {
     for (Result result : List.copyOf(results))
       if (result.across())
         for (int k = asked; k < cells.length; k++)
-          if (Math.abs(cells[k] - cells[result.k]) <= NEIGHBOURS && !done.contains(k) && distinct(k) >= 8 && steps(k) >= 10) {
+          if (!done.contains(k) && changesEnough(cells[k] - cells[result.k], distinct(k), steps(k))) {
             doing.accept("changing the cells beside " + String.format("%04X", cells[result.k]));
             done.add(k);
             results.add(tried(k));
@@ -235,6 +235,11 @@ final class CellTrials {
       if (cells[k] == cell)
         return k;
     return -1;
+  }
+
+  /** Whether one that many bytes from an X is worth trying: a row takes few values, and of one stuck to the X fewer are asked. */
+  static boolean changesEnough(int away, int distinct, int steps) {
+    return Math.abs(away) <= NEIGHBOURS && distinct >= (Math.abs(away) <= STUCK ? 4 : 8) && steps >= 10;
   }
 
   private Map<Integer, Grid> grids(List<Result> results) {

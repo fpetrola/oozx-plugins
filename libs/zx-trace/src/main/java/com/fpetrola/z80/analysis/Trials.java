@@ -67,6 +67,7 @@ public final class Trials {
     PlayerChoice.Said said = resolved.said(), without = people.isEmpty() ? said : last(Set.of()).said();
     EnumSet<Doubt> doubts = EnumSet.noneOf(Doubt.class);
     if (said.inAList()) doubts.add(Doubt.IN_A_LIST);
+    if (said.ofTheY() != null) doubts.add(said.ofTheY());
     if (said.ofItsOwnMap()) doubts.add(Doubt.OWN_MAP);
     if (!Objects.equals(said.x(), without.x()) || !Objects.equals(said.y(), without.y())) doubts.add(Doubt.BY_ITS_MOVES);
     List<Integer> passed = List.copyOf(PlayerChoice.passed(passes.values()));
@@ -76,11 +77,12 @@ public final class Trials {
       return new Answer(optional(said.x()), OptionalInt.of(far.cell()), drawn(resolved.pass(), said.x()), drawnLast(far.cell()), resolved.pass(),
           "Y lejos de la X (" + Math.abs(far.cell() - said.x()) + " bytes)", passed, doubts, way);
     }
-    CellTrials.Tried lastResort = said.x() == null || said.y() != null ? null : PlayerChoice.lastY(said.x(), passes.values());
-    if (lastResort != null) {
-      doubts.add(Doubt.LAST_RESORT);
-      return new Answer(optional(said.x()), OptionalInt.of(lastResort.cell()), drawn(resolved.pass(), said.x()), drawnLast(lastResort.cell()), resolved.pass(),
-          "Y de ultimo recurso: ninguna paso", passed, doubts, way);
+    CellTrials.Tried almost = said.x() == null || said.y() != null ? null : PlayerChoice.lastY(said.x(), passes.values());
+    if (almost != null) {
+      PlayerChoice.Chosen last = PlayerChoice.lastResort(almost);
+      doubts.add(last.doubt());
+      return new Answer(optional(said.x()), OptionalInt.of(almost.cell()), drawn(resolved.pass(), said.x()), drawnLast(almost.cell()), resolved.pass(),
+          last.note(), passed, doubts, way);
     }
     return new Answer(optional(said.x()), optional(said.y()), drawn(resolved.pass(), said.x()),
         Objects.equals(said.x(), said.y()) ? DrawnAt.UNKNOWN : drawn(resolved.pass(), said.y()), resolved.pass(), said.note(), passed, doubts, way,

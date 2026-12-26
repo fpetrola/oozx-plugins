@@ -249,4 +249,31 @@ class TheAnswerByTrialIsToldTest {
     assertEquals("to check, the Y is from an earlier search", keys.sureness());
     assertFalse(keys.lastResort());
   }
+
+  private static PlayerByTrial.Answer doubted(int y, PlayerByTrial.Doubt doubt) {
+    return new PlayerByTrial.Answer(OptionalInt.of(0xAA03), OptionalInt.of(y), by(4), by(1), 1, "", List.of(0xAA03), Set.of(doubt), PlayerByTrial.Way.USUAL);
+  }
+
+  /** Bumpy: a longer search says another Y of the same X. */
+  @Test
+  void aYInDoubtIsLeftForTheNextAndOneThatPassedIsNotLeftForOneInDoubt() {
+    KeysFollowed keys = new KeysFollowed(null, true, () -> null);
+    keys.answered(doubted(0xA9FF, PlayerByTrial.Doubt.PUT_BACK), 3000);
+    assertEquals("to check, the game puts the Y back", keys.sureness());
+    keys.answered(doubted(0xAA04, PlayerByTrial.Doubt.LAST_RESORT), 6000);
+    assertEquals(new KeysFollowed.Player(0xAA03, 0xAA04), keys.player());
+    keys.answered(said(OptionalInt.of(0xAA03), OptionalInt.of(0xAA05), 4, 1, false), 12000);
+    assertEquals("sure", keys.sureness());
+    keys.answered(doubted(0xA9FF, PlayerByTrial.Doubt.PUT_BACK), 15000);
+    assertEquals(new KeysFollowed.Player(0xAA03, 0xAA05), keys.player());
+    assertEquals("to check, the Y is from an earlier search", keys.sureness());
+  }
+
+  @Test
+  void aYPutBackThatIsKeptIsStillInDoubt() {
+    KeysFollowed keys = new KeysFollowed(null, true, () -> null);
+    keys.answered(doubted(0xA9FF, PlayerByTrial.Doubt.PUT_BACK), 3000);
+    keys.answered(said(OptionalInt.of(0xAA03), NONE, 4, 0, false), 6000);
+    assertEquals("to check, the game puts the Y back, the Y is from an earlier search", keys.sureness());
+  }
 }

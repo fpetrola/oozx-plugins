@@ -378,6 +378,50 @@ class PlayerByTrialTest {
     assertEquals("none", last(cell(0x8010, Role.DOUBTFUL)));
   }
 
+  /** What is said of the Y, when that cell moves the drawing just what was added though the game puts it back. */
+  private static String just(int address, Tried... besidesTheX) {
+    List<Tried> cells = new ArrayList<>(List.of(x(0x8000, .9, 20)));
+    cells.addAll(List.of(besidesTheX));
+    long[] before = new long[ScreenShift.WORDS], after = new long[ScreenShift.WORDS];
+    before[40] = 0x3C7E5A00L;
+    after[44] = 0x3C7E5A00L;
+    List<CellTrials.Change> changes = new ArrayList<>();
+    for (int frame = 0; frame < 8; frame++)
+      for (int sum : new int[]{1, -1})
+        changes.add(new CellTrials.Change(address, frame, sum, java.util.Collections.singletonList(sum > 0 ? ScreenShift.between(before, after) : ScreenShift.between(after, before))));
+    PlayerByTrial.Answer answer = new Trials(PlayerByTrial.Way.USUAL, Map.of(1, new CellTrials.Pass(cells, changes)), List.of()).choose(Set.of());
+    assertFalse(answer.sure());
+    return answer.y().isEmpty() ? "none" : String.format("%04X %s", answer.y().getAsInt(), answer.doubts());
+  }
+
+  @Test
+  void oneBesideTheXThatTheGamePutsBackIsNeverSure() {
+    assertEquals("8001 [PUT_BACK]", just(0x8001, cell(0x8001, Role.COPY)));
+  }
+
+  /** Boid's E65D before the copy E659; Bumpy's AA04, purer than A9FF; and J4's 85CF stays, that obeys the player less than what is asked of a last resort. */
+  @Test
+  void oneThatWasSeenToBeAYIsBetterThanOneTheGamePutsBack() {
+    assertEquals("8010 [LAST_RESORT]", just(0x8001, cell(0x8001, Role.COPY), weakY(0x8010, .9, .15, 5)));
+    assertEquals("8001 [PUT_BACK]", just(0x8001, cell(0x8001, Role.COPY), weakY(0x8010, .6, .4, 5)));
+    Tried aY = cell(0x8001, Role.Y, .7, .14, 13, 16, 8), farFromThePlayer = cell(0x8001, Role.Y, .41, .3, 13, 16, 8);
+    assertEquals("8002 [LAST_RESORT]", just(0x8001, aY, weakY(0x8002, .96, .3, 13)));
+    assertEquals("8001 [PUT_BACK]", just(0x8001, aY, weakY(0x8002, .7, .1, 13)));
+    assertEquals("8001 [PUT_BACK]", just(0x8001, farFromThePlayer, weakY(0x8002, .9, .3, 13)));
+  }
+
+  /** Roland's 5B09 takes few values: enough for one stuck to the X. */
+  @Test
+  void ofOneStuckToTheXFewerValuesAreAsked() {
+    assertTrue(CellTrials.changesEnough(1, 4, 10));
+    assertTrue(CellTrials.changesEnough(-2, 4, 10));
+    assertFalse(CellTrials.changesEnough(1, 3, 10));
+    assertFalse(CellTrials.changesEnough(1, 4, 9));
+    assertFalse(CellTrials.changesEnough(3, 7, 10));
+    assertTrue(CellTrials.changesEnough(-4, 8, 10));
+    assertFalse(CellTrials.changesEnough(5, 100, 100));
+  }
+
   // ---------------- how the cells move ----------------
 
   private static Trials trials(Tried... cells) {

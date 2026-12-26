@@ -93,18 +93,26 @@ public final class KeyFlowByLaps implements ExecutionListener {
   private static final class Laps {
     private final int[][] readers = new int[64][READERS];
     private final int[] known = new int[64], last = new int[64];
+    /** the frame each reader last read the key in, beside it. */
+    private final int[][] readIn = new int[64][READERS];
+    /** whether the same one reading the key again in the frame it had read it in is still in the lap: a loop that reads a half row once for each of its keys. */
+    private final boolean aFrameAtLeast;
     private final long[] began = new long[64];
     /** the laps begun, in order: when, and of which keys; with every key that began one, to answer since without a pass over all keys. */
     private long[] at = new long[1024], keys = new long[1024];
     private int count;
     private long ever;
 
-    void read(int key, int reader, long serial) {
-      int[] order = readers[key];
+    Laps(boolean aFrameAtLeast) {
+      this.aFrameAtLeast = aFrameAtLeast;
+    }
+
+    void read(int key, int reader, long serial, int frame) {
+      int[] order = readers[key], in = readIn[key];
       int size = known[key], place = 0;
       while (place < size && order[place] != reader)
         place++;
-      boolean again = place < size && place <= last[key];
+      boolean seen = place < size, again = seen && place <= last[key];
       if (place == size)
         if (size == READERS) {
           order[0] = reader;
@@ -114,11 +122,14 @@ public final class KeyFlowByLaps implements ExecutionListener {
         } else {
           place = size == 0 ? 0 : last[key] + 1;
           System.arraycopy(order, place, order, place + 1, size - place);
+          System.arraycopy(in, place, in, place + 1, size - place);
           order[place] = reader;
           known[key] = size + 1;
         }
+      boolean loops = aFrameAtLeast && seen && in[place] == frame;
+      in[place] = frame;
       last[key] = place;
-      if (again)
+      if (again && !loops)
         begin(key, serial);
     }
 
@@ -258,7 +269,8 @@ public final class KeyFlowByLaps implements ExecutionListener {
    * Whether what a key left in memory is counted in laps and not in frames. A lap is that of the instruction that had last read
    * the key when the byte was written, one of the program's for what the program wrote: a routine that reads the keyboard every
    * frame, in a game that looks at the keys every six, does not move it on. A lap is a frame in which it reads. One that does
-   * not come back in twice the time it took tells no lap, and then it is the frames with any reading.
+   * not come back in twice the time it took tells no lap, and then it is the frames with any reading. With it, what a register
+   * or a decision carries lasts at least the frame too: the same reader again in one frame is a loop, not another lap.
    */
   private final boolean memoryByLaps;
   /** the most cells that may be labelled: the bits left beside the keys. */
@@ -313,7 +325,7 @@ public final class KeyFlowByLaps implements ExecutionListener {
   private int readings;
   private long everRead;
   /** the laps of each key, told by the instructions that read it: those of the program and those of what runs inside an interrupt, apart. */
-  private final Laps ofTheProgram = new Laps(), insideTheInterrupt = new Laps();
+  private final Laps ofTheProgram, insideTheInterrupt;
   /** the calls not returned from yet: where each left its return address, and the address. */
   private final int[] callAt = new int[CALLS], callBack = new int[CALLS];
   private int pending;
@@ -357,6 +369,8 @@ public final class KeyFlowByLaps implements ExecutionListener {
     if (labelled.length > LABELS)
       throw new IllegalArgumentException(labelled.length + " cells for " + LABELS + " labels");
     this.memoryByLaps = memoryByLaps;
+    ofTheProgram = new Laps(memoryByLaps);
+    insideTheInterrupt = new Laps(memoryByLaps);
     label = labelled.length == 0 ? null : new long[0x10000];
     reached = labelled.length == 0 ? null : new long[0x10000];
     for (int i = 0; i < labelled.length; i++)
@@ -497,6 +511,8 @@ public final class KeyFlowByLaps implements ExecutionListener {
       stack(instruction, info);
     else if (instruction instanceof In)
       in(info);
+    else if (isBlockRead(instruction) && stores.size() == 1 && Keys.ofThePlayer(before[Channels.R_B] << 8 | before[Channels.R_C]))
+      union(instruction, info, keysRead(before[Channels.R_B] << 8 | before[Channels.R_C], stores.get(0)[1] & 0xff));
     else if (instruction instanceof And || instruction instanceof Or || instruction instanceof Xor)
       logic(instruction, info);
     else if (instruction instanceof BIT bit)
@@ -608,11 +624,22 @@ public final class KeyFlowByLaps implements ExecutionListener {
 
   // ---------------- the instructions told bit by bit ----------------
 
-  /** the keys enter: one per bit of each half row the port selected, pressed where the bit read 0. */
+  /** INI and its kin: what they read from the port goes straight into memory. */
+  private static boolean isBlockRead(Instruction i) {
+    return i instanceof Ini || i instanceof Ind || i instanceof Inir || i instanceof Indr;
+  }
+
+  /** what was read goes into a register. */
   private void in(Z80OpcodeInfo info) {
-    int port = inPort();
     int target = info.writeSlots.length > 0 && info.writeSlots[0] < SLOTS ? info.writeSlots[0] : Channels.R_A;
-    int value = registers[target].read() & 0xff;
+    long[][] read = keysRead(inPort(), registers[target].read() & 0xff);
+    setReg(target, read[0], read[1], null, 0, -1);
+    if (target != Channels.R_A || info.writeSlots.length > 1)
+      setFlagsFromWhole(read[0], read[1], 0);
+  }
+
+  /** the keys enter: one per bit of each half row the port selected, pressed where the bit read 0. By bit, the keys and those pressed. */
+  private long[][] keysRead(int port, int value) {
     long[] keys = new long[8], pressed = new long[8];
     serial += 2;
     Laps laps = interrupts.isEmpty() ? ofTheProgram : insideTheInterrupt;
@@ -632,7 +659,7 @@ public final class KeyFlowByLaps implements ExecutionListener {
             boolean down = (value >> bit & 1) == 0;
             readAs(key, down);
             readBy(who, key, !interrupts.isEmpty());
-            laps.read(key, reader, serial);
+            laps.read(key, reader, serial, f);
             keys[bit] |= 1L << key;
             if (down)
               pressed[bit] |= 1L << key;
@@ -643,15 +670,13 @@ public final class KeyFlowByLaps implements ExecutionListener {
         boolean down = (value >> bit & 1) == 1;
         readAs(key, down);
         readBy(who, key, !interrupts.isEmpty());
-        laps.read(key, reader, serial);
+        laps.read(key, reader, serial, f);
         keys[bit] |= 1L << key;
         if (down)
           pressed[bit] |= 1L << key;
       }
     closeStretches();
-    setReg(target, keys, pressed, null, 0, -1);
-    if (target != Channels.R_A || info.writeSlots.length > 1)
-      setFlagsFromWhole(keys, pressed, 0);
+    return new long[][]{keys, pressed};
   }
 
   private int inPort() {
@@ -1128,6 +1153,11 @@ public final class KeyFlowByLaps implements ExecutionListener {
   // ---------------- everything else: the union of what it read, to all it wrote ----------------
 
   private void union(Instruction instruction, Z80OpcodeInfo info) {
+    union(instruction, info, null);
+  }
+
+  /** @param read the keys, and those pressed, of what it read from a port and stored; null when what it stores comes from what it read of the machine */
+  private void union(Instruction instruction, Z80OpcodeInfo info, long[][] read) {
     long keys = 0, pressed = 0;
     int hops = NONE;
     for (int slot : info.readSlots)
@@ -1136,10 +1166,10 @@ public final class KeyFlowByLaps implements ExecutionListener {
         pressed |= whole(regPressed, slot);
         hops = Math.min(hops, regHops[slot]);
       }
-    for (int[] read : dataReads()) {
-      keys |= whole(memKeysOf(read[0]), 0);
-      pressed |= whole(memPressedOf(read[0]), 0);
-      hops = Math.min(hops, memHops[read[0]]);
+    for (int[] each : dataReads()) {
+      keys |= whole(memKeysOf(each[0]), 0);
+      pressed |= whole(memPressedOf(each[0]), 0);
+      hops = Math.min(hops, memHops[each[0]]);
     }
     long[] k = new long[8], p = new long[8];
     Arrays.fill(k, keys);
@@ -1147,9 +1177,13 @@ public final class KeyFlowByLaps implements ExecutionListener {
     for (int slot : info.writeSlots)
       if (slot < SLOTS && !info.bulk)
         setReg(slot, k, p, null, hops, -1);
+    if (read != null) {
+      setMem(stores.get(0), read[0], read[1], null, 0, -1);
+      return;
+    }
     int self = -1;
-    for (int[] read : dataReads())
-      self = read[0];
+    for (int[] each : dataReads())
+      self = each[0];
     for (int[] store : stores)
       setMem(store, k, p, null, hops, info.bulk ? self : store[0] == self || originOfValueFor(info, store[0]) ? store[0] : -1);
   }

@@ -129,6 +129,7 @@ final class KeysFollowed {
     if (passed.isEmpty()) return "";
     String several = passed.size() == 1 ? "" : ", " + passed.size() + " cells passed: " + hex(passed), far = !doubts.contains(PlayerByTrial.Doubt.FAR_Y) ? "" : ", the Y is far from the X",
         last = !lastResort() ? "" : ", the Y is a last resort",
+        back = !doubts.contains(PlayerByTrial.Doubt.PUT_BACK) ? "" : ", the game puts the Y back",
         list = !doubts.contains(PlayerByTrial.Doubt.IN_A_LIST) ? "" : ", one of a list of things alike",
         moves = !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? "" : ", chosen by how it moves",
         map = !doubts.contains(PlayerByTrial.Doubt.OWN_MAP) ? "" : ", one place in a map of its own",
@@ -136,7 +137,7 @@ final class KeysFollowed {
       case USUAL -> "";
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
-    }, all = search + several + moves + far + last + list + map + older;
+    }, all = search + several + moves + far + last + back + list + map + older;
     return all.isEmpty() ? "sure" : "to check" + all;
   }
 
@@ -297,8 +298,9 @@ final class KeysFollowed {
    */
   void answered(PlayerByTrial.Answer answer, int frames) {
     Player before = player;
-    if (before != null && answer.y().isPresent() && answer.doubts().contains(PlayerByTrial.Doubt.LAST_RESORT)
-        && (before.x() == answer.x().getAsInt() ? before.y().isPresent() && !lastResort() : !answer.doubts().contains(PlayerByTrial.Doubt.BY_ITS_MOVES)))
+    if (before != null && answer.y().isPresent()
+        && (before.x() == answer.x().getAsInt() ? before.y().isPresent() && isWeak(answer.doubts()) && !isWeak(doubts)
+        : answer.doubts().contains(PlayerByTrial.Doubt.LAST_RESORT) && !answer.doubts().contains(PlayerByTrial.Doubt.BY_ITS_MOVES)))
       answer = withoutItsY(answer);
     Player found = answer.x().isEmpty() ? null : new Player(answer.x().getAsInt(), answer.y());
     said = (found == null ? "not known in " + frames + " frames"
@@ -325,7 +327,7 @@ final class KeysFollowed {
       EnumSet<PlayerByTrial.Doubt> now = EnumSet.noneOf(PlayerByTrial.Doubt.class);
       now.addAll(answer.doubts());
       if (farY) now.add(PlayerByTrial.Doubt.FAR_Y);
-      if (keepsY && lastResort()) now.add(PlayerByTrial.Doubt.LAST_RESORT);
+      if (keepsY) doubts.stream().filter(OF_A_WEAK_Y::contains).forEach(now::add);
       doubts = now;
       olderY = keepsY;
       way = answer.way();
@@ -333,10 +335,17 @@ final class KeysFollowed {
     answered(found);
   }
 
-  /** The same X alone: a Y of last resort takes the place of none that passed, nor makes another X count. */
+  /** Those of a Y that did not pass: it is left for the next one said of the same X, and takes the place of none that passed. */
+  private static final Set<PlayerByTrial.Doubt> OF_A_WEAK_Y = Set.of(PlayerByTrial.Doubt.LAST_RESORT, PlayerByTrial.Doubt.PUT_BACK);
+
+  private static boolean isWeak(Set<PlayerByTrial.Doubt> doubts) {
+    return doubts.stream().anyMatch(OF_A_WEAK_Y::contains);
+  }
+
+  /** The same X alone: a weak Y takes the place of none that passed, and one of last resort does not make another X count. */
   private static PlayerByTrial.Answer withoutItsY(PlayerByTrial.Answer answer) {
     EnumSet<PlayerByTrial.Doubt> doubts = EnumSet.copyOf(answer.doubts());
-    doubts.remove(PlayerByTrial.Doubt.LAST_RESORT);
+    doubts.removeAll(OF_A_WEAK_Y);
     return new PlayerByTrial.Answer(answer.x(), OptionalInt.empty(), answer.across(), DrawnAt.UNKNOWN, answer.pass(), "sin Y", answer.passed(), doubts, answer.way());
   }
 

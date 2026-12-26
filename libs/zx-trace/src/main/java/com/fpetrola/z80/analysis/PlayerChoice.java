@@ -49,18 +49,21 @@ final class PlayerChoice {
   private PlayerChoice() {
   }
 
-  /** A cell or none, and what is to be said of it. */
-  record Chosen(Tried cell, String note) {
+  /** A cell or none, what is to be said of it, and why it is in doubt; null when it is not. */
+  record Chosen(Tried cell, String note, PlayerByTrial.Doubt doubt) {
+    Chosen(Tried cell, String note) {
+      this(cell, note, null);
+    }
   }
 
   /** The cells chosen, null what is not known; {@code size} is how many bytes apart the things of a list are, 0 for no list. */
-  record Pair(Tried x, Tried y, int size, String note) {
+  record Pair(Tried x, Tried y, int size, String note, PlayerByTrial.Doubt ofTheY) {
   }
 
   /** What a pass says: the cells, null when not known; and whether the X is one of a list, or X and Y one place in a map that is not the screen's. */
-  record Said(Integer x, Integer y, String note, boolean inAList, boolean ofItsOwnMap) {
+  record Said(Integer x, Integer y, String note, boolean inAList, boolean ofItsOwnMap, PlayerByTrial.Doubt ofTheY) {
     Said(Integer x, Integer y, String note) {
-      this(x, y, note, false, false);
+      this(x, y, note, false, false, null);
     }
   }
 
@@ -186,9 +189,13 @@ final class PlayerChoice {
       if (it.moments >= Math.max(3, EXACT_MOMENTS * cell.moments()) && it.sums >= EXACT_SUMS)
         just.putIfAbsent(cell, it);
     }
-    if (!just.isEmpty())
-      return new Chosen(most(just.keySet(), Comparator.<Tried, Boolean>comparing(cell -> cell.role() == Role.Y)
-          .thenComparingInt(cell -> just.get(cell).moments * just.get(cell).sums).thenComparing(nearest)), "vecina: corre justo aunque el juego la reponga");
+    if (!just.isEmpty()) {
+      Tried putBack = most(just.keySet(), Comparator.<Tried, Boolean>comparing(cell -> cell.role() == Role.Y)
+          .thenComparingInt(cell -> just.get(cell).moments * just.get(cell).sums).thenComparing(nearest));
+      // seen to be a Y, though it does not pass, is better than put back; but one that is a Y too is only left for a better one of the same
+      Tried almost = putBack.role() != Role.Y || almostAY(putBack) ? lastY(x, far, cells) : null;
+      return almost != null && almost != putBack ? lastResort(almost) : new Chosen(putBack, "vecina: corre justo aunque el juego la reponga", PlayerByTrial.Doubt.PUT_BACK);
+    }
     return new Chosen(null, "sin Y");
   }
 
@@ -226,10 +233,21 @@ final class PlayerChoice {
   static Tried lastY(int xCell, Collection<CellTrials.Pass> passes) {
     Map<Integer, Tried> last = new LinkedHashMap<>();
     passes.forEach(pass -> pass.cells().forEach(cell -> last.put(cell.cell(), cell)));
-    List<Tried> near = last.values().stream().filter(cell -> cell.role() == Role.Y && cell.cell() != xCell && Math.abs(cell.cell() - xCell) <= FAR).toList();
-    if (near.stream().anyMatch(PlayerChoice::passesAsY))
-      return null;
-    return near.stream().filter(cell -> cell.player() >= BESIDE_PLAYER && cell.obeys() >= 1).max(Comparator.comparingDouble(cell -> cell.player() * cell.purity())).orElse(null);
+    Tried x = last.get(xCell);
+    return last.values().stream().anyMatch(cell -> passesAsY(cell) && away(cell, x) <= FAR) ? null : lastY(x, FAR, last.values());
+  }
+
+  private static Tried lastY(Tried x, int far, Collection<Tried> cells) {
+    return cells.stream().filter(cell -> almostAY(cell) && away(cell, x) > 0 && away(cell, x) <= far).max(Comparator.comparingDouble(cell -> cell.player() * cell.purity())).orElse(null);
+  }
+
+  /** Seen to move the player down the screen, and obeys the keys, though it falls short of passing. */
+  private static boolean almostAY(Tried cell) {
+    return cell.role() == Role.Y && cell.player() >= BESIDE_PLAYER && cell.obeys() >= 1;
+  }
+
+  static Chosen lastResort(Tried y) {
+    return new Chosen(y, "Y de ultimo recurso: ninguna paso", PlayerByTrial.Doubt.LAST_RESORT);
   }
 
   /** The keys that take the X one way or the other, though only one way was seen; when none does it surely, all that moved it. */
@@ -249,16 +267,16 @@ final class PlayerChoice {
     int size = list(cells, x);
     if (size == 0) {
       Chosen y = y(cells, x, exact, FAR, people);
-      return new Pair(x, y.cell, 0, y.note);
+      return new Pair(x, y.cell, 0, y.note, y.doubt);
     }
     List<Tried> things = asAPerson(cells.stream().filter(cell -> cell.role() == x.role() && cell.perUnit() == x.perUnit() && (cell.cell() - x.cell()) % size == 0 && passesAsX(cell))
         .sorted(Comparator.comparingDouble(cell -> -points(cell))).toList(), people);
     for (Tried thing : things) {
       Chosen y = y(cells, thing, exact, size - 1, people);
       if (y.cell != null)
-        return new Pair(thing, y.cell, size, y.note);
+        return new Pair(thing, y.cell, size, y.note, y.doubt);
     }
-    return new Pair(x, null, size, "sin Y");
+    return new Pair(x, null, size, "sin Y", null);
   }
 
   static Said said(CellTrials.Pass pass, Set<Integer> people) {
@@ -269,9 +287,9 @@ final class PlayerChoice {
     String list = pair.size == 0 ? "" : "lista de fichas de " + pair.size + " bytes: el lugar puede cambiar";
     CellTrials.Grid grid = pair.y == pair.x ? pass.grids().get(pair.x.cell()) : null;
     if (grid != null && grid.parts() != null)
-      return new Said(grid.parts().column(), grid.parts().row(), String.format("la columna y la fila de %04X, un lugar en un mapa de %d columnas", pair.x.cell(), grid.width()), pair.size != 0, false);
+      return new Said(grid.parts().column(), grid.parts().row(), String.format("la columna y la fila de %04X, un lugar en un mapa de %d columnas", pair.x.cell(), grid.width()), pair.size != 0, false, null);
     String map = grid == null ? "" : "es un lugar en un mapa de " + grid.width() + " columnas" + (Math.abs(grid.height()) == 8 ? "" : " y filas de " + Math.abs(grid.height()) + " pixeles");
-    return new Said(pair.x.cell(), pair.y == null ? null : pair.y.cell(), Stream.of(pair.note, map, list).filter(text -> !text.isEmpty()).collect(Collectors.joining("; ")), pair.size != 0, grid != null);
+    return new Said(pair.x.cell(), pair.y == null ? null : pair.y.cell(), Stream.of(pair.note, map, list).filter(text -> !text.isEmpty()).collect(Collectors.joining("; ")), pair.size != 0, grid != null, pair.ofTheY);
   }
 
   /** @param pass what pass 1, 2 or 3 -the one with more moments- says; null when it was not made or had nothing to try */
