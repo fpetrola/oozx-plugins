@@ -17,9 +17,9 @@
 
 package com.fpetrola.oozx.speccy.tools.remotedata;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.games.GameData;
 import com.fpetrola.oozx.games.GameDataSource;
 import com.fpetrola.oozx.speccy.media.Download;
@@ -118,8 +118,7 @@ public class RemoteRepository implements GameDataSource {
         if (!game.carries().contains(part)) return Optional.empty();
         bytes(address(index, game, packed), packed);
         Path file = DownloadAndUnzip.placeFor(address(index, game, packed));
-        return dev.plugdesk.app.Plugins.found(SnapshotFormat.class).stream()
-            .flatMap(format -> Optional.ofNullable(format.carriedIn(file.toFile()).get(part)).stream()).findFirst();
+        return Optional.ofNullable(Shelf.create().partsOf(file).get(part));
       }
 
       @Override

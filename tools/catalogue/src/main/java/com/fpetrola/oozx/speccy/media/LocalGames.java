@@ -16,6 +16,7 @@
  */
 package com.fpetrola.oozx.speccy.media;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.api.GameFingerprint;
 import com.fpetrola.oozx.api.GameLibrary;
 import com.fpetrola.oozx.api.GameSummary;
@@ -137,8 +138,8 @@ public class LocalGames {
 
   /** What a snapshot carries inside that a game otherwise keeps beside it, under the same endings. */
   public static java.util.List<String> carried(Path file) {
-    return dev.plugdesk.app.Plugins.found(com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat.class).stream()
-        .flatMap(format -> format.carriedIn(file.toFile()).keySet().stream()).map(String::toLowerCase).sorted().toList();
+    return Shelf.create().partsOf(file).keySet().stream()
+        .map(String::toLowerCase).sorted().toList();
   }
 
   public static GameSummary whoIs(Path file) {

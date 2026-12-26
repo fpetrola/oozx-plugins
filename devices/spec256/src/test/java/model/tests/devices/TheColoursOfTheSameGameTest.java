@@ -16,6 +16,7 @@
  */
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
@@ -250,7 +251,7 @@ class TheColoursOfTheSameGameTest extends MachineTest {
 
     load(exolon.toString());
 
-    assertArrayEquals(model.harness.Carried.in(exolon.toFile()).get("gfx"), gfx());
+    assertArrayEquals(Shelf.create().partsOf(exolon).get("gfx"), gfx());
     assertEquals(List.of(), OtherCopiesAsATestSays.asked(), "nobody asked");
     assertEquals("colours inside: exolon.gfx", session().coloursSaid());
   }

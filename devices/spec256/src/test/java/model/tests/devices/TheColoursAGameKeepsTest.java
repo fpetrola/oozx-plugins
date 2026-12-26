@@ -353,7 +353,7 @@ class TheColoursAGameKeepsTest extends MachineTest {
   /** What the machine does not show of them: the first third is the screen's, which the followers change. */
   private static void assertCarried(Path ezx, byte[] seen) {
     TheChosenColoursTest.assertTakenWhereTheyHaveAPicture(
-        model.harness.Carried.in(ezx.toFile()).get("gfx"), seen);
+        Shelf.create().partsOf(ezx).get("gfx"), seen);
   }
 
   @Test

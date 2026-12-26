@@ -18,6 +18,7 @@
 
 package com.fpetrola.oozx.speccy.devices.spec256;
 
+import com.fpetrola.oozx.games.Shelf;
 import dev.plugdesk.app.TellsThePerson;
 
 import com.fpetrola.oozx.games.TheGame;
@@ -36,7 +37,6 @@ import com.google.inject.Inject;
 import dev.plugdesk.app.Configuration;
 import com.google.inject.Singleton;
 
-import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import java.io.File;
 import java.util.stream.Stream;
 import java.util.Objects;
@@ -155,8 +155,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    */
   public static boolean hasColours(String url) {
     File file = new File(url);
-    return BesideTheGame.kindsBeside(file).contains(COLOURS) || dev.plugdesk.app.Plugins.found(SnapshotFormat.class).stream()
-        .anyMatch(format -> format.carriedIn(file).containsKey(COLOURS));
+    return BesideTheGame.kindsBeside(file).contains(COLOURS) || file.isFile() && Shelf.create().partsOf(file.toPath()).containsKey(COLOURS);
   }
 
   @Override
