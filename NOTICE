@@ -29,3 +29,14 @@ RZX Archive catalogue
 
     Read to answer whether a game the browser found has anyone's playthrough
     against it, by an id the two sites share.
+
+NRV2E decompression
+
+    devices/snapshots/src/main/java/com/fpetrola/oozx/snapshots/Nrv2e.java
+
+    Follows step by step the decompressor of the UCL library (n2e_d.c):
+        Copyright (C) Markus F.X.J. Oberhumer
+        GNU General Public License, version 2 or later
+        http://www.oberhumer.com/opensource/ucl/
+
+    Read at run time to unpack an .ezx, which is a Spec256 game with its colours.
