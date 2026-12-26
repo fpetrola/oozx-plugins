@@ -192,14 +192,9 @@ class UlaPlusTest extends MachineTest {
     int[] sixtyFour = new int[UlaPlusPeripheral.COLOURS];
     sixtyFour[3] = 0xe0;
 
-    com.fpetrola.emulation.helpers.snapshots.SpectrumState snapshot =
-        new com.fpetrola.emulation.helpers.snapshots.SpectrumState();
-    snapshot.setULAPlusEnabled(true);
-    snapshot.setULAPlusActive(true);
-    snapshot.setULAPlusPalette(sixtyFour);
-    chip.fitted(snapshot.isULAPlusEnabled());
+    chip.fitted(true);
     speccy.peripheralRegistry.update();
-    chip.asItWas(snapshot.getULAPlusPalette(), snapshot.isULAPlusActive());
+    chip.asItWas(sixtyFour, true);
 
     assertEquals(0x00ff00, speccy.picture.palette[3], "the colour it was taken in");
     assertEquals(3, ink(0x03), "and it is painting in them");

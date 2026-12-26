@@ -17,7 +17,6 @@
 
 package model.tests.formats;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotFile;
 import dev.crystal.plugins.api.Answers;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -42,19 +41,7 @@ class AFormatAnswersForWhatItReadsTest {
   private static final List<String> EXTENSIONS = List.of("z80", "sna", "sp", "szx", "tap", "tzx", "dsk", "rzx");
 
   @TestFactory
-  Stream<DynamicTest> everyFormatOfThisPlugin() {
-    return TodaysFormats.OF_THIS_PLUGIN.stream().map(TodaysFormats::format).map(format -> dynamicTest(format.label(), () -> {
-      Set<String> answers = Arrays.stream(format.getClass().getAnnotationsByType(Answers.class))
-          .flatMap(answer -> Arrays.stream(answer.value())).collect(Collectors.toSet());
-      for (String extension : EXTENSIONS) {
-        assertEquals(answers.contains(extension), reads(format, "game." + extension), extension);
-        assertEquals(answers.contains(extension), reads(format, "GAME." + extension.toUpperCase()), extension.toUpperCase());
-      }
-    }));
-  }
-
-  @TestFactory
-  Stream<DynamicTest> everyFormatThatWalksTheMachine() {
+  Stream<DynamicTest> everyFormat() {
     return dev.plugdesk.app.Plugins.found(com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat.class).stream()
         .map(format -> dynamicTest(format.label(), () -> {
           Set<String> answers = Arrays.stream(format.getClass().getAnnotationsByType(Answers.class))
@@ -64,9 +51,5 @@ class AFormatAnswersForWhatItReadsTest {
             assertEquals(answers.contains(extension), format.reads(new File("GAME." + extension.toUpperCase())), extension.toUpperCase());
           }
         }));
-  }
-
-  private static boolean reads(SnapshotFile format, String name) {
-    return format.reads(new File(name));
   }
 }

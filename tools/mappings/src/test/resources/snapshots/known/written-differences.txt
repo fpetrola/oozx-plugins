@@ -1,0 +1,13 @@
+# Where what a format writes, read by libspectrum, and read back here part company.
+
+# libspectrum reads a 128K SNA as a Pentagon; here it is read as a 128K, as before.
+banks-5-on-top.sna -> sna: machine: PENTAGON128, SPECTRUM128K
+banks-5-on-top.szx -> sna: machine: PENTAGON128, SPECTRUM128K
+banks-5-on-top.z80 -> sna: machine: PENTAGON128, SPECTRUM128K
+banks.sna -> sna: machine: PENTAGON128, SPECTRUM128K
+banks.szx -> sna: machine: PENTAGON128, SPECTRUM128K
+banks.z80 -> sna: machine: PENTAGON128, SPECTRUM128K
+libspectrum/plus3.z80 -> sna: machine: PENTAGON128, SPECTRUM128K
+libspectrum/szx-chunks/SPCR.szx -> sna: machine: PENTAGON128, SPECTRUM128K
+plus3-1ffd.szx -> sna: machine: PENTAGON128, SPECTRUM128K
+plus3-1ffd.z80 -> sna: machine: PENTAGON128, SPECTRUM128K

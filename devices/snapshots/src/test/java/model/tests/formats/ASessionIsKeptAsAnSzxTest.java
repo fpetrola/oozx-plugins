@@ -18,7 +18,6 @@
 package model.tests.formats;
 
 import model.harness.PackedText;
-import com.fpetrola.emulation.helpers.snapshots.SnapshotSaver;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.snapshots.SzxFormat;
@@ -29,6 +28,7 @@ import com.fpetrola.oozx.speccy.modules.z80.SpectrumZ80Clock;
 import com.fpetrola.z80.bytecode.RegistersBase;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -86,9 +86,10 @@ class ASessionIsKeptAsAnSzxTest {
   @Test
   void aSessionKeptBeforeAsAZ80StillOpens() throws Exception {
     Speccy kept = machine();
-    Snapshots.of(kept).load(Path.of("src/test/resources/snapshots/manicminer.z80").toString());
+    Path z80 = Path.of("src/test/resources/snapshots/manicminer.z80");
+    Snapshots.of(kept).load(z80.toString());
     RegistersBase registers = new RegistersBase(kept.cpu.getOoz80().getState());
-    String old = PackedText.of(SnapshotSaver.getSnapshotAsBytes(registers, kept.cpu.getOoz80().getState()));
+    String old = PackedText.of(Files.readAllBytes(z80));
 
     Speccy opened = machine();
     Snapshots.of(opened).loadPacked(old);

@@ -27,9 +27,13 @@ import com.fpetrola.oozx.speccy.devices.ay.AyPeripheral;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -67,6 +71,42 @@ class EveryFixtureLoadsIntoTheMachineAsItDidTest {
     AyPeripheral chip = (AyPeripheral) speccy.peripheralRegistry.find(AyPeripheral.class);
     assertEquals(0x07, chip.selected());
     assertEquals(0x18, chip.register(8));
+  }
+
+  /** What the reader and the writer before the formats made of each file, as far as it carries: the goldens they left. */
+  @Test
+  void whatWasReadAndWrittenBeforeStillHolds(@TempDir Path temp) {
+    List<String> found = new ArrayList<>();
+    for (Path fixture : Fixtures.all()) {
+      compare(found, fixture, "read", Fixtures.extensionOf(fixture), () -> loaded(fixture));
+      compare(found, fixture, "written", "z80", () -> loaded(savedAsZ80(fixture, temp.resolve("saved.z80"))));
+    }
+    Differences.areTheKnownOnes("before-differences.txt", found);
+  }
+
+  private static void compare(List<String> found, Path fixture, String kind, String format, Supplier<String> now) {
+    Path golden = Fixtures.HERE.resolve("goldens/" + Fixtures.nameOf(fixture) + "." + kind + ".txt");
+    if (!Files.exists(golden) || Fixtures.text(golden).isBlank()) return;
+    Fields before = Fields.parse(Fixtures.text(golden));
+    String loaded = now.get();
+    if (before.isRefused() || loaded.startsWith("refused")) {
+      if (before.isRefused() != loaded.startsWith("refused")) found.add(Fixtures.nameOf(fixture) + " " + kind + ": refused by one");
+    } else {
+      before.carriedBy(format).differencesFrom(Fields.ofMachine(loaded).carriedBy(format)).stream()
+          .filter(difference -> !difference.startsWith("joystick:"))
+          .forEach(difference -> found.add(Fixtures.nameOf(fixture) + " " + kind + ": " + difference));
+    }
+  }
+
+  private static Path savedAsZ80(Path fixture, Path to) {
+    Speccy speccy = WhatAFormatWritesLoadsTheSameTest.machine();
+    try {
+      Snapshots.of(speccy).load(fixture.toString());
+      Snapshots.of(speccy).save(to.toString());
+      return to;
+    } finally {
+      speccy.end();
+    }
   }
 
   @TestFactory
