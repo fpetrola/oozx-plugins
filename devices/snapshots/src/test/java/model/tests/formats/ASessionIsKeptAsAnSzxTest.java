@@ -17,6 +17,7 @@
 
 package model.tests.formats;
 
+import model.harness.MachineTest;
 import model.harness.PackedText;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -72,6 +74,38 @@ class ASessionIsKeptAsAnSzxTest {
     Speccy opened = machine();
     szx.read(file, opened, note -> { });
     assertEquals(MachineDescription.of(kept), MachineDescription.of(opened), "what it carries changes nothing of the machine");
+  }
+
+  /** HALT, INC B and back: what follows the HALT runs once a frame, unless waking skips it. */
+  @Test
+  void aMachineKeptWhileItWaitsInAHaltGoesOnAfterIt() throws Exception {
+    for (String processor : List.of("Generated", "OOP")) {
+      Speccy kept = waiting(processor);
+      byte[] program = {0x76, 0x04, 0x18, (byte) 0xfc};
+      for (int at = 0; at < program.length; at++) kept.memory.poke(0x8000 + at, program[at]);
+      RegistersBase registers = new RegistersBase(kept.cpu.getOoz80().getState());
+      registers.setRegPC(0x8000);
+      registers.setRegSP(0xc000);
+      registers.setRegIY(0x5c3a);
+      registers.setRegB(0);
+      registers.setIFF1(true);
+      registers.setIM(1);
+      MachineTest.runFrames(kept, 3);
+      while (!registers.isHalted()) kept.cpu.step();
+
+      Speccy opened = waiting(processor);
+      new SzxFormat().read(new SzxFormat().write(kept, note -> { }), opened, note -> { });
+      MachineTest.runFrames(kept, 3);
+      MachineTest.runFrames(opened, 3);
+      assertEquals(MachineDescription.of(kept), MachineDescription.of(opened), processor);
+    }
+  }
+
+  private static Speccy waiting(String processor) {
+    Speccy speccy = machine();
+    speccy.processors.use(processor);
+    speccy.loop.applyWhatWasDeferred();
+    return speccy;
   }
 
   @Test
