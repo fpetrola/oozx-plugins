@@ -168,7 +168,7 @@ final class LiveMap {
       for (int cell = 0; cell < cells.length; cell++)
         room |= (long) (machine.memory.peek(cells[cell]) & 0xff) << 8 * cell;
       synchronized (told) {
-        if (!stopped)
+        if (!stopped && where == kept && cells == roomHeldIn) // not where the cells just left say
           Sighting.at(now, box[0] * 8, box[2], box[1] * 8, box[3], room);
       }
     }
@@ -281,7 +281,7 @@ final class LiveMap {
         readByTrial = false;
         return false;
       }
-      made(timeline, byTrial, () -> BY_TRIAL + ", " + keys.sureness(), true);
+      made(timeline, byTrial, () -> BY_TRIAL + ", " + keys.sureness(), true, certainty(byKeys));
       return true;
     }
   }
@@ -320,12 +320,12 @@ final class LiveMap {
       return;
     }
     made(timeline, chosen, () -> chosen != heldChosen ? "the colours"
-        : chosen == byTheScreen || keys.byTrial() ? byTheScreen(keys, chosen.kept().xCell(), keys.finished(), unreadable.isEmpty()) : chosen == found ? "the keys" : foundBy, false);
+        : chosen == byTheScreen || keys.byTrial() ? byTheScreen(keys, chosen.kept().xCell(), keys.finished(), unreadable.isEmpty()) : chosen == found ? "the keys" : foundBy, false, certainty(chosen));
     held.made(chosen);
   }
 
   /** The map of an answer takes the place of the one there was; but the screen's, that takes long to tell, not that of one found by trial meanwhile. */
-  private void made(Timeline timeline, PlayerAndRoom chosen, Supplier<String> by, boolean byTrial) {
+  private void made(Timeline timeline, PlayerAndRoom chosen, Supplier<String> by, boolean byTrial, Certainty certainty) {
     LeapMap map = new LeapMap(timeline, chosen.kept(), chosen.room());
     while (map.advance()) {
     }
@@ -339,9 +339,20 @@ final class LiveMap {
       leaps = map;
       // a map made while this was stopped is not told: what is seen was forgotten, and stays so
       if (stopped) return;
+      Sighting.cells(kept.xCell(), kept.yCell(), roomHeldIn);
+      Sighting.known(certainty, certainty == Certainty.SURE || byTrial && unreadable.isEmpty() && keys.isSteady());
       Sighting.mapped(map);
-      Sighting.forNow(foundBy.equals(FOR_NOW));
     }
+  }
+
+  /** Of the player found by trial: not sure when the place may be read wrong, nor when the search has just said another. */
+  private Certainty certainty(KeysFollowed.Player byKeys) {
+    return unreadable.isEmpty() && byKeys.equals(keys.player()) ? keys.certainty() : Certainty.TO_CHECK;
+  }
+
+  /** Of the screen's: by trial, what there is until the search ends, and then in doubt; the old way, as the screen settles it. */
+  private Certainty certainty(PlayerAndRoom byTheScreen) {
+    return keys.byTrial() ? keys.finished() ? Certainty.TO_CHECK : Certainty.SEARCHING : byTheScreen.settled() ? Certainty.SURE : Certainty.TO_CHECK;
   }
 
   /**

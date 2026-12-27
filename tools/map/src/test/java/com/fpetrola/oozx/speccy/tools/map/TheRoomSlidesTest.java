@@ -89,8 +89,83 @@ class TheRoomSlidesTest {
     assertFalse(slide.sliding());
   }
 
+  private final RoomSlide slide = new RoomSlide();
+  private final ScreenContext context = new ScreenContext();
+  private final BufferedImage screen = new BufferedImage(256, 192, BufferedImage.TYPE_INT_RGB);
+  private int frame;
+
+  /** The player by the right side of room 1 a while, and then in room 2 by the left: whether that slides. */
+  private boolean slidesOnTheWayOut() {
+    byTheRightOfRoomOne();
+    return slidesInto(0, 2);
+  }
+
+  private void byTheRightOfRoomOne() {
+    for (int still = 0; still < 5; still++) {
+      Sighting.at(frame++, 240, 60, 8, 16, 1);
+      slide.apply(screen, context);
+    }
+  }
+
+  private boolean slidesInto(int left, int room) {
+    Sighting.at(frame++, left, 60, 8, 16, room);
+    return slide.apply(screen, context) != screen;
+  }
+
+  @Test
+  void whileThePlayerIsLookedForNothingSlides() {
+    Sighting.known(Certainty.SEARCHING, false);
+    assertFalse(slidesOnTheWayOut());
+    assertFalse(slide.sliding());
+  }
+
+  @Test
+  void anAnswerToCheckSlidesOnlyOnceItIsSteady() {
+    Sighting.known(Certainty.TO_CHECK, false);
+    assertFalse(slidesOnTheWayOut());
+    Sighting.known(Certainty.TO_CHECK, true);
+    assertTrue(slidesOnTheWayOut());
+  }
+
+  @Test
+  void aSureAnswerSlides() {
+    Sighting.known(Certainty.SURE, true);
+    assertTrue(slidesOnTheWayOut());
+  }
+
+  @Test
+  void gettingSureIsNotAWayOut() {
+    Sighting.known(Certainty.SEARCHING, false);
+    byTheRightOfRoomOne();
+    Sighting.known(Certainty.SURE, true);
+    assertFalse(slidesInto(0, 2));
+    assertFalse(slide.sliding());
+  }
+
+  @Test
+  void theCellsBeingOthersIsNotAWayOut() {
+    Sighting.known(Certainty.SURE, true);
+    Sighting.cells(0x5B98, 0x5B99, 0x6000);
+    byTheRightOfRoomOne();
+    Sighting.cells(0xE3BA, 0xE3B6, 0x6000);
+    assertFalse(slidesInto(0, 2));
+    byTheRightOfRoomOne();
+    Sighting.cells(0xE3BA, 0xE3B6, 0x7000);
+    assertFalse(slidesInto(0, 2), "the room kept elsewhere: its numbers are others");
+  }
+
+  @Test
+  void aSlideIsCutWhenItIsNoLongerSure() {
+    Sighting.known(Certainty.SURE, true);
+    assertTrue(slidesOnTheWayOut());
+    Sighting.known(Certainty.TO_CHECK, false);
+    assertFalse(slidesInto(0, 2), "the screen as it is");
+    assertFalse(slide.sliding());
+  }
+
   @Test
   void aSlideStartsWhenTheRoomChangesAndEndsInTheFramesAskedFor() {
+    Sighting.known(Certainty.SURE, true);
     RoomSlide slide = new RoomSlide();
     ScreenContext context = new ScreenContext();
     BufferedImage screen = new BufferedImage(256, 192, BufferedImage.TYPE_INT_RGB);

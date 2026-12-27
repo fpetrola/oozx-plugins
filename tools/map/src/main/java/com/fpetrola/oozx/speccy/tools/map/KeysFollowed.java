@@ -151,6 +151,22 @@ final class KeysFollowed {
     return all.isEmpty() ? "sure" : "to check" + all;
   }
 
+  /** The same as {@link #sureness}, as something to go by. */
+  Certainty certainty() {
+    return player == null ? Certainty.SEARCHING
+        : passed.size() <= 1 && doubts.isEmpty() && !olderY && way == PlayerByTrial.Way.USUAL && otherY().isEmpty() ? Certainty.SURE : Certainty.TO_CHECK;
+  }
+
+  /** Those of an X that may be another's, or go from one thing to another: the player seen by it may leap to somebody else. */
+  private static final Set<PlayerByTrial.Doubt> OF_WHO_IT_IS = Set.of(PlayerByTrial.Doubt.HARDLY_OBEYS, PlayerByTrial.Doubt.IN_A_LIST, PlayerByTrial.Doubt.PARTLY_THE_PLAYER);
+
+  /** Whether the player will hardly turn out to be another: sure, or two searches said the same cells and nothing doubts of who it is. */
+  boolean isSteady() {
+    Player now = player;
+    return certainty() == Certainty.SURE
+        || now != null && taken.values().stream().filter(now::equals).count() > 1 && doubts.stream().noneMatch(OF_WHO_IT_IS::contains);
+  }
+
   /** The other Ys said of this X, while no two searches said the one there is. */
   private List<Integer> otherY() {
     Player now = player;

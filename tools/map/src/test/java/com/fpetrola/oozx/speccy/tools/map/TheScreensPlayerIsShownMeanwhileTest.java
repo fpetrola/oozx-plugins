@@ -173,7 +173,8 @@ class TheScreensPlayerIsShownMeanwhileTest {
       assertEquals("the screen, for now", found.foundBy());
       assertNotNull(Sighting.map());
       assertFalse(Sighting.all().isEmpty());
-      assertTrue(Sighting.isForNow());
+      assertEquals(Certainty.SEARCHING, Sighting.certainty());
+      assertFalse(Sighting.isSteady());
 
       live.leapByTheScreen();
       int asked = live.timesTheScreenWasAsked();
@@ -197,11 +198,14 @@ class TheScreensPlayerIsShownMeanwhileTest {
       live.leapByTrial();
       assertEquals("5E60/5E60", live.found().playerX() + "/" + live.found().playerY());
       assertEquals("version 4, to check, one place in a map of its own", live.found().foundBy());
+      assertEquals(Certainty.TO_CHECK, Sighting.certainty());
+      assertTrue(Sighting.heat().isEmpty(), "what was seen by the other cells is forgotten");
 
       live.keys.answered(answer(OptionalInt.of(Integer.parseInt(found.playerX(), 16)), OptionalInt.of(Integer.parseInt(found.playerY(), 16))), 3000);
       live.leapByTrial();
       assertEquals("version 4, sure", live.found().foundBy());
-      assertFalse(Sighting.isForNow());
+      assertEquals(Certainty.SURE, Sighting.certainty());
+      assertTrue(Sighting.isSteady());
       LeapMap byTrial = live.leaps();
       live.leapByTheScreen();
       assertSame(byTrial, live.leaps(), "the screen is not asked any more");

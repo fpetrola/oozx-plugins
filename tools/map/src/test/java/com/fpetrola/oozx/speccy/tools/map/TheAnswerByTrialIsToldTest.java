@@ -119,6 +119,31 @@ class TheAnswerByTrialIsToldTest {
   }
 
   @Test
+  void howSureItIsGoesWithWhatIsToldOfIt() {
+    assertEquals(Certainty.SEARCHING, new KeysFollowed(null, true, () -> null).certainty());
+    KeysFollowed keys = answered(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B6), "", List.of(0xE3BA));
+    assertEquals(Certainty.SURE, keys.certainty());
+    assertTrue(keys.isSteady());
+    keys.answered(said(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B2), 1, 1, false), 7599);
+    assertEquals(Certainty.TO_CHECK, keys.certainty());
+    assertFalse(keys.isSteady());
+    assertEquals(Certainty.TO_CHECK, answered(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B6), "", List.of(0xE3BA, 0xE3BC)).certainty(), "two passed");
+  }
+
+  @Test
+  void anAnswerToCheckIsSteadyOnceTwoSearchesSaidItUnlessThePlayerMayBeAnother() {
+    for (PlayerByTrial.Doubt doubt : PlayerByTrial.Doubt.values()) {
+      KeysFollowed keys = new KeysFollowed(null, true, () -> null);
+      keys.answered(doubted(0xAA04, doubt), 3000);
+      assertEquals(Certainty.TO_CHECK, keys.certainty(), doubt + ": " + keys.sureness());
+      assertFalse(keys.isSteady(), doubt + ", said once");
+      keys.answered(doubted(0xAA04, doubt), 15000);
+      boolean may = Set.of(PlayerByTrial.Doubt.FAR_Y, PlayerByTrial.Doubt.BY_ITS_MOVES, PlayerByTrial.Doubt.OWN_MAP).contains(doubt);
+      assertEquals(may, keys.isSteady(), doubt + ", said twice");
+    }
+  }
+
+  @Test
   void theYOfAnotherXSaysNothingAgainstIt() {
     KeysFollowed keys = answered(OptionalInt.of(0x5B98), OptionalInt.of(0x5B99), "", List.of(0x5B98));
     keys.answered(said(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B6), 1, 1, false), 15000);

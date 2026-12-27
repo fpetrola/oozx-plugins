@@ -49,6 +49,7 @@ class ANewGameStartsCleanTest {
   @Test
   void theRoomSignNumbersTheRoomsOfTheNewGameFromOne() {
     RoomSign sign = new RoomSign();
+    Sighting.known(Certainty.SURE, true);
     Sighting.at(1, 40, 40, 8, 16, 5);
     sign.apply(screen, context);
     Sighting.at(2, 40, 40, 8, 16, 6);
@@ -56,6 +57,7 @@ class ANewGameStartsCleanTest {
     assertEquals(2, sign.number());
     // the emulator is closed and another game played: the sign is not drawn in between
     Sighting.lost();
+    Sighting.known(Certainty.SURE, true);
     Sighting.at(1, 40, 40, 8, 16, 9);
     sign.apply(screen, context);
     assertEquals(1, sign.number(), "the first room of the new game");
@@ -80,11 +82,13 @@ class ANewGameStartsCleanTest {
   @Test
   void theSlideKeepsNoScreenOfTheGameBefore() {
     RoomSlide slide = new RoomSlide();
+    Sighting.known(Certainty.SURE, true);
     for (int frame = 1; frame < 10; frame++) {
       Sighting.at(frame, 240, 60, 8, 16, 1);
       slide.apply(screen, context);
     }
     Sighting.lost();
+    Sighting.known(Certainty.SURE, true);
     // the new game begins at the other edge: not a way out of the old room
     Sighting.at(1, 0, 60, 8, 16, 2);
     assertSame(screen, slide.apply(screen, context), "nothing slides in from the game before");
