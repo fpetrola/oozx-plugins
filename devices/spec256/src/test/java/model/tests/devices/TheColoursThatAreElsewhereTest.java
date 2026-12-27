@@ -130,7 +130,7 @@ class TheColoursThatAreElsewhereTest extends MachineTest {
 
   @Test
   void theOnePickedIsBroughtPutOnAndRememberedEvenWithNobodyToAsk() throws IOException {
-    AColoursSourceAsATestSays.Far far = AColoursSourceAsATestSays.say("Atic Atac", colours(0x33));
+    AColoursSourceAsATestSays.Far far = AColoursSourceAsATestSays.say("Atic Atac", fitting(0x33));
     String game = snapshot("game");
     load(game);
 
@@ -169,7 +169,7 @@ class TheColoursThatAreElsewhereTest extends MachineTest {
 
   @Test
   void theOnesHereAndTheOneElsewhereArePickedInTurnAndTheLastOneStays() throws IOException {
-    AColoursSourceAsATestSays.Far far = AColoursSourceAsATestSays.say("Atic Atac", colours(0x33));
+    AColoursSourceAsATestSays.Far far = AColoursSourceAsATestSays.say("Atic Atac", fitting(0x33));
     String game = snapshot("game");
     Path copy = Files.createDirectories(where.resolve("elsewhere"));
     Files.write(copy.resolve("copy.gfx"), fitting(0x22));
@@ -231,7 +231,7 @@ class TheColoursThatAreElsewhereTest extends MachineTest {
   @Test
   void theOnePickedLastIsTheOnePutOnWhicheverArrivesLast() throws IOException {
     AColoursSourceAsATestSays.say("Slow", colours(0x33));
-    AColoursSourceAsATestSays.say("Quick", colours(0x22));
+    AColoursSourceAsATestSays.say("Quick", fitting(0x22));
     String game = snapshot("game");
     load(game);
 

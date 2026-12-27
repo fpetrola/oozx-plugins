@@ -128,6 +128,8 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private volatile int changes;
   /** The colours picked that are still on their way; anything picked after makes them too late to be put on. */
   private volatile ColoursOfAGame.Elsewhere bringing;
+  /** What was picked in the window for this load: it goes on whether it fits or not. */
+  private ColoursSet picked;
   /** Colours turned off from the window: every game plays as a plain Spectrum, on the machine's own processor. */
   private boolean colourless;
 
@@ -161,6 +163,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   @Override
   public void beside(TheGame game) {
     loaded = game;
+    picked = null;
     read = colourless ? null : lookAt(game);
     take(false, false, false);
     lookForTheSets();
@@ -169,8 +172,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   /** Everything there is to read for a game's colours, read once per load or choice. */
   private Look lookAt(TheGame game) {
     List<ColoursSet> own = coloursOfAGame.own(game);
-    ColoursSet chosen = coloursOfAGame.chosenBefore(game)
-        .map(before -> own.contains(before) ? own.get(own.indexOf(before)) : before).orElse(null);
+    ColoursSet chosen = coloursOfAGame.toPutOn(game, own, picked, this::fitsTheGame);
     if (chosen != null && own.contains(chosen)) {
       return new Look(chosen, new Found(chosen.files(), chosen, "colours from " + chosen.name(), chosen.name(), true));
     }
@@ -332,6 +334,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
     }
     if (set == null || coloursOfAGame.own(loaded).indexOf(set) == 0) coloursOfAGame.forget(loaded);
     else coloursOfAGame.choose(loaded, set);
+    picked = set;
     read = lookAt(loaded);
     lookForTheSets();
     // halfway through a recording too: the nine only follow the machine, which goes on as it would (see ARecordingGoesOnWithoutItsColoursTest)
@@ -433,9 +436,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
 
   /** Put on without having been seen to fit: all the same, saying so when they do not. */
   private void colouredWithBrought(ColoursSet set) {
-    double fits = fitsTheGame(set);
-    if (fits < ColoursOfAGame.FITS) TellsThePerson.that("The colours of %s fit only %d%% of this game's memory - another edition, perhaps"
-        .formatted(set.name(), Math.round(fits * 100)));
+    ColoursOfAGame.fits(fitsTheGame(set), "The colours of " + set.name(), "", TellsThePerson::that);
     colouredWith(set);
   }
 
@@ -764,6 +765,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
 
   private void noGame() {
     loaded = null;
+    picked = null;
     read = null;
     cameFrom(null, NONE);
     lookForTheSets();

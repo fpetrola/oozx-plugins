@@ -66,6 +66,7 @@ class TheColoursAGameKeepsTest extends MachineTest {
     byte[] sna = new byte[27 + 0xc000];
     sna[24] = 0x40;
     sna[27 + 0x9000] = (byte) which;
+    sna[sna.length - 1] = (byte) 0xa5;
     return sna;
   }
 
@@ -76,7 +77,7 @@ class TheColoursAGameKeepsTest extends MachineTest {
   }
 
   private static byte[] gfx(int colour) {
-    return plain(Planes.LENGTH, colour);
+    return TheChosenColoursTest.saying(plain(Planes.LENGTH, colour), 0xa5); // fits every one of the snapshots
   }
 
   private String write(String file, byte[] bytes) throws IOException {

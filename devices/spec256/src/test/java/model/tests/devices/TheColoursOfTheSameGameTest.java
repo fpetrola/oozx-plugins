@@ -107,7 +107,7 @@ class TheColoursOfTheSameGameTest extends MachineTest {
   private String plainColours(String file, int colour) {
     byte[] gfx = new byte[Planes.LENGTH];
     Arrays.fill(gfx, (byte) colour);
-    return write(file, gfx);
+    return write(file, TheChosenColoursTest.saying(gfx, memory()[0xc000 - 1]));
   }
 
   private List<String> load(String url) {
