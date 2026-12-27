@@ -8,6 +8,7 @@ with sqlite3.connect(served) as db, open(into, 'w', encoding='utf-8') as out:
     for line in db.iterdump():
         if line not in ('BEGIN TRANSACTION;', 'COMMIT;'):
             out.write(line + '\n')
+    out.write('CREATE TABLE counted AS SELECT count(*) AS n FROM hits;\n')
     out.write('CREATE INDEX hits_by_machine ON hits (machine, votes DESC);\n')
     out.write('CREATE INDEX hits_by_genre ON hits (genre, votes DESC);\n')
     out.write('CREATE INDEX hits_by_year ON hits (year, votes DESC);\n')

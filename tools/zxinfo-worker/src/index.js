@@ -27,7 +27,7 @@ export default {
   },
 };
 
-/** The entries with every word asked in a name they went by, narrowed as asked, the best known first. */
+/** The entries with every word asked in a name they went by, narrowed as asked, the best known first: an order the indexes already keep. */
 async function search(db, asked) {
   const words = (asked.get('query') || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
   const size = Math.min(MOST, Math.max(1, Number(asked.get('size')) || 10));
@@ -44,7 +44,7 @@ async function search(db, asked) {
     }
   }
   const among = ' FROM hits' + (where.length ? ' WHERE ' + where.join(' AND ') : ''), narrowed = [...values];
-  const sql = 'SELECT hit' + among + ' ORDER BY ' + (words.length ? 'lower(title) LIKE ? DESC, ' : '') + 'votes DESC, title, id LIMIT ' + size + ' OFFSET ' + from;
+  const sql = 'SELECT hit' + among + ' ORDER BY ' + (words.length ? 'lower(title) LIKE ? DESC, ' : '') + 'votes DESC, id LIMIT ' + size + ' OFFSET ' + from;
   if (words.length) values.push(words.join(' ') + '%');
   const { results } = await db.prepare(sql).bind(...values).all();
   const hits = results.map((row) => JSON.parse(row.hit));
@@ -56,7 +56,7 @@ async function search(db, asked) {
 
 async function total(db, among, values) {
   const asked = among + JSON.stringify(values);
-  if (!totals.has(asked)) totals.set(asked, (await db.prepare('SELECT count(*) AS n' + among).bind(...values).first()).n);
+  if (!totals.has(asked)) totals.set(asked, (await db.prepare(values.length ? 'SELECT count(*) AS n' + among : 'SELECT n FROM counted').bind(...values).first()).n);
   return totals.get(asked);
 }
 
