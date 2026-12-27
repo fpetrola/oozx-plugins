@@ -178,11 +178,10 @@ class ATakeOfTheGameTest {
     ADiskMachine machine = machineWithADisk(zip);
     List<String> played = screensOf(machine.speccy);
     await(() -> played.size() > 5);
-    machine.writesAndReadsInAWhile(7);
-    frames(machine, 2);
     // Paused, so that the recording is there before the game gets to its disk, however fast the frames go by.
     machine.speccy.loop.setPaused(true);
     Thread.sleep(100);
+    machine.writesAndReadsInAWhile(7);
     click(button(machine));
     machine.speccy.loop.setPaused(false);
     await(() -> Arrays.equals(ADiskMachine.counting(7), machine.readBack()));

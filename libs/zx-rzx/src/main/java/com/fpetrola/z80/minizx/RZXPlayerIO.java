@@ -432,7 +432,7 @@ public class RZXPlayerIO implements MiniZXIO {
     source = rzxFile;
     inputRecordingBlock = rzxFile.getInputRecordingBlock();
     frames = inputRecordingBlock.frames;
-    marksInterrupts = rzxFile.getCreatorInfo() != null && rzxFile.getCreatorInfo().creatorId.startsWith("SPIN")
+    marksInterrupts = rzxFile.getCreatorInfo() != null && String.valueOf(rzxFile.getCreatorInfo().creatorId).startsWith("SPIN")
         && frames.stream().filter(frame -> frame.fetchCounter < MARK_FETCHES).count() * 3 > frames.size();
     currentFrameIndex = 0;
     // The counter here is fetches since replay start (from 0); the block's tStates are a
