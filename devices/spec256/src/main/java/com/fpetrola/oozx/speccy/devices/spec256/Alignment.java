@@ -124,7 +124,12 @@ public final class Alignment {
     return new Addressing(machines, mine);
   }
 
-  private class Addressing implements Register {
+  /** Whether a follower goes where the machine goes whatever its own pointer says: told to, or the machine is on a picture. */
+  boolean takesTheMachines(int machines) {
+    return machinesPointers || aPictureIsThere.test(machines);
+  }
+
+  class Addressing implements Register {
     protected final Register machines;
     protected final Register mine;
 
@@ -140,7 +145,7 @@ public final class Alignment {
      */
     public int read() {
       int ours = mine.read(), his = machines.read();
-      return ours == his || machinesPointers ? his : !aPictureIsThere.test(his) ? ours : his;
+      return ours == his || takesTheMachines(his) ? his : ours;
     }
 
     public void write(int value) {

@@ -58,7 +58,7 @@ final class AGameAsItLooks {
     }
   }
 
-  private final Speccy speccy;
+  final Speccy speccy;
   private final Spec256Peripheral game;
   private final String ordinary;
 
@@ -67,7 +67,7 @@ final class AGameAsItLooks {
     MachineTest.select(speccy, speccy.machine.model(Spec48.class));
     speccy.picture.active = true;
     ordinary = speccy.processors.current();
-    Snapshots.of(speccy).load(new File(GAMES, snapshot).getPath());
+    Snapshots.of(speccy).load(GAMES.toPath().resolve(snapshot).toString());
     speccy.loop.applyWhatWasDeferred();
     game = (Spec256Peripheral) speccy.peripheralRegistry.find(Spec256Peripheral.class);
   }

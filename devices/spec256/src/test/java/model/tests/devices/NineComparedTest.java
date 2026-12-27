@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Every fact of {@link NineInStepTest} again with a second set of eight followers compared instruction by
- * instruction, a whole game the same way, and errors put into the second set on purpose.
+ * instruction, errors put into the second set on purpose, and whole games against the eight as one processor.
  */
 @ExtendWith(AHomeOfItsOwn.class)
 class NineComparedTest extends NineInStepTest {
@@ -105,7 +105,7 @@ class NineComparedTest extends NineInStepTest {
     Planes todays = new Planes();
     Alignment alignment = new Alignment();
     Rules rules = new Rules();
-    ComparedCore machine = new ComparedCore(todays, alignment, rules, followers -> followers);
+    ComparedCore machine = new ComparedCore(todays, alignment, rules, followers -> ComparedCore.together(followers, alignment));
     machine.checkingPlanesEvery(200_000);
     return new Compared(machine, AGameAsItLooks.played(snapshot, script, binder -> {
       binder.bind(Planes.class).toInstance(todays);

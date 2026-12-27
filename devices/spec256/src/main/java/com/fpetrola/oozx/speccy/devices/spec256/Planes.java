@@ -279,6 +279,11 @@ public final class Planes {
     return page(pagedBy.getAsInt());
   }
 
+  private long[] quarter(int address) {
+    if (banks == null) blank();
+    return quarters[address >> 14];
+  }
+
   private long[] words(int bank) {
     if (banks == null) blank();
     return banks[bank];
@@ -330,7 +335,6 @@ public final class Planes {
    * equal planes would say. Above it, each quarter is the bank there now.
    */
   public Memory plane(int which, Memory machine) {
-    words(BANKS);
     int shift = 8 * which;
     return new Memory() {
       public int read(int address, int fetching) {
@@ -338,14 +342,11 @@ public final class Planes {
       }
 
       public void write(int address, int value) {
-        if (address < RAM) return;
-        long[] words = quarters[address >> 14];
-        int at = address & (QUARTER - 1);
-        words[at] = words[at] & ~(0xffL << shift) | (value & 0xffL) << shift;
+        Planes.this.write(address, (long) value << shift, 0xffL << shift);
       }
 
       public int peek(int address) {
-        return address < RAM && !romColoured ? machine.peek(address) : (int) (quarters[address >> 14][address & (QUARTER - 1)] >>> shift) & 0xff;
+        return (int) (Planes.this.read(address, machine) >>> shift) & 0xff;
       }
 
       public void poke(int address, int value) {
@@ -355,5 +356,19 @@ public final class Planes {
       public void reset() {
       }
     };
+  }
+
+  /** The eight at an address as a processor sees it now. Below the RAM, without colours, the machine's byte in all. */
+  long read(int address, Memory machine) {
+    return address < RAM && !romColoured ? inEveryPlane(machine.peek(address)) : quarter(address)[address & (QUARTER - 1)];
+  }
+
+  /** Writes there the planes a mask names, a byte of it for each; whether it did, since no program writes in ROM. */
+  boolean write(int address, long value, long mask) {
+    if (address < RAM || mask == 0) return false;
+    long[] words = quarter(address);
+    int at = address & (QUARTER - 1);
+    words[at] = words[at] & ~mask | value & mask;
+    return true;
   }
 }

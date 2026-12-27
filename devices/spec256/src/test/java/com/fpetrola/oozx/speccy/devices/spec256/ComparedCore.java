@@ -129,6 +129,83 @@ public class ComparedCore extends Spec256Core {
     arbiter.assertSamePlanes();
   }
 
+  /** The second set as one processor for the eight, on the planes the given one was to run on. */
+  public static Followers together(Followers eight, Alignment alignment) {
+    Eight ordinary = (Eight) eight;
+    return new Together(ordinary.machine, ordinary.planes, alignment);
+  }
+
+  /** The same colour put in both sets' planes, from the outside of the instructions. */
+  public void paint(int plane, int address, int value) {
+    planes.plane(plane, arbiter.getState().getMemory()).write(address, value);
+    arbiter.other.planes().plane(plane, arbiter.getState().getMemory()).write(address, value);
+  }
+
+  /** A register of one plane of the second set, and telling it one, from the outside of the instructions. */
+  public int secondRegister(int plane, RegisterName name) {
+    return arbiter.other.register(plane, name);
+  }
+
+  public void tellSecond(int plane, RegisterName name, int value) {
+    arbiter.other.tell(plane, name, value);
+  }
+
+  private static final class Together implements Followers {
+    private static final RegisterName[] ALL = {AF, BC, DE, HL, IX, IY, AFx, BCx, DEx, HLx};
+    private final Planes planes;
+    private final List<Write> written = new ArrayList<>();
+    private final PlanesCore core;
+
+    private Together(State machine, Planes planes, Alignment alignment) {
+      this.planes = planes;
+      core = new GeneratedPlanesCore(machine, planes, alignment) {
+        @Override
+        void stored(int address, long value, long mask) {
+          for (int plane = 0; plane < Planes.PLANES; plane++)
+            if ((mask >>> 8 * plane & 0xff) != 0) written.add(new Write(plane, address, (int) (value >>> 8 * plane) & 0xff));
+        }
+      };
+    }
+
+    public void reset() {
+    }
+
+    public void startFrom(State machine) {
+      for (RegisterName name : ALL)
+        for (int plane = 0; plane < Planes.PLANES; plane++) core.tell(plane, name, machine.getRegister(name).read());
+    }
+
+    public void execute() {
+      core.execute();
+    }
+
+    public void interruption() {
+      core.interrupted();
+    }
+
+    public void nmi() {
+      core.interrupted();
+    }
+
+    public int register(int plane, RegisterName name) {
+      return core.register(plane, name);
+    }
+
+    public void tell(int plane, RegisterName name, int value) {
+      core.tell(plane, name, value);
+    }
+
+    public List<Write> written() {
+      List<Write> since = List.copyOf(written);
+      written.clear();
+      return since;
+    }
+
+    public Planes planes() {
+      return planes;
+    }
+  }
+
   /** Eight ordinary processors on the planes, as {@link Spec256Core} builds them. */
   private final class Eight implements Followers {
     private final State machine;

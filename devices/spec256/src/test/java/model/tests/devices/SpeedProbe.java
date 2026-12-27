@@ -1,9 +1,13 @@
 package model.tests.devices;
 
 import com.fpetrola.oozx.Speccy;
+import com.fpetrola.oozx.speccy.devices.spec256.Alignment;
+import com.fpetrola.oozx.speccy.devices.spec256.Planes;
+import com.fpetrola.oozx.speccy.devices.spec256.PlanesOnAMachine;
+import com.fpetrola.oozx.speccy.devices.spec256.Rules;
+import com.fpetrola.oozx.speccy.devices.spec256.Spec256Core;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
-import com.fpetrola.oozx.speccy.machine.Spec48;
-import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
+import com.google.inject.Module;
 import model.harness.MachineTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -11,27 +15,43 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 @EnabledIfSystemProperty(named = "probe", matches = ".+")
 @org.junit.jupiter.api.Timeout(value = 30, unit = java.util.concurrent.TimeUnit.MINUTES)
 class SpeedProbe extends MachineTest {
-  private Speccy started(String snapshot, boolean picture) {
-    Speccy speccy = silentMachine();
-    select(speccy, speccy.machine.model(Spec48.class));
+  private Speccy started(String snapshot, boolean picture, Module... more) {
+    Speccy speccy = AGameAsItLooks.played(snapshot, System.getProperty("keys", ""), more).speccy;
     speccy.picture.active = picture;
-    Snapshots.of(speccy).load(snapshot);
-    speccy.loop.applyWhatWasDeferred();
     return speccy;
+  }
+
+  /** The eight as one processor in place of the eight. */
+  private static Module together() {
+    Planes planes = new Planes();
+    Alignment alignment = new Alignment();
+    Rules rules = new Rules();
+    PlanesOnAMachine core = new PlanesOnAMachine(planes, alignment, rules);
+    return binder -> {
+      binder.bind(Planes.class).toInstance(planes);
+      binder.bind(Alignment.class).toInstance(alignment);
+      binder.bind(Rules.class).toInstance(rules);
+      binder.bind(Spec256Core.class).toInstance(core);
+    };
   }
 
   private void measure(String what, Speccy speccy) {
     runFrames(speccy, 300);
     double best = Double.MAX_VALUE;
+    StringBuilder blocks = new StringBuilder();
     for (int block = 0; block < 5; block++) {
       long start = System.nanoTime();
       runFrames(speccy, 300);
-      best = Math.min(best, (System.nanoTime() - start) / 1e6 / 300);
+      double each = (System.nanoTime() - start) / 1e6 / 300;
+      best = Math.min(best, each);
+      blocks.append(String.format(" %.2f", each));
     }
-    System.out.printf("== %-28s %.2f ms/frame%n", what, best);
+    System.out.printf("== %-28s %.2f ms/frame [%s ]%n", what, best, blocks);
   }
 
   @Test
@@ -48,5 +68,10 @@ class SpeedProbe extends MachineTest {
       measure("nine, sinclair picture", speccy);
     }
     if (only.isEmpty() || only.equals("nine-colours")) measure("nine, 256 colours", started(game, true));
+    if (only.isEmpty() || only.equals("planes-colours")) {
+      Speccy speccy = started(game, true, together());
+      assertEquals("Spec256", speccy.processors.current(), "on the processor that carries the colours");
+      measure("planes, 256 colours", speccy);
+    }
   }
 }
