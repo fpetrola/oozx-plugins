@@ -108,6 +108,8 @@ final class KeysFollowed {
 
   /** By what was said by trial, the cells that passed; empty when nothing was, or the old way. */
   private volatile List<Integer> passed = List.of();
+  /** Whether those cells were sure before the last search and it said them again with nothing in doubt: that others passed too does not count then. */
+  private volatile boolean saidAgain;
   /** the X with its Y that each search said and was taken, by the frames it looked at; without the weak Ys, that wait for another. */
   private final Map<Integer, Player> taken = new ConcurrentHashMap<>();
   /** whether the Y is one kept from an earlier search, what else is in doubt, and the search the X came from. */
@@ -168,13 +170,13 @@ final class KeysFollowed {
       case BY_LABEL -> ", by the third search: the cells followed by a label";
       case BY_ITS_MOVES -> ", found by how it moves and not confirmed by the keys";
     }, all = search + several + partly + hardly + moves + far + last + noKey + itsRecord + back + list + map + another + older;
-    return all.isEmpty() ? "sure" : "to check" + all;
+    return all.isEmpty() ? "sure" : (certainty() == Certainty.SURE ? "sure" : "to check") + all;
   }
 
   /** The same as {@link #sureness}, as something to go by. */
   Certainty certainty() {
     return player == null ? Certainty.SEARCHING
-        : passed.size() <= 1 && doubts.isEmpty() && !olderY && way == PlayerByTrial.Way.USUAL && otherY().isEmpty() ? Certainty.SURE : Certainty.TO_CHECK;
+        : (passed.size() <= 1 || saidAgain) && doubts.isEmpty() && !olderY && way == PlayerByTrial.Way.USUAL && otherY().isEmpty() ? Certainty.SURE : Certainty.TO_CHECK;
   }
 
   /** Those of an X that may be another's, or go from one thing to another: the player seen by it may leap to somebody else. */
@@ -524,7 +526,7 @@ final class KeysFollowed {
 
   /** The search through so many frames was given up for there was no memory: no failure when there is a sure answer from fewer. */
   void outOfMemory(int lookedAt, int followed) {
-    boolean sure = sureness().equals("sure");
+    boolean sure = certainty() == Certainty.SURE;
     noFurther = sure ? "; not looked at past " + lookedAt + " frames" : "";
     failed = sure ? "" : "not enough memory to follow the keys through " + followed + " frames";
   }
@@ -578,6 +580,7 @@ final class KeysFollowed {
         found = before;
         said += "; kept the Y of before, " + hex(List.of(before.y().getAsInt()));
       }
+      saidAgain = certainty() == Certainty.SURE && found.y().isPresent() && !keepsY && found.equals(before);
       passed = answer.passed();
       across = answer.across();
       place = answer.place() == null ? null : PlaceInAMap.of(answer.place());
