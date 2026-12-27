@@ -41,23 +41,24 @@ import static org.junit.jupiter.api.Assertions.*;
  * put where the facts need them.
  */
 class NineInStepTest {
-  private static final int CODE = 0x8000, FROM = 0x9000, TO = 0xa000, TABLE = 0xbe00;
+  static final int CODE = 0x8000, FROM = 0x9000, TO = 0xa000, TABLE = 0xbe00;
 
   private final byte[] ram = new byte[0x10000];
   private final Map<Integer, int[]> painted = new LinkedHashMap<>();
-  private final Alignment alignment = new Alignment();
-  private final Rules rules = new Rules();
-  private int portsRead, portsWritten, lastPortWritten = -1, portSays = 0x5a;
-  private Planes planes;
-  private State state;
+  final Alignment alignment = new Alignment();
+  final Rules rules = new Rules();
+  private int portsRead, portsWritten, lastPortWritten = -1;
+  int portSays = 0x5a;
+  Planes planes;
+  State state;
   private Memory memory;
 
-  private void code(int at, int... bytes) {
+  void code(int at, int... bytes) {
     for (int i = 0; i < bytes.length; i++) ram[at + i] = (byte) bytes[i];
   }
 
   /** The eight colours of one address, leftmost pixel first, over whatever the byte there says. */
-  private void colours(int address, int... fromTheLeft) {
+  void colours(int address, int... fromTheLeft) {
     painted.put(address, fromTheLeft);
   }
 
@@ -77,7 +78,7 @@ class NineInStepTest {
     return file;
   }
 
-  private OOZ80 nine() {
+  OOZ80 nine() {
     planes = Planes.of(file());
     memory = new Memory() {
       public int read(int address, int fetching) {
@@ -95,7 +96,7 @@ class NineInStepTest {
       public void reset() {
       }
     };
-    Spec256Core core = new Spec256Core(planes, alignment, rules);
+    Spec256Core core = core();
     state = new State(new IO() {
       public int in(int port) {
         portsRead++;
@@ -114,9 +115,13 @@ class NineInStepTest {
     return cpu;
   }
 
-  private void run(OOZ80 cpu, int instructions) {
+  void run(OOZ80 cpu, int instructions) {
     for (int i = 0; i < instructions; i++) cpu.execute();
     assertEquals(State.RunState.STATE_RUNNING, state.getRunState(), "nothing threw on the way");
+  }
+
+  Spec256Core core() {
+    return new Spec256Core(planes, alignment, rules);
   }
 
   private int colourOf(int address, int pixel) {
@@ -264,7 +269,7 @@ class NineInStepTest {
    * up after a first NOP, once the eight follow. Their own lines stay down: the nine answer
    * from the machine's.
    */
-  private OOZ80 interruptedOverAnInstructionThatWrites(int... atTheStart) {
+  OOZ80 interruptedOverAnInstructionThatWrites(int... atTheStart) {
     code(CODE, 0x00);                                // NOP
     code(CODE + 1, atTheStart);
     code(CODE + 1 + atTheStart.length, 0x34, 0x34);  // INC (HL) ; INC (HL)
@@ -280,7 +285,7 @@ class NineInStepTest {
     return cpu;
   }
 
-  private void eachPlaneHas(int address, int value, String why) {
+  void eachPlaneHas(int address, int value, String why) {
     for (int p = 0; p < 8; p++) assertEquals(value, planes.plane(p, memory).peek(address) & 0xff, why + " (plane " + p + ")");
   }
 

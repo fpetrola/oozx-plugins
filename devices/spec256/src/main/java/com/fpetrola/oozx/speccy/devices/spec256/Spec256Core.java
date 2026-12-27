@@ -106,13 +106,22 @@ public class Spec256Core implements Core {
   }
 
   public OOZ80 cpu(State state, PhaseProcessor contention) {
-    permutations = new Permutations(state.getMemory());
-    alignment.aPictureIsThere(address -> rules.readingWhereTheMachineReads && !permutations.moveTheBitsAt(address));
     OOZ80[] followers = new OOZ80[Planes.PLANES];
     for (int plane = 0; plane < followers.length; plane++) {
-      State own = new State(DEAF, ordinary.bank(null, DEAF), planes.plane(plane, state.getMemory()));
-      followers[plane] = ordinary.cpu(own, null, new LevelledInstructions(own, rules, state, alignment));
+      followers[plane] = follower(state, planes.plane(plane, state.getMemory()));
     }
+    return following(state, contention, followers);
+  }
+
+  OOZ80 follower(State machine, Memory plane) {
+    State own = new State(DEAF, ordinary.bank(null, DEAF), plane);
+    return ordinary.cpu(own, null, new LevelledInstructions(own, rules, machine, alignment));
+  }
+
+  /** The machine's processor, with these followers a step ahead of it. */
+  LockstepZ80 following(State state, PhaseProcessor contention, OOZ80[] followers) {
+    permutations = new Permutations(state.getMemory());
+    alignment.aPictureIsThere(address -> rules.readingWhereTheMachineReads && !permutations.moveTheBitsAt(address));
     nine = new LockstepZ80(ordinary.cpu(state, contention), followers, alignment, this::startingFromOnce, () -> {
       if (planes.followThePaging()) permutations.anotherBankAtTheTop();
     });

@@ -251,6 +251,10 @@ public final class Planes {
     }
   }
 
+  int paged() {
+    return paged;
+  }
+
   /** The bank at the top of what a processor sees, from now on; whether that is another one. */
   public boolean page(int bank) {
     if (bank == paged) return false;

@@ -22,6 +22,8 @@ import com.fpetrola.oozx.speccy.machine.Spec48;
 import com.fpetrola.oozx.speccy.modules.display.Picture;
 import com.fpetrola.oozx.speccy.modules.keyboard.SpectrumKey;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
+import com.fpetrola.z80.cpu.OOZ80;
+import com.google.inject.Module;
 import model.harness.MachineTest;
 
 import javax.imageio.ImageIO;
@@ -60,8 +62,8 @@ final class AGameAsItLooks {
   private final Spec256Peripheral game;
   private final String ordinary;
 
-  private AGameAsItLooks(String snapshot) {
-    speccy = MachineTest.silentMachine();
+  private AGameAsItLooks(String snapshot, Module... more) {
+    speccy = MachineTest.silentMachine(more);
     MachineTest.select(speccy, speccy.machine.model(Spec48.class));
     speccy.picture.active = true;
     ordinary = speccy.processors.current();
@@ -70,8 +72,8 @@ final class AGameAsItLooks {
     game = (Spec256Peripheral) speccy.peripheralRegistry.find(Spec256Peripheral.class);
   }
 
-  static AGameAsItLooks played(String snapshot, String script) {
-    AGameAsItLooks it = new AGameAsItLooks(snapshot);
+  static AGameAsItLooks played(String snapshot, String script, Module... more) {
+    AGameAsItLooks it = new AGameAsItLooks(snapshot, more);
     for (String step : script.split(",")) it.take(step.trim());
     return it;
   }
@@ -87,6 +89,10 @@ final class AGameAsItLooks {
       game.colouredBy(new File(GAMES, step.substring(9)));
       speccy.loop.applyWhatWasDeferred();
     } else MachineTest.runFrames(speccy, Integer.parseInt(step));
+  }
+
+  OOZ80 cpu() {
+    return speccy.cpu.getOoz80();
   }
 
   String processor() {
