@@ -89,7 +89,9 @@ public final class PlayerByTrial {
     /** the X does not pass: what it moves is the player only part of the time, as when he goes from one thing of a list to another. */
     PARTLY_THE_PLAYER,
     /** X and Y are one place in a map that is not as wide as the screen, or whose rows are higher: it is not read as the others are. */
-    OWN_MAP
+    OWN_MAP,
+    /** the cells are the player's own, found by a working copy of them that was seen to move him: changing them was not. */
+    SEEN_BY_A_COPY
   }
 
   /** The searches. */
@@ -203,6 +205,18 @@ public final class PlayerByTrial {
 
   static Set<Doubt> ofTheRecord(int x, CellTrials.Pass record) {
     return !passes(x, record) ? null : PlayerChoice.hardlyObeys(x, List.of(record)) ? Set.of(Doubt.HARDLY_OBEYS) : Set.of();
+  }
+
+  /** What is doubted of two cells as the player, once changing each was seen to take him its way; null when it was not. */
+  public static Set<Doubt> ofThese(int x, OptionalInt y, RzxFile recording, int frames, BooleanSupplier goOn, Consumer<String> doing) {
+    int[] cells = y.isEmpty() || y.getAsInt() == x ? new int[]{x} : new int[]{x, y.getAsInt()};
+    return ofThese(x, y, CellTrials.of(recording, RecordingStart.of(recording), frames, cells, new int[0], MOMENTS, goOn, what -> doing.accept("the player's own cells, " + what)));
+  }
+
+  static Set<Doubt> ofThese(int x, OptionalInt y, CellTrials.Pass tried) {
+    boolean down = y.isEmpty() || tried.cells().stream().anyMatch(cell -> cell.cell() == y.getAsInt() && cell.role() == (y.getAsInt() == x ? CellTrials.Role.BOTH : CellTrials.Role.Y));
+    return !down || tried.cells().stream().noneMatch(cell -> cell.cell() == x && PlayerChoice.passesAsX(cell)) ? null
+        : PlayerChoice.hardlyObeys(x, List.of(tried)) ? Set.of(Doubt.HARDLY_OBEYS) : Set.of();
   }
 
   private static boolean passes(int x, CellTrials.Pass record) {

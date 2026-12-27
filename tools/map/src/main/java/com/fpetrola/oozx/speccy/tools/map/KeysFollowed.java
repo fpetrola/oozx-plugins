@@ -20,6 +20,7 @@ package com.fpetrola.oozx.speccy.tools.map;
 import com.fpetrola.oozx.rzx.RzxRecorder;
 import com.fpetrola.z80.analysis.KeyTrace;
 import com.fpetrola.z80.analysis.KeyedTrace;
+import com.fpetrola.z80.analysis.HeldAtEachFrame;
 import com.fpetrola.z80.analysis.PlayerByTrial;
 import com.fpetrola.z80.analysis.RecordCells;
 import com.fpetrola.z80.analysis.RecordCells.Labelled;
@@ -36,6 +37,7 @@ import com.fpetrola.z80.method.techniques.HumanPlace.InRecord;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import com.fpetrola.z80.method.techniques.PlayerByKeys;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -122,6 +124,9 @@ final class KeysFollowed {
   /** those a cell found turned out to be of, by the screen; and how many of those in one row are tried. */
   private final Map<Labelled, Set<PlayerByTrial.Doubt>> seen = new ConcurrentHashMap<>();
   private static final int TRIED = 3;
+  /** the player's own cell by each working copy of it found, and what was left in doubt of those of him seen on the screen. */
+  private final Map<Integer, Integer> ownBy = new ConcurrentHashMap<>();
+  private final Map<Player, Set<PlayerByTrial.Doubt>> ownSeen = new ConcurrentHashMap<>();
   /** held while what was said is taken or told in another way. */
   private final Object saying = new Object();
   /** the frames there were when the tables of the game were last looked at, and whether it is being done. */
@@ -162,6 +167,7 @@ final class KeysFollowed {
         moves = !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? "" : ", chosen by how it moves",
         map = !doubts.contains(PlayerByTrial.Doubt.OWN_MAP) ? "" : ", one place in a map of its own",
         hardly = !doubts.contains(PlayerByTrial.Doubt.HARDLY_OBEYS) ? "" : ", the X hardly obeys the keys",
+        copy = !doubts.contains(PlayerByTrial.Doubt.SEEN_BY_A_COPY) ? "" : ", only a copy of them was seen to move the player",
         partly = !doubts.contains(PlayerByTrial.Doubt.PARTLY_THE_PLAYER) ? "" : ", the X is the player only part of the time",
         another = otherY().isEmpty() ? "" : ", another search said another Y: " + hex(otherY()),
         older = olderY ? ", the Y is from an earlier search" : "", search = switch (way) {
@@ -169,7 +175,7 @@ final class KeysFollowed {
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
       case BY_ITS_MOVES -> ", found by how it moves and not confirmed by the keys";
-    }, all = search + several + partly + hardly + moves + far + last + noKey + itsRecord + back + list + map + another + older;
+    }, all = search + several + copy + partly + hardly + moves + far + last + noKey + itsRecord + back + list + map + another + older;
     return all.isEmpty() ? "sure" : (certainty() == Certainty.SURE ? "sure" : "to check") + all;
   }
 
@@ -180,7 +186,7 @@ final class KeysFollowed {
   }
 
   /** Those of an X that may be another's, or go from one thing to another: the player seen by it may leap to somebody else. */
-  private static final Set<PlayerByTrial.Doubt> OF_WHO_IT_IS = Set.of(PlayerByTrial.Doubt.HARDLY_OBEYS, PlayerByTrial.Doubt.IN_A_LIST, PlayerByTrial.Doubt.PARTLY_THE_PLAYER);
+  private static final Set<PlayerByTrial.Doubt> OF_WHO_IT_IS = Set.of(PlayerByTrial.Doubt.SEEN_BY_A_COPY, PlayerByTrial.Doubt.HARDLY_OBEYS, PlayerByTrial.Doubt.IN_A_LIST, PlayerByTrial.Doubt.PARTLY_THE_PLAYER);
 
   /** Whether the player will hardly turn out to be another: sure, or two searches said the same cells and nothing doubts of who it is. */
   boolean isSteady() {
@@ -314,6 +320,57 @@ final class KeysFollowed {
   /** What the screen says of a record, told by its byte x and all that are to be tried: what is doubted of it as the player, null when it is not him. */
   interface Seen {
     Set<PlayerByTrial.Doubt> of(int x, int[] cells);
+  }
+
+  /** What two cells hold as each frame begins, for each pair. */
+  interface EachFrame {
+    List<HeldAtEachFrame.Apart> of(List<int[]> pairs);
+  }
+
+  /** What the screen says of two cells as the player: what is doubted of them, null when changing them does not move him. */
+  interface OwnSeen {
+    Set<PlayerByTrial.Doubt> of(int x, OptionalInt y);
+  }
+
+  /** Looks whether the cells found are only where the game copies the player to move him: then his own are told, sure only once seen on the screen too. */
+  void lookForWorkingCopies(PlayerByTrial.Answer answer, EachFrame eachFrame, OwnSeen onTheScreen) {
+    if (answer.x().isEmpty() || RecordCells.isOne(answer.x().getAsInt()) || answer.doubts().contains(PlayerByTrial.Doubt.OWN_MAP)) return;
+    try {
+      Timeline game = played.get();
+      if (game == null) return;
+      List<int[]> pairs = IntStream.concat(answer.x().stream(), answer.y().stream()).distinct().filter(cell -> !RecordCells.isOne(cell) && !ownBy.containsKey(cell)).boxed()
+          .flatMap(cell -> Arrays.stream(WorkingCopy.alike(game, cell)).mapToObj(other -> new int[]{cell, other})).toList();
+      if (!pairs.isEmpty()) {
+        List<HeldAtEachFrame.Apart> apart = eachFrame.of(pairs);
+        IntStream.range(0, pairs.size()).filter(i -> WorkingCopy.isOne(apart.get(i))).boxed().sorted(Comparator.comparingInt(i -> apart.get(i).changesOfTheOther()))
+            .forEach(i -> ownBy.putIfAbsent(pairs.get(i)[0], pairs.get(i)[1]));
+      }
+      Player found = new Player(answer.x().getAsInt(), answer.y()), own = ownOf(found);
+      if (own.equals(found) || ownSeen.containsKey(own)) return;
+      Set<PlayerByTrial.Doubt> left = onTheScreen.of(own.x(), own.y());
+      if (left != null) ownSeen.put(own, left);
+    } catch (CancellationException | OutOfMemoryError tooLong) {
+      // not seen this time
+    }
+  }
+
+  private Player ownOf(Player one) {
+    return new Player(ownOf(one.x()), one.y().isEmpty() ? one.y() : OptionalInt.of(ownOf(one.y().getAsInt())));
+  }
+
+  private int ownOf(int cell) {
+    return ownBy.getOrDefault(cell, cell);
+  }
+
+  /** The answer by the player's own cells, when it was of working copies of them: they hold the same as they are moved, so he is drawn at the same place by them. */
+  private PlayerByTrial.Answer byItsOwn(PlayerByTrial.Answer answer) {
+    if (answer.x().isEmpty() || answer.doubts().contains(PlayerByTrial.Doubt.OWN_MAP)) return answer;
+    Player found = new Player(answer.x().getAsInt(), answer.y()), own = ownOf(found);
+    if (own.equals(found)) return answer;
+    EnumSet<PlayerByTrial.Doubt> all = EnumSet.noneOf(PlayerByTrial.Doubt.class);
+    all.addAll(answer.doubts());
+    all.addAll(ownSeen.getOrDefault(own, Set.of(PlayerByTrial.Doubt.SEEN_BY_A_COPY)));
+    return new PlayerByTrial.Answer(OptionalInt.of(own.x()), own.y(), answer.across(), answer.down(), answer.pass(), answer.note(), answer.passed().stream().map(this::ownOf).distinct().toList(), all, answer.way(), answer.place());
   }
 
   /** Looks whether an X found, a cell, is of a record that {@link HumanMoves#places} leaves out: one seen to be the player is as good as those it tells. */
@@ -457,7 +514,15 @@ final class KeysFollowed {
   }
 
   private void foundByTheKeys(PlayerByTrial.Found found) {
-    lookForItsRecord(found.answer(), onTheScreen(this::goesOn));
+    lookForWorkingCopies(found.answer(), pairs -> {
+      doing = "looking for the player's own cells";
+      RzxFile recording = recorder.recordedSoFar();
+      return HeldAtEachFrame.of(recording, framesToSeeARecordIn(recording), pairs, this::goesOn);
+    }, (x, y) -> {
+      RzxFile recording = recorder.recordedSoFar();
+      return PlayerByTrial.ofThese(x, y, recording, framesToSeeARecordIn(recording), this::goesOn, what -> doing = what);
+    });
+    lookForItsRecord(byItsOwn(found.answer()), onTheScreen(this::goesOn));
     found(found, followed);
   }
 
@@ -549,7 +614,7 @@ final class KeysFollowed {
    */
   void answered(PlayerByTrial.Answer answer, int frames) {
     synchronized (saying) {
-      taken(inItsRecord(answer), frames);
+      taken(inItsRecord(byItsOwn(answer)), frames);
     }
   }
 

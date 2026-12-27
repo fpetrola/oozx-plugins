@@ -696,6 +696,23 @@ class PlayerByTrialTest {
     assertEquals(new DrawnAt(8, 0, 0), CellTrials.drawnAt(8, false, seen.subList(0, 2)), "too few to say");
   }
 
+  /** The player's own cells, known by a copy of them: each has to be seen to take him its way. */
+  @Test
+  void twoCellsGivenAreThePlayerOnlyWhenBothAreSeenToBe() {
+    java.util.OptionalInt y = java.util.OptionalInt.of(0x699A), none = java.util.OptionalInt.empty();
+    Tried down = cell(0x699A, Role.Y, .9, .9, 20, 100, 8), copy = cell(0x699A, Role.COPY);
+    assertEquals(Set.of(), PlayerByTrial.ofThese(0x6999, y, pass(x(0x6999, .9, 20), down)));
+    assertEquals(Set.of(PlayerByTrial.Doubt.HARDLY_OBEYS), PlayerByTrial.ofThese(0x6999, y, pass(x(0x6999, .9, 2), down)));
+    assertNull(PlayerByTrial.ofThese(0x6999, y, pass(x(0x6999, .9, 20), copy)));
+    assertNull(PlayerByTrial.ofThese(0x6999, y, pass(cell(0x6999, Role.COPY), down)));
+    assertEquals(Set.of(), PlayerByTrial.ofThese(0x6999, none, pass(x(0x6999, .9, 20))));
+    assertEquals(Set.of(), PlayerByTrial.ofThese(0x6999, java.util.OptionalInt.of(0x6999), pass(cell(0x6999, Role.BOTH, .9, .9, 20, 100, 8))));
+  }
+
+  private static CellTrials.Pass pass(Tried... cells) {
+    return new CellTrials.Pass(List.of(cells), List.of(), Map.of(), Map.of(), Map.of());
+  }
+
   // ---------------- a list of recordings ----------------
 
   @Test
