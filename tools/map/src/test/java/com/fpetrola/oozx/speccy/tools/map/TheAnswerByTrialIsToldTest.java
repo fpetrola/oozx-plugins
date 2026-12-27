@@ -97,6 +97,34 @@ class TheAnswerByTrialIsToldTest {
     assertEquals("to check, one of a list of things alike", keys.sureness());
   }
 
+  /** Iron Soldier's: the same X, and another Y in almost each search, the wrong one too with nothing else in doubt. */
+  @Test
+  void anotherYOfTheSameXIsToCheckUntilTwoSearchesAgree() {
+    KeysFollowed keys = answered(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B6), "", List.of(0xE3BA));
+    assertEquals("sure", keys.sureness());
+    keys.answered(said(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B2), 1, 1, false), 7599);
+    assertEquals(new KeysFollowed.Player(0xE3BA, 0xE3B2), keys.player(), "the newest is still the one taken");
+    assertEquals("to check, another search said another Y: E3B6", keys.sureness());
+    keys.answered(said(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B6), 1, 1, false), 15000);
+    assertEquals(new KeysFollowed.Player(0xE3BA, 0xE3B6), keys.player());
+    assertEquals("sure", keys.sureness(), "two searches said it");
+  }
+
+  @Test
+  void choosingAgainFromTheSameSearchIsNotAnotherThatAgrees() {
+    KeysFollowed keys = answered(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B6), "", List.of(0xE3BA));
+    keys.answered(said(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B2), 1, 1, false), 15000);
+    keys.answered(said(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B2), 1, 1, false), 15000);
+    assertEquals("to check, another search said another Y: E3B6", keys.sureness());
+  }
+
+  @Test
+  void theYOfAnotherXSaysNothingAgainstIt() {
+    KeysFollowed keys = answered(OptionalInt.of(0x5B98), OptionalInt.of(0x5B99), "", List.of(0x5B98));
+    keys.answered(said(OptionalInt.of(0xE3BA), OptionalInt.of(0xE3B6), 1, 1, false), 15000);
+    assertEquals("sure", keys.sureness());
+  }
+
   private static final OptionalInt NONE = OptionalInt.empty();
 
   private static PlayerByTrial.Answer said(OptionalInt x, OptionalInt y, double xStep, double yStep, boolean farY) {

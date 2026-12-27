@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
@@ -97,6 +98,8 @@ final class KeysFollowed {
 
   /** By what was said by trial, the cells that passed; empty when nothing was, or the old way. */
   private volatile List<Integer> passed = List.of();
+  /** the X with its Y that each search said and was taken, by the frames it looked at; without the weak Ys, that wait for another. */
+  private final Map<Integer, Player> taken = new ConcurrentHashMap<>();
   /** whether the Y is one kept from an earlier search, what else is in doubt, and the search the X came from. */
   private volatile boolean olderY;
   private volatile Set<PlayerByTrial.Doubt> doubts = Set.of();
@@ -138,13 +141,21 @@ final class KeysFollowed {
         map = !doubts.contains(PlayerByTrial.Doubt.OWN_MAP) ? "" : ", one place in a map of its own",
         hardly = !doubts.contains(PlayerByTrial.Doubt.HARDLY_OBEYS) ? "" : ", the X hardly obeys the keys",
         partly = !doubts.contains(PlayerByTrial.Doubt.PARTLY_THE_PLAYER) ? "" : ", the X is the player only part of the time",
+        another = otherY().isEmpty() ? "" : ", another search said another Y: " + hex(otherY()),
         older = olderY ? ", the Y is from an earlier search" : "", search = switch (way) {
       case USUAL -> "";
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
       case BY_ITS_MOVES -> ", found by how it moves and not confirmed by the keys";
-    }, all = search + several + partly + hardly + moves + far + last + noKey + back + list + map + older;
+    }, all = search + several + partly + hardly + moves + far + last + noKey + back + list + map + another + older;
     return all.isEmpty() ? "sure" : "to check" + all;
+  }
+
+  /** The other Ys said of this X, while no two searches said the one there is. */
+  private List<Integer> otherY() {
+    Player now = player;
+    if (now == null || taken.values().stream().filter(now::equals).count() > 1) return List.of();
+    return taken.values().stream().filter(said -> said.x() == now.x() && !said.equals(now)).map(said -> said.y().getAsInt()).distinct().sorted().toList();
   }
 
   /** Whether the cells said are one place in a map that is not the screen's: they are right, and no line of the screen reads them: see {@link #place}. */
@@ -373,6 +384,7 @@ final class KeysFollowed {
       doubts = now;
       olderY = keepsY;
       way = answer.way();
+      if (!keepsY && found.y().isPresent() && !isWeak(answer.doubts())) taken.put(frames, found);
     }
     answered(found);
   }
