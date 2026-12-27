@@ -27,6 +27,8 @@ import java.util.Arrays;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 
+import static com.fpetrola.oozx.speccy.devices.spec256.Lanes.inEveryPlane;
+
 
 /**
  * The colour of every pixel a game has, held as the eight planes of each address side by side in a
@@ -60,7 +62,6 @@ public final class Planes {
   private static final int SECOND = 5, THIRD = 2;
   /** Where the screen's bitmap ends in bank 5: the attributes come after. */
   private static final int SCREEN_BITMAP = 0x1800;
-  private static final long EVERY_PLANE = 0x0101010101010101L;
   private static final VarHandle EIGHT_BYTES = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
 
   /** The ROM and the eight banks, the ROM being number {@link #BANKS}. */
@@ -171,10 +172,6 @@ public final class Planes {
         if (takes) words[at] = machine;
       }
     }
-  }
-
-  private static long inEveryPlane(int value) {
-    return (value & 0xff) * EVERY_PLANE;
   }
 
   private static int litByAnyPlane(long word) {
