@@ -130,11 +130,13 @@ public class RzxPlayback {
     // The line stays down past the instruction an EI shadows, as the ULA's 32 T-states do:
     // dropped after one instruction, a frame that ended on an EI lost its interrupt (Head over
     // Heels, frame 904, and every frame after it one port read short or over).
-    state.setINTLine(true);
-    while (state.isPendingEI())
+    if (player.interruptRecorded()) {
+      state.setINTLine(true);
+      while (state.isPendingEI())
+        run(1);
       run(1);
-    run(1);
-    state.setINTLine(false);
+      state.setINTLine(false);
+    }
     frameIndex++;
     return true;
   }
