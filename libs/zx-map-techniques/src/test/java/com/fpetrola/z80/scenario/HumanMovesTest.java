@@ -22,6 +22,7 @@ import com.fpetrola.z80.method.Capture;
 import com.fpetrola.z80.method.Fact;
 import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.HumanMoves;
+import com.fpetrola.z80.method.techniques.HumanPlace;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -29,8 +30,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -40,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * he went, as human as he is, but four of them in a table one after the other.
  */
 class HumanMovesTest {
-  private static final int X = 0x9000, GUARDIAN = 0x9001, COUNTER = 0x9002, CHASERS = 0x9100, CHASER_SIZE = 4, CHASER_SLOTS = 4;
+  private static final int X = 0x9000, GUARDIAN = 0x9001, COUNTER = 0x9002, CHASERS = 0x9100, EVERY_TICK = 0x5C00, CHASER_SIZE = 4, CHASER_SLOTS = 4;
 
   @Test
   void onlyThePlaceAPersonWalksMovesLikeAPerson() {
@@ -91,10 +95,110 @@ class HumanMovesTest {
 
   @Test
   void aColumnKeptWithItsRowMovesAsTheColumn() {
-    int[] column = walked(10, 20, 0, 31, 0), row = walked(11, 2, 0, 6, 0), both = new int[8000];
-    for (int tick = 0; tick < both.length; tick++)
-      both[tick] = column[tick] + 32 * row[tick];
-    assertEquals(howUnpredictable(column), howUnpredictable(both));
+    // it goes up and down on its own as he walks
+    int[] column = walked(10, 20, 0, 31, 0), row = patrol(6, 3);
+    HumanPlace both = placeOf(X, places(tick -> new int[] {column[tick] + 32 * (row[tick] - 20)}));
+    assertEquals("column of a row and column", both.reading());
+    assertEquals(howUnpredictable(column), both.score(), 0.4);
+  }
+
+  @Test
+  void aRowKeptWithAColumnThatPatrolsMovesAsTheRow() {
+    int[] row = walked(12, 6, 0, 7, 0), column = patrol(6, 25);
+    assertEquals("row of a row and column", placeOf(X, places(tick -> new int[] {column[tick] - 20 + 32 * row[tick]})).reading());
+  }
+
+  @Test
+  void whatIsNoTwoInOneIsReadAsItIs() {
+    assertEquals("plain", placeOf(X, HumanMoves.places(played(walked(6, 20, 0, 27, 0)))).reading());
+  }
+
+  @Test
+  void aPointerToTheScreenMovesAsTheLineItPointsTo() {
+    int[] line = walked(13, 40, 0, 191, 0);
+    HumanPlace high = placeOf(X + 1, places(tick -> new int[] {(line[tick] & 56) << 2 | 5, 64 | line[tick] >> 3 & 24 | line[tick] & 7}));
+    assertEquals("line of a pointer to the screen", high.reading());
+    assertEquals(howUnpredictable(line), high.score(), 0.4);
+  }
+
+  @Test
+  void copiesOfOneAnotherHaveOneRank() {
+    int[] column = walked(14, 30, 0, 100, 0), other = walked(15, 30, 0, 100, 0);
+    List<HumanPlace> places = places(tick -> new int[] {column[tick], column[Math.max(0, tick - 7)] + 50, other[tick]});
+    assertEquals(placeOf(X, places).rank(), placeOf(X + 1, places).rank());
+    assertTrue(placeOf(X + 2, places).rank() != placeOf(X, places).rank(), "another person's moves are no copy");
+    assertEquals(Set.of(1, 2), Set.copyOf(places.stream().map(HumanPlace::rank).toList()));
+  }
+
+  @Test
+  void whatTakesValuesAtRandomIsNoWalk() {
+    Random random = new Random(16);
+    int[] noise = random.ints(8000, 0, 256).toArray();
+    assertTrue(howUnpredictable(noise) < 0.5, "never three steps alike in a row");
+    assertTrue(howUnpredictable(walked(17, 20, 0, 250, 0)) > HumanPlace.HUMAN);
+  }
+
+  @Test
+  void aRecordThatChangesRowsIsFollowedByItsLabel() {
+    // four records of six cells: label, two that never matter, the column, the row, a drawing; every so often two change rows
+    int[] column = walked(18, 40, 0, 240, 0), row = walked(19, 15, 0, 100, 0);
+    int[][] rows = new int[8000][24];
+    int[] order = {0, 1, 2, 3};
+    Random random = new Random(20);
+    for (int tick = 0; tick < rows.length; tick++) {
+      if (tick % 9 == 8) {
+        int one = random.nextInt(3), its = order[one];
+        order[one] = order[one + 1];
+        order[one + 1] = its;
+      }
+      for (int at = 0; at < order.length; at++) {
+        int who = order[at];
+        int[] record = who == 0 ? new int[] {0, 7, 9, column[tick], row[tick], tick / 3 % 4}
+            : new int[] {who, 7 + who, 9 + who, 100 + patrol(10 * who, 1)[tick % 200], 30 * who, 40 + tick / 5 % 4};
+        System.arraycopy(record, 0, rows[tick], at * 6, 6);
+      }
+    }
+    Timeline played = played(tick -> rows[tick]);
+    HumanPlace first = HumanMoves.places(played).get(0);
+    HumanPlace.InRecord where = assertInstanceOf(HumanPlace.InRecord.class, first.where());
+    assertEquals(List.of(X, 6, 4, 0), List.of(where.start(), where.length(), where.rows(), where.label()));
+    assertEquals(Set.of(3, 4), Set.of(where.offset(), where.y()));
+    int last = rows.length - 1;
+    IntUnaryOperator memory = address -> rows[last][address - X];
+    int its = where.address(memory);
+    assertEquals(where.offset() == 3 ? column[last] : row[last], memory.applyAsInt(its));
+    assertEquals(where.offset() == 3 ? row[last] : column[last], memory.applyAsInt(where.addressOfY(memory)));
+    assertEquals(HumanPlace.Where.NOWHERE, where.address(address -> 0), "with the label in every row, which one is it");
+    assertTrue(HumanMoves.byHowUnpredictable(played).keySet().stream().allMatch(cell -> cell >= X && cell < X + 24), "told by cells, the table's are as they are");
+  }
+
+  @Test
+  void aPlaceInACellIsAlwaysThere() {
+    assertEquals(X, placeOf(X, HumanMoves.places(theGame())).where().address(address -> 0));
+    assertEquals(List.of(), HumanMoves.places(null));
+    assertEquals(Map.of(), HumanMoves.byHowUnpredictable(null));
+  }
+
+  private static HumanPlace placeOf(int cell, List<HumanPlace> places) {
+    return places.stream().filter(place -> place.where().equals(new HumanPlace.Cell(cell))).findFirst().orElseThrow();
+  }
+
+  private static List<HumanPlace> places(IntFunction<int[]> cellsFromX) {
+    return HumanMoves.places(played(cellsFromX));
+  }
+
+  /** a game of 8000 ticks where these are the cells from X on. */
+  private static Timeline played(IntFunction<int[]> cellsFromX) {
+    int[] memory = new int[0x10000];
+    System.arraycopy(cellsFromX.apply(0), 0, memory, X, cellsFromX.apply(0).length);
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < 8000; tick++) {
+      int[] now = cellsFromX.apply(tick);
+      System.arraycopy(now, 0, memory, X, now.length);
+      memory[EVERY_TICK] = tick & 1;
+      builder.sample(0, tick, address -> memory[address]);
+    }
+    return builder.build();
   }
 
   private static double howUnpredictable(int[] values) {

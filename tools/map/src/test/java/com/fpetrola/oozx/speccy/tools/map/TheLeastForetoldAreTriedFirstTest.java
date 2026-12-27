@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Asked for, the cells whose moves are the least to be foretold are tried before the keys are followed; what they say is to check until the keys say it too. */
+/** Unless told not to, the cells whose moves are the least to be foretold are tried before the keys are followed; what they say is to check until the keys say it too. */
 class TheLeastForetoldAreTriedFirstTest {
   private static final String TO_CHECK = "to check, found by how it moves and not confirmed by the keys";
 
@@ -45,11 +45,11 @@ class TheLeastForetoldAreTriedFirstTest {
   }
 
   @Test
-  void theyAreNotUnlessAskedFor() {
-    assertFalse(KeysFollowed.unpredictableFirst(0));
-    System.setProperty(KeysFollowed.UNPREDICTABLE_FIRST, "true");
+  void theyAreUnlessToldNotTo() {
     assertTrue(KeysFollowed.unpredictableFirst(0));
     assertFalse(KeysFollowed.unpredictableFirst(3000), "only in the first search: the ones after are by the keys, and confirm it or not");
+    System.setProperty(KeysFollowed.UNPREDICTABLE_FIRST, "false");
+    assertFalse(KeysFollowed.unpredictableFirst(0));
   }
 
   @Test

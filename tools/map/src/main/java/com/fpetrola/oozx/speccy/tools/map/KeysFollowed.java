@@ -73,7 +73,7 @@ final class KeysFollowed {
 
   /** -Doozx.map.keys=old: the way before trying the cells, to compare. */
   static final String OLD = "oozx.map.keys";
-  /** -Doozx.map.unpredictable.first=true: the first search tries the {@link LeastForetold} before following the keys, and is over if one is the player. */
+  /** Unless -Doozx.map.unpredictable.first=false, the first search tries the {@link LeastForetold} before following the keys, and is over if one is the player. */
   static final String UNPREDICTABLE_FIRST = "oozx.map.unpredictable.first";
   /** By trial, the frames played before the first search, and the most of them looked at. */
   static final int FIRST = 3000, MOST = 15000;
@@ -319,7 +319,7 @@ final class KeysFollowed {
 
   /** Only in the first search: those after follow the keys, and say the same or something else. */
   static boolean unpredictableFirst(int lookedAt) {
-    return lookedAt == 0 && Boolean.getBoolean(UNPREDICTABLE_FIRST);
+    return lookedAt == 0 && !"false".equals(System.getProperty(UNPREDICTABLE_FIRST));
   }
 
   /** Null when none of them is the player. */

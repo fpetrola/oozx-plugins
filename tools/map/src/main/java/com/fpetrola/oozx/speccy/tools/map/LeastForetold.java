@@ -19,13 +19,13 @@ package com.fpetrola.oozx.speccy.tools.map;
 
 import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.HumanMoves;
+import com.fpetrola.z80.method.techniques.HumanPlace;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
-/** The cells to try first when the keys are not followed: those of the moves that are the least to be foretold ({@link HumanMoves#byHowUnpredictable}). */
+/** The cells to try first when the keys are not followed: those that move the most humanly ({@link HumanMoves#places}). */
 final class LeastForetold {
   /** how many different moves, and how many of the cells that move the same. */
   private static final int MOVES = 8, OF_EACH = 2;
@@ -33,14 +33,13 @@ final class LeastForetold {
   private LeastForetold() {
   }
 
-  /** Those as hard to foretell that change as many times are copies of one another, and count as one. */
+  /** Copies of one another have one rank. A byte of a record that goes from row to row is in no cell to be tried, and is left to the keys. */
   static int[] cells(Timeline played) {
-    Map<Move, List<Integer>> moves = new LinkedHashMap<>();
-    HumanMoves.byHowUnpredictable(played).forEach((cell, unpredictable) ->
-        moves.computeIfAbsent(new Move(unpredictable, played.changesOf(cell).length), move -> new ArrayList<>()).add(cell));
-    return moves.values().stream().limit(MOVES).flatMap(cells -> cells.stream().limit(OF_EACH)).mapToInt(Integer::intValue).toArray();
-  }
-
-  private record Move(double unpredictable, int changes) {
+    if (played == null)
+      return new int[0];
+    TreeMap<Integer, List<HumanPlace>> moves = HumanMoves.places(played).stream().filter(place -> place.rank() <= MOVES)
+        .collect(Collectors.groupingBy(HumanPlace::rank, TreeMap::new, Collectors.toList()));
+    return moves.values().stream().flatMap(same -> same.stream().map(HumanPlace::where).filter(HumanPlace.Cell.class::isInstance).limit(OF_EACH))
+        .mapToInt(where -> ((HumanPlace.Cell) where).address()).distinct().toArray();
   }
 }
