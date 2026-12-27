@@ -20,7 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fpetrola.oozx.api.GameFingerprint;
 import com.fpetrola.oozx.api.AdditionalDownload;
 import com.fpetrola.oozx.api.GameEntry;
-import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
+import com.fpetrola.oozx.games.SnapshotOnFile;
 import dev.plugdesk.app.Plugins;
 import com.fpetrola.oozx.api.GameSummary;
 import com.fpetrola.oozx.api.Screen;
@@ -92,7 +92,7 @@ public class CatalogueBuilder {
   }
 
   public static void build(Path directory, int howMany) throws Exception {
-    if (Plugins.found(SnapshotFormat.class).isEmpty()) throw new IllegalStateException(
+    if (Plugins.found(SnapshotOnFile.class).isEmpty()) throw new IllegalStateException(
         "Nothing here reads a snapshot, and its packed bytes would be written down as the game: put device-snapshots on the classpath.");
     Path catalogue = directory.resolve("catalogue.json");
     GameFingerprint.Index index = new GameFingerprint.Index();

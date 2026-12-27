@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.speccy.devices.spec256;
 
-import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
+import com.fpetrola.oozx.games.SnapshotOnFile;
 import com.fpetrola.oozx.games.GameData;
 import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.games.TheGame;
@@ -216,7 +216,7 @@ public class ColoursOfAGame {
       TheGame game = Shelf.create().of(file.getPath());
       Map<String, byte[]> its = own(game).stream().findFirst().map(ColoursSet::files).orElse(null);
       if (its == null) {
-        boolean snapshot = Plugins.found(SnapshotFormat.class).stream().anyMatch(format -> format.reads(file));
+        boolean snapshot = Plugins.found(SnapshotOnFile.class).stream().anyMatch(format -> format.reads(file));
         if (snapshot || file.length() != Planes.LENGTH) {
           TellsThePerson.that(snapshot ? "%s is a snapshot that carries no colours".formatted(file)
               : "%s is not a game's colours: they are %d bytes, and it is %d".formatted(file, Planes.LENGTH, file.length()));
