@@ -312,13 +312,13 @@ class PlanesTest {
 
   @Test
   void aPictureOnTheScreenThatFitsWhatTheMachineLightsStays() {
-    colours(SCREEN, 5, 5, 0, 0, 0, 0, 0, 0);
+    colours(SCREEN, 0x50, 0x50, 0, 0, 0, 0, 0, 0);
     Planes planes = Planes.of(file);
 
     planes.takeWhatTheMachineShows(ramWith(SCREEN, 0b11000000), 0);
 
-    assertEquals(5, planes.colourOf(SCREEN, 0));
-    assertEquals(5, planes.colourOf(SCREEN, 1));
+    assertEquals(0x50, planes.colourOf(SCREEN, 0));
+    assertEquals(0x50, planes.colourOf(SCREEN, 1));
   }
 
   @Test
@@ -334,11 +334,55 @@ class PlanesTest {
 
   @Test
   void aPictureOutsideTheScreenStaysWhateverTheMachineHas() {
-    colours(SOMEWHERE, 5, 5, 0, 0, 0, 0, 0, 0);
+    colours(SOMEWHERE, 0x5f, 0x5f, 0, 0, 0, 0, 0, 0);
     Planes planes = Planes.of(file);
 
     planes.takeWhatTheMachineShows(ramWith(SOMEWHERE, 0b00000001), 0);
 
-    assertEquals(5, planes.colourOf(SOMEWHERE, 0));
+    assertEquals(0x5f, planes.colourOf(SOMEWHERE, 0));
+    assertFalse(planes.noColoursOfItsOwnIn(2, 0), "only planes 5 and 7 tell it from no picture");
+  }
+
+  private static final int[] HIGH_AND_LOW = {0x00, 0x7f, 0x80, 0xff, 0x1a5, -1};
+
+  @Test
+  void writingOnePlaneLeavesTheOtherSevenAsTheyWere() {
+    Planes planes = Planes.of(file);
+    Memory[] eight = new Memory[Planes.PLANES];
+    for (int plane = 0; plane < eight.length; plane++) eight[plane] = planes.plane(plane, machineWith());
+    for (int written = 0; written < eight.length; written++) {
+      for (int value : HIGH_AND_LOW) {
+        for (int plane = 0; plane < eight.length; plane++) eight[plane].write(SOMEWHERE, 0x80 + plane);
+        eight[written].write(SOMEWHERE, value);
+        for (int plane = 0; plane < eight.length; plane++)
+          assertEquals(plane == written ? value & 0xff : 0x80 + plane, eight[plane].peek(SOMEWHERE), written + " written " + value + ", read " + plane);
+      }
+    }
+  }
+
+  @Test
+  void anyColoursAreSlicedIntoPlanesAndComeBackAsTheyCame() {
+    java.util.Random random = new java.util.Random(1);
+    byte[] rom = new byte[Planes.ROM_LENGTH], bank = new byte[Planes.BANK_LENGTH];
+    random.nextBytes(file);
+    random.nextBytes(rom);
+    random.nextBytes(bank);
+    Planes planes = new Planes();
+    planes.take(file, 6);
+    planes.takeTheBank(3, bank);
+    planes.takeTheRom(rom);
+
+    assertArrayEquals(file, planes.file(6));
+    assertArrayEquals(bank, planes.bankFile(3));
+    assertArrayEquals(rom, planes.romFile());
+    for (int plane = 0; plane < Planes.PLANES; plane++) {
+      Memory memory = planes.plane(plane, machineWith());
+      for (int address = Planes.RAM; address < 0xC000; address++) {
+        int sliced = 0;
+        for (int fromTheRight = 0; fromTheRight < 8; fromTheRight++)
+          sliced |= (file[(address - Planes.RAM) * 8 + fromTheRight] >> plane & 1) << fromTheRight;
+        assertEquals(sliced, memory.peek(address));
+      }
+    }
   }
 }

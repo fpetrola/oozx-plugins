@@ -20,13 +20,17 @@ package com.fpetrola.oozx.speccy.devices.spec256;
 import com.fpetrola.z80.memory.Memory;
 import com.google.inject.Singleton;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
+import java.util.Arrays;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 
 
 /**
- * The colour of every pixel a game has, held as eight memories the shape of the one the game runs
- * in.
+ * The colour of every pixel a game has, held as the eight planes of each address side by side in a
+ * long, byte <i>k</i> being plane <i>k</i>.
  * <p>
  * A file has the eight colours of an address side by side, the rightmost pixel first, and this is
  * the only place that order is known. Sliced the other way, bit <i>w</i> of plane <i>v</i> is bit
@@ -56,11 +60,13 @@ public final class Planes {
   private static final int SECOND = 5, THIRD = 2;
   /** Where the screen's bitmap ends in bank 5: the attributes come after. */
   private static final int SCREEN_BITMAP = 0x1800;
+  private static final long EVERY_PLANE = 0x0101010101010101L;
+  private static final VarHandle EIGHT_BYTES = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
 
-  /** Each plane's ROM and eight banks, the ROM being number {@link #BANKS}. */
-  private byte[][][] banks;
-  /** Each plane's four quarters as a processor sees them now: what a plane reads through. Never replaced, only refilled. */
-  private final byte[][][] quarters = new byte[PLANES][4][];
+  /** The ROM and the eight banks, the ROM being number {@link #BANKS}. */
+  private long[][] banks;
+  /** The four quarters as a processor sees them now: what a plane reads through. Never replaced, only refilled. */
+  private final long[][] quarters = new long[4][];
   private final boolean[] coloured = new boolean[BANKS];
   private boolean romColoured;
   private int paged;
@@ -123,8 +129,6 @@ public final class Planes {
     if (file.length != BANK_LENGTH) {
       throw new IllegalArgumentException("The colours of a bank are " + BANK_LENGTH + " bytes, and these are " + file.length);
     }
-    bytes();
-    for (byte[][] plane : banks) java.util.Arrays.fill(plane[bank], (byte) 0);
     slice(file, 0, bank);
     coloured[bank] = true;
   }
@@ -136,12 +140,12 @@ public final class Planes {
 
   /** Every bank no file brought colours for is no picture: eight planes all equal to the machine's bank. */
   public void theRestAsTheMachineHasIt(IntFunction<byte[]> ramOf) {
-    bytes();
     for (int bank = 0; bank < BANKS; bank++) {
       if (coloured[bank]) continue;
       byte[] ram = ramOf.apply(bank);
       if (ram == null) continue;
-      for (byte[][] plane : banks) System.arraycopy(ram, 0, plane[bank], 0, QUARTER);
+      long[] words = words(bank);
+      for (int at = 0; at < QUARTER; at++) words[at] = inEveryPlane(ram[at]);
     }
   }
 
@@ -154,38 +158,46 @@ public final class Planes {
    * moment, another screen - or where it has no picture at all, zero included.
    */
   public void takeWhatTheMachineShows(IntFunction<byte[]> ramOf, int top) {
-    byte[][][] planes = bytes();
     for (int bank : new int[]{SECOND, THIRD, top}) {
       if (bank == top && (top == SECOND || top == THIRD)) continue;
       byte[] ram = ramOf.apply(bank);
       if (ram == null) continue;
+      long[] words = words(bank);
       for (int at = 0; at < QUARTER; at++) {
-        byte first = planes[0][bank][at];
-        int any = 0;
-        boolean same = true;
-        for (int plane = 0; plane < PLANES; plane++) {
-          any |= planes[plane][bank][at];
-          same &= planes[plane][bank][at] == first;
-        }
+        long word = words[at], machine = inEveryPlane(ram[at]);
         boolean onTheScreen = bank == SECOND && at < SCREEN_BITMAP;
-        boolean takes = same ? first != ram[at] && (first != 0 || onTheScreen)
-            : onTheScreen && (ram[at] & 0xff) != (any & 0xff);
-        if (takes) for (int plane = 0; plane < PLANES; plane++) planes[plane][bank][at] = ram[at];
+        boolean takes = word == inEveryPlane((int) word) ? word != machine && (word != 0 || onTheScreen)
+            : onTheScreen && (ram[at] & 0xff) != litByAnyPlane(word);
+        if (takes) words[at] = machine;
       }
     }
   }
 
+  private static long inEveryPlane(int value) {
+    return (value & 0xff) * EVERY_PLANE;
+  }
+
+  private static int litByAnyPlane(long word) {
+    word |= word >>> 32;
+    word |= word >>> 16;
+    return (int) (word | word >>> 8) & 0xff;
+  }
+
+  /** The eight by eight bits of an address turned over: from a byte for each pixel to a byte for each plane, and back. */
+  private static long transposed(long bits) {
+    long swapped = (bits ^ bits >>> 7) & 0x00aa00aa00aa00aaL;
+    bits ^= swapped ^ swapped << 7;
+    swapped = (bits ^ bits >>> 14) & 0x0000cccc0000ccccL;
+    bits ^= swapped ^ swapped << 14;
+    swapped = (bits ^ bits >>> 28) & 0x00000000f0f0f0f0L;
+    return bits ^ swapped ^ swapped << 28;
+  }
+
   /** The eight colours of each address of a bank, as a file has them from where it says, cut the other way. */
   private void slice(byte[] file, int from, int bank) {
-    byte[][][] planes = bytes();
+    long[] words = words(bank);
     for (int offset = 0; offset < QUARTER; offset++) {
-      int at = from + offset * PLANES;
-      for (int fromTheRight = 0; fromTheRight < PLANES; fromTheRight++) {
-        int colour = file[at + fromTheRight] & 0xff;
-        for (int plane = 0; plane < PLANES; plane++) {
-          if ((colour & (1 << plane)) != 0) planes[plane][bank][offset] |= (byte) (1 << fromTheRight);
-        }
-      }
+      words[offset] = transposed((long) EIGHT_BYTES.get(file, from + offset * PLANES));
     }
   }
 
@@ -225,10 +237,9 @@ public final class Planes {
   /** And those of one bank of RAM: what {@link #takeTheBank} takes. */
   public byte[] bankFile(int bank) {
     byte[] file = new byte[BANK_LENGTH];
+    long[] words = words(bank);
     for (int offset = 0; offset < QUARTER; offset++) {
-      for (int fromTheRight = 0; fromTheRight < PLANES; fromTheRight++) {
-        file[offset * PLANES + fromTheRight] = (byte) colourIn(bank, offset, 7 - fromTheRight);
-      }
+      EIGHT_BYTES.set(file, offset * PLANES, transposed(words[offset]));
     }
     return file;
   }
@@ -240,15 +251,13 @@ public final class Planes {
 
   /** No colours at all, which is how much room this takes until a game brings some. */
   public void blank() {
-    banks = new byte[PLANES][BANKS + 1][QUARTER];
-    java.util.Arrays.fill(coloured, false);
+    banks = new long[BANKS + 1][QUARTER];
+    Arrays.fill(coloured, false);
     romColoured = false;
-    for (int plane = 0; plane < PLANES; plane++) {
-      quarters[plane][0] = banks[plane][BANKS];
-      quarters[plane][1] = banks[plane][SECOND];
-      quarters[plane][2] = banks[plane][THIRD];
-      quarters[plane][3] = banks[plane][paged];
-    }
+    quarters[0] = banks[BANKS];
+    quarters[1] = banks[SECOND];
+    quarters[2] = banks[THIRD];
+    quarters[3] = banks[paged];
   }
 
   int paged() {
@@ -259,8 +268,7 @@ public final class Planes {
   public boolean page(int bank) {
     if (bank == paged) return false;
     paged = bank;
-    bytes();
-    for (int plane = 0; plane < PLANES; plane++) quarters[plane][3] = banks[plane][bank];
+    quarters[3] = words(bank);
     return true;
   }
 
@@ -274,9 +282,9 @@ public final class Planes {
     return page(pagedBy.getAsInt());
   }
 
-  private byte[][][] bytes() {
+  private long[] words(int bank) {
     if (banks == null) blank();
-    return banks;
+    return banks[bank];
   }
 
   /** The bank at an address as a processor sees it now, the ROM being {@link #BANKS}. */
@@ -302,13 +310,8 @@ public final class Planes {
 
   /** The same, asked of a bank and where in it rather than of where a processor sees it. */
   public boolean noColoursOfItsOwnIn(int bank, int offset) {
-    byte[][][] planes = bytes();
-    byte first = planes[0][bank][offset];
-    if (first == 0) return false;
-    for (int plane = 1; plane < PLANES; plane++) {
-      if (planes[plane][bank][offset] != first) return false;
-    }
-    return true;
+    long word = words(bank)[offset];
+    return word != 0 && word == inEveryPlane((int) word);
   }
 
   /** The colour of one pixel of the byte at an address, the leftmost being the first. */
@@ -318,13 +321,7 @@ public final class Planes {
 
   /** The same, of a bank and where in it: the screen is the bank shown, wherever it is paged. */
   public int colourIn(int bank, int offset, int pixel) {
-    byte[][][] planes = bytes();
-    int bit = 1 << (7 - pixel);
-    int colour = 0;
-    for (int plane = 0; plane < PLANES; plane++) {
-      if ((planes[plane][bank][offset] & bit) != 0) colour |= 1 << plane;
-    }
-    return colour;
+    return (int) (transposed(words(bank)[offset]) >>> 8 * (7 - pixel)) & 0xff;
   }
 
   /**
@@ -336,19 +333,22 @@ public final class Planes {
    * equal planes would say. Above it, each quarter is the bank there now.
    */
   public Memory plane(int which, Memory machine) {
-    bytes();
-    byte[][] mine = quarters[which];
+    words(BANKS);
+    int shift = 8 * which;
     return new Memory() {
       public int read(int address, int fetching) {
         return fetching != 0 || (address < RAM && !romColoured) ? machine.peek(address) : peek(address);
       }
 
       public void write(int address, int value) {
-        if (address >= RAM) mine[address >> 14][address & (QUARTER - 1)] = (byte) value;
+        if (address < RAM) return;
+        long[] words = quarters[address >> 14];
+        int at = address & (QUARTER - 1);
+        words[at] = words[at] & ~(0xffL << shift) | (value & 0xffL) << shift;
       }
 
       public int peek(int address) {
-        return address < RAM && !romColoured ? machine.peek(address) : mine[address >> 14][address & (QUARTER - 1)] & 0xff;
+        return address < RAM && !romColoured ? machine.peek(address) : (int) (quarters[address >> 14][address & (QUARTER - 1)] >>> shift) & 0xff;
       }
 
       public void poke(int address, int value) {
