@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.mappings;
 
+import com.fpetrola.oozx.speccy.devices.MachineDesk;
 import com.fpetrola.oozx.EmulatorControl;
 import com.fpetrola.oozx.Speccy;
 import dev.plugdesk.app.Configuration;
@@ -130,7 +131,7 @@ public final class SzxSession implements Session {
     for (int at = 0; at < plugged.size(); at++) around.put("plugged." + at, plugged.get(at).getClass().getName());
     PokesTool pokes = pokes();
     if (pokes != null) keep(pokes.applied(window), around);
-    keep(Desk.theOne().equipmentOn(window), around);
+    keep(window.desk().equipmentOn(window), around);
     String text = around.entrySet().stream().map(line -> line.getKey() + "=" + line.getValue()).collect(Collectors.joining("\n"));
     return szx.write(window.machine(), Map.of(BLOCK, text.getBytes(StandardCharsets.UTF_8)), note -> { });
   }
@@ -227,7 +228,7 @@ public final class SzxSession implements Session {
     }
     PokesTool pokes = pokes();
     if (pokes != null) pokes.applied(window, appliedIn(around));
-    if (window instanceof JInternalFrame onto) clip(around, onto);
+    if (window instanceof JInternalFrame onto) clip(around, window.desk(), onto);
   }
 
   private PokesTool pokes() {
@@ -281,10 +282,10 @@ public final class SzxSession implements Session {
   }
 
   /** The same back, each kind this build still offers, in the same order so that a shared side is shared the same way. */
-  private static void clip(Map<String, String> around, JInternalFrame onto) {
+  private static void clip(Map<String, String> around, MachineDesk desk, JInternalFrame onto) {
     for (int at = 0; around.containsKey("equipment." + at + ".kind"); at++) {
       String key = "equipment." + at + ".";
-      MachineFrame window = Desk.theOne().equipment(around.get(key + "kind"));
+      MachineFrame window = desk.another(around.get(key + "kind")).orElse(null);
       if (window == null) continue;
       fold(window, key, around);
       window.setSize(Integer.parseInt(around.get(key + "width")), Integer.parseInt(around.get(key + "height")));
@@ -305,10 +306,10 @@ public final class SzxSession implements Session {
   }
 
   @Override
-  public JInternalFrame bringBack(Map<String, String> kept) {
+  public java.util.Optional<JInternalFrame> bringBack(Map<String, String> kept) {
     javax.swing.JComponent window = Desk.theOne().bringBack(kept);
     if (window instanceof AttachedFrame folding) fold(folding, "", kept);
-    return window instanceof JInternalFrame frame ? frame : null;
+    return window instanceof JInternalFrame frame ? java.util.Optional.of(frame) : java.util.Optional.empty();
   }
 
   private static void keepFolding(AttachedFrame window, String key, Map<String, String> around) {

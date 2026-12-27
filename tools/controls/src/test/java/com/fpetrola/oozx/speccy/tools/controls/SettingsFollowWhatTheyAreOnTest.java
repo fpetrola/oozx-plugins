@@ -77,4 +77,20 @@ class SettingsFollowWhatTheyAreOnTest {
     assertEquals(List.of(), machineCore.told,
         "the machine it came off should have been told nothing");
   }
+
+  @Test
+  void withNoEmulatorTheyOpenWithNoMachineToChoose() {
+    com.fpetrola.oozx.speccy.devices.Desk.isRunBy(null);
+    assertEquals(List.of(), offeredIn(new SettingsInternalFrame()).stream().filter(item -> item.startsWith("Spectrum")).toList());
+  }
+
+  private static List<String> offeredIn(java.awt.Container container) {
+    List<String> offered = new ArrayList<>();
+    for (java.awt.Component part : container.getComponents()) {
+      if (part instanceof javax.swing.JComboBox<?> box)
+        for (int i = 0; i < box.getItemCount(); i++) offered.add(String.valueOf(box.getItemAt(i)));
+      if (part instanceof java.awt.Container inside) offered.addAll(offeredIn(inside));
+    }
+    return offered;
+  }
 }

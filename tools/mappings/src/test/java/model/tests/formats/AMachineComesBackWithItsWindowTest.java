@@ -17,6 +17,7 @@
 
 package model.tests.formats;
 
+import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.api.KnowsTheGames;
 import dev.plugdesk.app.Configuration;
@@ -26,7 +27,6 @@ import com.fpetrola.oozx.config.Settings;
 import com.fpetrola.oozx.formats.CoreFields;
 import com.fpetrola.oozx.mappings.SzxSession;
 import com.fpetrola.oozx.snapshots.SzxFormat;
-import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
 import com.fpetrola.oozx.speccy.devices.Equipment;
 import com.fpetrola.oozx.speccy.config.OOZxConfiguration;
@@ -74,6 +74,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.fpetrola.oozx.speccy.desktop.DeskFromFiles;
 import com.fpetrola.oozx.speccy.desktop.ZXSpectrumDesktopApp;
 import com.fpetrola.oozx.speccy.peripherals.SpeccyEmulatorCore;
 import javax.swing.JInternalFrame;
@@ -165,19 +166,24 @@ class AMachineComesBackWithItsWindowTest {
    */
   static ZXSpectrumDesktopApp desk() throws Exception {
     ZXSpectrumDesktopApp[] made = new ZXSpectrumDesktopApp[1];
-    return onTheEventThread(() -> made[0] = new ZXSpectrumDesktopApp((file, model) -> {
+    return onTheEventThread(() -> made[0] = DeskFromFiles.making(file -> {
       Speccy speccy = machine();
       if (file != null && !file.isBlank()) Snapshots.of(speccy).load(file);
       SpeccyEmulatorCore core = new SpeccyEmulatorCore(speccy);
       speccy.control = core;
       return core;
-    }, session -> null));
+    }));
+  }
+
+  private static JInternalFrame shown(ZXSpectrumDesktopApp desk, Speccy speccy, String title) {
+    desk.show(speccy, title, null);
+    return desk.backToFront().getLast();
   }
 
   /** The 128K with its banks paged, on that desk, where {@link #kept()} puts it and paused with its file. */
   static JInternalFrame keptOn(ZXSpectrumDesktopApp desk) {
     Speccy speccy = banks();
-    JInternalFrame window = (JInternalFrame) desk.show(speccy, "banks", null);
+    JInternalFrame window = shown(desk, speccy, "banks");
     pausedWithItsFile(speccy);
     window.setBounds(40, 30, 520, 410);
     return window;
@@ -467,10 +473,10 @@ class AMachineComesBackWithItsWindowTest {
           new KnowsTheGames.Slice(1987, "Arcade: Platform", "ZX-Spectrum 48K"), true, false, false, true, false);
       List<Map<String, String>> kept = onTheEventThread(() -> {
         Desk.isRunBy(desk);
-        desk.equipment("ZX Printer").setCompact(false, 230);
-        ((GamesFrame) desk.window("Game Browser")).search(looking);
+        desk.another("ZX Printer").orElseThrow().setCompact(false, 230);
+        ((GamesFrame) desk.window("Game Browser").orElseThrow()).search(looking);
         JInternalFrame machine = keptOn(desk);
-        desk.equipment("SpecDrum").attachTo(machine, AttachedFrame.Dock.BOTTOM);
+        desk.another("SpecDrum").orElseThrow().attachTo(machine, AttachedFrame.Dock.BOTTOM);
         desk.place(new JInternalFrame("Loose"));
         SzxSession session = new SzxSession();
         return desk.backToFront().stream().map(session::keep).filter(inside -> !inside.isEmpty()).toList();
@@ -481,7 +487,7 @@ class AMachineComesBackWithItsWindowTest {
       List<JInternalFrame> back = onTheEventThread(() -> {
         Desk.isRunBy(another);
         SzxSession session = new SzxSession();
-        return kept.stream().map(session::bringBack).toList();
+        return kept.stream().map(inside -> session.bringBack(inside).orElseThrow()).toList();
       });
       MachineFrame printer = back.stream().filter(MachineFrame.class::isInstance).map(MachineFrame.class::cast).findFirst().orElseThrow();
       assertEquals("ZX Printer expanded to 230", another.nameOf(printer)
@@ -558,8 +564,8 @@ class AMachineComesBackWithItsWindowTest {
         banksScreen.getScreenSettings().apply(Map.of("scaler", "Sharp bilinear", "scanlines", "0.3", "border", "true"));
         banksScreen.setZoom(3);
         pokes.applied((EmulatorWindow) banks, List.of(lives()));
-        desk.equipment("SpecDrum").attachTo(banks, AttachedFrame.Dock.BOTTOM);
-        MachineFrame printer = desk.equipment("ZX Printer");
+        desk.another("SpecDrum").orElseThrow().attachTo(banks, AttachedFrame.Dock.BOTTOM);
+        MachineFrame printer = desk.another("ZX Printer").orElseThrow();
         printer.setCompact(false, 230);
         printer.attachTo(banks, AttachedFrame.Dock.BOTTOM);
 
@@ -573,14 +579,14 @@ class AMachineComesBackWithItsWindowTest {
         fortyEight.peripheralRegistry.allThatAre(MelodikPeripheral.class).get(0).register(7, 0x38);
         Tape.of(fortyEight).insert(Files.write(folder.resolve("jetpac.tap"), new byte[]{3, 0, 0, 1, 2, 2, 0, (byte) 0xff, 7}).toFile());
         Tape.of(fortyEight).setSelectedBlock(1);
-        JInternalFrame jetpac = (JInternalFrame) desk.show(fortyEight, "jetpac", null);
+        JInternalFrame jetpac = shown(desk, fortyEight, "jetpac");
         jetpac.setBounds(600, 40, 380, 300);
         ((SpeccyScreen) ((EmulatorWindow) jetpac).picture()).getScreenSettings().apply(Map.of("tv", "Aerial (RF)", "shade", "Green phosphor"));
-        MachineFrame mouse = desk.equipment("Kempston Mouse");
+        MachineFrame mouse = desk.another("Kempston Mouse").orElseThrow();
         mouse.setSize(300, 200);
         mouse.attachTo(jetpac, AttachedFrame.Dock.RIGHT);
 
-        GamesFrame games = (GamesFrame) desk.window("Game Browser");
+        GamesFrame games = (GamesFrame) desk.window("Game Browser").orElseThrow();
         games.search(new GamesFrame.Search("dizzy", "On this machine", "Most known",
             new KnowsTheGames.Slice(1987, "Arcade: Platform", "ZX-Spectrum 48K"), true, false, false, true, false));
         games.setBounds(100, 500, 640, 420);
@@ -593,11 +599,11 @@ class AMachineComesBackWithItsWindowTest {
         beta.drive(0).insert(Disk.openBuffer("game.trd", WhatIsPluggedInComesBackTest.trd(5)), false);
         beta.drive(0).disk.write(folder.resolve("game.trd").toFile());
         WhatIsPluggedInComesBackTest.plugged(pentagon, CovoxPeripheral.class).written(0xc0);
-        JInternalFrame big = (JInternalFrame) desk.show(pentagon, "pentagon", null);
+        JInternalFrame big = shown(desk, pentagon, "pentagon");
         big.setBounds(300, 200, 500, 400);
         big.setMaximum(true);
 
-        MachineFrame alone = desk.equipment("ZX Printer");
+        MachineFrame alone = desk.another("ZX Printer").orElseThrow();
         alone.setCompact(false, 180);
         alone.setBounds(1000, 600, 260, 300);
         return null;
