@@ -234,7 +234,6 @@ public class Disk {
     disk.cylinders = cylinders;
     disk.alloc();
     disk.wrprot = false;
-    disk.dirty = true;
     return disk;
   }
 
@@ -1350,16 +1349,21 @@ public class Disk {
 
   /** The image, in this disk's format, as bytes: what goes back into the file. */
   public byte[] toImage() throws IOException {
+    return toImage(type);
+  }
+
+  /** The same in another format's image, leaving the disk the format it is. */
+  public byte[] toImage(Type as) throws IOException {
     int savedTrack = track, savedI = i, savedCBpt = cBpt, savedClocks = clocks, savedFm = fm, savedWeak = weak;
     java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
     try {
       updateTracksMode();
-      switch (type) {
+      switch (as) {
         case IMG, MGT, OPD -> writeImgMgtOpd(out);
         case TRD -> writeTrd(out);
         case SCL -> writeScl(out);
         case D40, D80 -> writeD40D80(out);
-        default -> throw new DiskException("cannot write a " + type + " image yet");
+        default -> throw new DiskException("cannot write a " + as + " image yet");
       }
     } finally {
       track = savedTrack;
@@ -1379,6 +1383,10 @@ public class Disk {
     Files.write(file.toPath(), toImage());
     filename = file.getPath();
     dirty = false;
+  }
+
+  public String name() {
+    return filename == null ? "blank disk" : new File(filename).getName();
   }
 
   /** Whether there is anything on it: a blank disk has no data at all. */

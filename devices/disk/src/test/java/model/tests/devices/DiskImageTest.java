@@ -16,7 +16,11 @@
  */
 package model.tests.devices;
 
+import com.fpetrola.oozx.Speccy;
+import com.fpetrola.oozx.speccy.devices.disk.Beta128Peripheral;
 import com.fpetrola.oozx.speccy.devices.disk.Disk;
+import com.fpetrola.oozx.speccy.devices.disk.DiskInterface;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -68,6 +72,22 @@ class DiskImageTest {
   void aBlankDiskHasNoSectorsUntilItIsFormatted() throws Exception {
     Disk blank = Disk.blank(2, 80, Disk.Density.DD, Disk.Type.MGT);
     assertThrows(Exception.class, blank::toImage, "an unformatted disk has no sectors to write as MGT");
+  }
+
+  @Test
+  void onlyADiskWrittenOnAndNotSavedWouldBeLost() throws Exception {
+    Speccy speccy = Speccy.create();
+    speccy.init();
+    DiskInterface beta = (DiskInterface) speccy.peripheralRegistry.find(Beta128Peripheral.class);
+    assertEquals(List.of(), List.copyOf(beta.unsaved().values()));
+    beta.insertBlank(0);
+    assertEquals(List.of(), List.copyOf(beta.unsaved().values()), "nobody wrote on the blank");
+    beta.drive(0).disk.dirty = true;
+    assertEquals(List.of("disk 1: blank disk"), List.copyOf(beta.unsaved().values()));
+    assertEquals(List.of("disk 1: blank disk"), List.copyOf(beta.unsaved(0).values()));
+    assertEquals(List.of(), List.copyOf(beta.unsaved(1).values()));
+    beta.eject(0);
+    assertEquals(List.of(), List.copyOf(beta.unsaved().values()));
   }
 
   @Test

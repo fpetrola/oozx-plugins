@@ -73,9 +73,10 @@ public class DriveBayFrame<P extends Peripheral & Pluggable & DiskInterface> ext
     bays.setOpaque(false);
     for (int i = 0; i < slots.length; i++) {
       int which = i;
-      slots[i] = new MediaSlot("disk " + (i + 1), "floppy.svg", disks, file -> insert(which, file), () -> eject(which))
+      slots[i] = new MediaSlot("disk " + (i + 1), "floppy.svg", disks, file -> unlessKept(which, () -> insert(which, file)),
+          () -> unlessKept(which, () -> eject(which)))
           .withLed("Lit while drive " + (i + 1) + " is turning")
-          .withNew(() -> insertBlank(which))
+          .withNew(() -> unlessKept(which, () -> insertBlank(which)))
           .withSave(file -> save(which, file))
           .withFlip(over -> onEmulator(d -> d.drive(which).flip(over)))
           .withWriteProtect(on -> onEmulator(d -> d.drive(which).writeProtect(on)));
@@ -174,16 +175,12 @@ public class DriveBayFrame<P extends Peripheral & Pluggable & DiskInterface> ext
     for (int i = 0; i < slots.length; i++) {
       Fdd drive = plugged.drive(i);
       slots[i].led(drive.motoron);
-      slots[i].show(drive.loaded ? nameOf(drive.disk) : null);
+      slots[i].show(drive.loaded ? drive.disk.name() : null);
       slots[i].showFlipped(drive.upsidedown);
       slots[i].showProtected(drive.wrprot);
       heads[i].setText("Drive " + (i + 1) + ": " + (drive.loaded
           ? "track " + drive.cylinder() + (drive.disk.dirty ? ", changed since it was saved" : "") : "empty"));
     }
-  }
-
-  private static String nameOf(Disk disk) {
-    return disk.filename == null ? "blank disk" : new File(disk.filename).getName();
   }
 
   @Override
@@ -194,5 +191,10 @@ public class DriveBayFrame<P extends Peripheral & Pluggable & DiskInterface> ext
   @Override
   protected String attachTip() {
     return "Clip this onto the machine's window, which is what plugs the " + name + " in";
+  }
+
+  private void unlessKept(int which, Runnable replacing) {
+    DiskInterface plugged = device();
+    if (plugged == null || Desk.theOne().discards(this, plugged.unsaved(which).values())) replacing.run();
   }
 }

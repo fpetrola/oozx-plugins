@@ -20,6 +20,9 @@ package com.fpetrola.oozx.mappings;
 import com.fpetrola.oozx.EmulatorControl;
 import com.fpetrola.oozx.Speccy;
 import dev.plugdesk.app.Configuration;
+import dev.plugdesk.app.Plugins;
+import com.fpetrola.oozx.formats.Mapping;
+import com.fpetrola.oozx.speccy.peripherals.Peripheral;
 import com.fpetrola.oozx.config.Settings;
 import com.fpetrola.oozx.formats.SnapshotFile;
 import com.fpetrola.oozx.snapshots.SzxFormat;
@@ -86,6 +89,17 @@ public final class SzxSession implements Session {
   @Override
   public String extension() {
     return "szx";
+  }
+
+  /** A disk or a cartridge goes inside the file, if its board is on the machine to be walked and an image can hold it. */
+  @Override
+  public List<String> loses(Speccy machine) {
+    Map<Object, String> lost = machine.unsaved();
+    List<Peripheral> walked = machine.peripheralRegistry.allThatAre(Peripheral.class).stream()
+        .filter(device -> machine.peripheralRegistry.isActive(device.getClass())).toList();
+    Plugins.found(Mapping.class).stream().filter(mapping -> mapping.format() == SzxFormat.class)
+        .forEach(mapping -> walked.stream().flatMap(mapping.bindings()::keptMedia).forEach(lost::remove));
+    return List.copyOf(lost.values());
   }
 
   @Override

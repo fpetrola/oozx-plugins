@@ -167,7 +167,8 @@ public class IdeChannel {
           out.write(data);
         }
       }
-      changed.clear();
+      close();
+      open(into);
     }
   }
 

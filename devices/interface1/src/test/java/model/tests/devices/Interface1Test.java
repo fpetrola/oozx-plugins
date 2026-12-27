@@ -199,6 +199,7 @@ class Interface1Test extends MachineTest {
     interface1.setMicrodriveSectors(10);
     interface1.insertBlank(0);
     assertEquals(10, interface1.sectors(0));
+    assertEquals(List.of(), List.copyOf(interface1.unsaved().values()), "nobody wrote on the blank");
     motorOne(speccy);
     assertEquals(0x06, in(speccy, CONTROL) & 0x06, "an unformatted block has no sync marks");
 
@@ -215,6 +216,8 @@ class Interface1Test extends MachineTest {
     while ((in(speccy, CONTROL) & 0x06) != 0 && reads < 40) reads++;
     assertTrue(reads < 40, "round the loop, the first block never showed its sync marks");
 
+    assertEquals(List.of("microdrive 1: blank cartridge"), List.copyOf(interface1.unsaved().values()));
+    assertEquals(List.of(), List.copyOf(interface1.unsaved(1).values()));
     interface1.writeProtect(0, true);
     File saved = File.createTempFile("if1", ".mdr");
     saved.deleteOnExit();
@@ -223,8 +226,25 @@ class Interface1Test extends MachineTest {
     assertEquals(10 * 543 + 1, image.length);
     assertSame(header, 0, Arrays.copyOf(image, 15), "the header did not reach the tape");
     assertEquals(1, image[image.length - 1], "the write-protect byte");
+    assertEquals(List.of(), List.copyOf(interface1.unsaved().values()), "saved");
     interface1.eject(0);
     interface1.insert(0, saved);
+    assertEquals(List.of(), List.copyOf(interface1.unsaved().values()));
+    interface1.writeProtect(0, false);
+    assertEquals(List.of(), List.copyOf(interface1.unsaved().values()), "only its tab moved");
+    interface1.writeProtect(0, true);
+    byte[] protectedBlank = new byte[10 * 543 + 1];
+    Arrays.fill(protectedBlank, (byte) 0xff);
+    protectedBlank[10 * 543] = 1;
+    interface1.drive(1).insert("a protected blank a session kept", protectedBlank);
+    assertEquals(List.of(), List.copyOf(interface1.unsaved().values()), "protected, and nobody wrote on it");
+    byte[] blank = new byte[10 * 543 + 1];
+    Arrays.fill(blank, 0, blank.length - 1, (byte) 0xff);
+    interface1.drive(1).insert("the cartridge a session kept", blank);
+    assertEquals(List.of(), List.copyOf(interface1.unsaved().values()), "a blank that came back from a session is still a blank");
+    interface1.drive(1).insert("the cartridge a session kept", image);
+    assertEquals(List.of("microdrive 2: blank cartridge"), List.copyOf(interface1.unsaved().values()));
+    interface1.eject(1);
     assertTrue(interface1.writeProtected(0));
     motorOne(speccy);
     assertEquals(0, in(speccy, CONTROL) & 0x01, "protected reads back on bit 0");

@@ -18,6 +18,10 @@
 package model.tests.formats;
 
 import com.fpetrola.oozx.Speccy;
+import com.fpetrola.oozx.mappings.SzxSession;
+import com.fpetrola.oozx.formats.Bindings;
+import com.fpetrola.oozx.formats.Mapping;
+import dev.plugdesk.app.Plugins;
 import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.snapshots.SzxFormat;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
@@ -76,6 +80,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -87,6 +92,72 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * block reads as its tests say.
  */
 class WhatIsPluggedInComesBackTest {
+
+  /** What a session loses of what was written: not a disk or a cartridge of a board on the machine, which go inside. */
+  @Test
+  void onlyWhatDoesNotGoInsideTheFileIsLost() throws Exception {
+    SzxSession session = new SzxSession();
+    Speccy speccy = AMachineComesBackWithItsWindowTest.machine();
+    Interface1Peripheral interface1 = plugged(speccy, Interface1Peripheral.class);
+    interface1.insertBlank(0);
+    interface1.drive(0).insert("a cartridge a session kept", new byte[10 * 543 + 1]);
+    OpusPeripheral opus = plugged(speccy, OpusPeripheral.class);
+    Disk written = Disk.openBuffer("written.opd", pattern(43, 40 * 18 * 256));
+    written.filename = null;
+    written.dirty = true;
+    opus.drive(0).insert(written, false);
+    assertEquals(2, speccy.unsaved().size(), speccy.unsaved().toString());
+    assertEquals(List.of(), session.loses(speccy));
+
+    opus.plugIn(false);
+    speccy.peripheralRegistry.update();
+    assertEquals(List.of("disk 1: blank disk"), session.loses(speccy), "a board taken off is not walked into the file");
+
+    Bindings bindings = Plugins.found(Mapping.class).stream().filter(mapping -> mapping.format() == SzxFormat.class)
+        .map(Mapping::bindings).reduce(Bindings.of(), Bindings::and);
+    for (Class<? extends Peripheral> ide : List.of(DivIdePeripheral.class, DivMmcPeripheral.class, ZxataspPeripheral.class,
+        ZxcfPeripheral.class, ZxmmcPeripheral.class, SimpleIdePeripheral.class)) {
+      assertEquals(0, bindings.keptMedia(speccy.peripheralRegistry.find(ide)).count(), ide.getSimpleName());
+    }
+  }
+
+  @Test
+  void aDiskNoImageCanHoldIsLostAlthoughItsBoardIsCarried() throws Exception {
+    Speccy speccy = AMachineComesBackWithItsWindowTest.machine();
+    OpusPeripheral opus = plugged(speccy, OpusPeripheral.class);
+    opus.insertBlank(0);
+    opus.drive(0).disk.dirty = true;
+    Disk written = Disk.openBuffer("written.opd", pattern(43, 40 * 18 * 256));
+    written.dirty = true;
+    opus.drive(1).insert(written, false);
+    assertEquals(List.of("disk 1: blank disk"), new SzxSession().loses(speccy), "unformatted: no image holds it");
+  }
+
+  /** An SCL holds only the files of a disk; written on, it has to keep what is outside them too. */
+  @Test
+  void anSclWrittenOnIsKeptWhole() throws Exception {
+    Speccy kept = AMachineComesBackWithItsWindowTest.machine();
+    kept.machine.select(kept.machine.model(Pentagon.class));
+    byte[] image = trd(43);
+    image[13] = 1;
+    image[14] = 0;
+    image[15] = 1;
+    image[8 * 256] = 0;
+    image[8 * 256 + 228] = 1;
+    Disk written = Disk.openBuffer("written.trd", image);
+    written.type = Disk.Type.SCL;
+    written.filename = null;
+    written.dirty = true;
+    ((Beta128Peripheral) kept.peripheralRegistry.find(Beta128Peripheral.class)).drive(0).insert(written, false);
+    byte[] file = new SzxFormat().write(kept, note -> { });
+
+    Speccy opened = AMachineComesBackWithItsWindowTest.machine();
+    new SzxFormat().read(file, opened, note -> { });
+    Fdd back = ((Beta128Peripheral) opened.peripheralRegistry.find(Beta128Peripheral.class)).drive(0);
+    written.type = Disk.Type.TRD;
+    assertTrue(back.loaded, "it came back");
+    assertArrayEquals(written.toImage(), back.disk.toImage());
+  }
 
   @Test
   void theZxataspWithItsBanksAndItsEightTwoFiveFive() throws Exception {

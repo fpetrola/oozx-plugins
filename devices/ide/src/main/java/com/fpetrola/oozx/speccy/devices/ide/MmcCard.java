@@ -109,6 +109,9 @@ public class MmcCard implements MassStorage {
         out.write(sector.getValue());
       }
     }
+    file.close();
+    file = new RandomAccessFile(into, "r");
+    filename = into.getPath();
     changed.clear();
   }
 

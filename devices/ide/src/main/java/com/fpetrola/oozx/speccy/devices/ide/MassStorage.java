@@ -29,6 +29,10 @@ public interface MassStorage {
 
   String filename();
 
+  default String name() {
+    return new File(filename()).getName();
+  }
+
   boolean dirty();
 
   long sectors();
