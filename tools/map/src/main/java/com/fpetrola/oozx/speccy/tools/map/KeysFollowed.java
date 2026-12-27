@@ -21,6 +21,8 @@ import com.fpetrola.oozx.rzx.RzxRecorder;
 import com.fpetrola.z80.analysis.KeyTrace;
 import com.fpetrola.z80.analysis.KeyedTrace;
 import com.fpetrola.z80.analysis.PlayerByTrial;
+import com.fpetrola.z80.analysis.RecordCells;
+import com.fpetrola.z80.analysis.RecordCells.Labelled;
 import com.fpetrola.z80.analysis.Trials;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.method.Blackboard;
@@ -29,6 +31,8 @@ import com.fpetrola.z80.method.DrawnAt;
 import com.fpetrola.z80.method.techniques.PlaceInAMap;
 import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.HumanMoves;
+import com.fpetrola.z80.method.techniques.HumanPlace;
+import com.fpetrola.z80.method.techniques.HumanPlace.InRecord;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import com.fpetrola.z80.method.techniques.PlayerByKeys;
 
@@ -51,7 +55,8 @@ import java.util.function.Supplier;
  */
 final class KeysFollowed {
   /**
-   * The cells the keys say keep the player: the X always, and the Y when some row is drawn enough with it.
+   * The cells the keys say keep the player: the X always, and the Y when some row is drawn enough with it. By trial they may be
+   * bytes of a record that goes from row to row: see {@link #records}.
    *
    * @param y empty when the keys say the X alone
    */
@@ -106,6 +111,7 @@ final class KeysFollowed {
   private volatile PlayerByTrial.Way way = PlayerByTrial.Way.USUAL;
   private volatile DrawnAt across = DrawnAt.UNKNOWN, down = DrawnAt.UNKNOWN;
   private volatile PlaceInAMap place;
+  private final RecordCells records = new RecordCells();
   private volatile String doing = "", said = "";
 
   /** The old way. */
@@ -199,8 +205,13 @@ final class KeysFollowed {
     return down;
   }
 
-  private static String hex(List<Integer> cells) {
-    return String.join(" ", cells.stream().map(cell -> String.format("%04X", cell)).toList());
+  private String hex(List<Integer> cells) {
+    return String.join(" ", cells.stream().map(records::name).toList());
+  }
+
+  /** What the cells of the player are that are none of the memory. */
+  RecordCells records() {
+    return records;
   }
 
   /** The last answer; null while there is none. */
@@ -327,11 +338,11 @@ final class KeysFollowed {
     doing = "looking at how the cells move";
     int[] cells;
     try {
-      cells = LeastForetold.cells(played.get());
+      cells = LeastForetold.cells(played.get(), records);
     } catch (OutOfMemoryError tooLong) {
       return null;
     }
-    return PlayerByTrial.ofThese(cells, recording, followed, this::goesOn, what -> doing = what);
+    return PlayerByTrial.ofThese(cells, records, recording, followed, this::goesOn, what -> doing = what);
   }
 
   private boolean goesOn() {
@@ -362,6 +373,10 @@ final class KeysFollowed {
    * had, and another X counts only when it comes with its own, or when how the cells move chose it and not the one before.
    */
   void answered(PlayerByTrial.Answer answer, int frames) {
+    taken(inItsRecord(answer), frames);
+  }
+
+  private void taken(PlayerByTrial.Answer answer, int frames) {
     Player before = player;
     if (before != null && answer.y().isPresent()
         && (before.x() == answer.x().getAsInt() ? before.y().isPresent() && isWeak(answer.doubts()) && !isWeak(doubts)
@@ -403,6 +418,67 @@ final class KeysFollowed {
       if (!keepsY && found.y().isPresent() && !isWeak(answer.doubts())) taken.put(frames, found);
     }
     answered(found);
+  }
+
+  /** The records of the tables there are that go from row to row and move as a person does, by the game played so far. */
+  private static List<InRecord> recordsIn(Timeline game) {
+    return HumanMoves.places(game).stream().filter(HumanPlace::human).map(HumanPlace::where).filter(InRecord.class::isInstance).map(InRecord.class::cast).toList();
+  }
+
+  /**
+   * The answer as it is, but for a cell of a table whose records go from row to row: then the player is the record that was in
+   * that row, and its cells are the bytes of it wherever it goes; those of other rows that passed are the same one. As more is
+   * played a table is better known, or there turns out to be one: the player there was, and those said before, are told by it too.
+   */
+  private PlayerByTrial.Answer inItsRecord(PlayerByTrial.Answer answer) {
+    Timeline game;
+    List<InRecord> now;
+    try {
+      game = played.get();
+      now = recordsIn(game);
+    } catch (OutOfMemoryError tooLong) {
+      return answer;
+    }
+    for (Labelled before : records.records())
+      now.stream().map(LeastForetold::labelled).distinct().filter(record -> CellsFollowed.isTheSame(game, before, record)).findFirst().ifPresent(record -> records.knownBetter(before, record));
+    if (player != null)
+      player = inItsRecord(player, game, now);
+    taken.replaceAll((frames, said) -> inItsRecord(said, game, now));
+    if (answer.x().isEmpty() || answer.doubts().contains(PlayerByTrial.Doubt.OWN_MAP))
+      return answer;
+    Player its = inItsRecord(new Player(answer.x().getAsInt(), answer.y()), game, now);
+    if (!RecordCells.isOne(its.x()))
+      return answer;
+    Labelled record = records.record(its.x());
+    return new PlayerByTrial.Answer(OptionalInt.of(its.x()), its.y(), answer.across(), answer.down(), answer.pass(), answer.note(),
+        answer.passed().stream().map(cell -> inRecord(record, cell)).distinct().toList(), answer.doubts(), answer.way(), answer.place());
+  }
+
+  private Player inItsRecord(Player one, Timeline game, List<InRecord> now) {
+    Labelled record = RecordCells.isOne(one.x()) ? records.record(one.x()) : recordOf(one.x(), game, now);
+    return record == null || inAMapOfItsOwn() && one.equals(player) ? one
+        : new Player(inRecord(record, one.x()), one.y().isEmpty() ? one.y() : OptionalInt.of(inRecord(record, one.y().getAsInt())));
+  }
+
+  private int inRecord(Labelled record, int cell) {
+    return record.goesOver(cell) ? records.cellOf(record, record.offsetOf(cell)) : cell;
+  }
+
+  /** The one that was the most in the row of that X; null when there is none. */
+  private static Labelled recordOf(int x, Timeline game, List<InRecord> now) {
+    Labelled best = null;
+    int most = 0;
+    for (InRecord its : now) {
+      Labelled record = LeastForetold.labelled(its);
+      if (record.goesOver(x) && record.offsetOf(x) == its.offset()) {
+        int there = CellsFollowed.ticksIn(game, record, x);
+        if (there > most) {
+          best = record;
+          most = there;
+        }
+      }
+    }
+    return best;
   }
 
   /** Those of a Y that did not pass: it is left for the next one said of the same X, and takes the place of none that passed. */

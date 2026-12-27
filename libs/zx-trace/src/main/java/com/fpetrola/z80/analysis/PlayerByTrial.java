@@ -128,6 +128,7 @@ public final class PlayerByTrial {
   private final int frames;
   private final BooleanSupplier goOn;
   private final Consumer<String> doing;
+  private RecordCells records = new RecordCells();
   private final Watcher watcher;
   private final Supplier<Set<Integer>> asAPerson;
   private Set<Integer> people;
@@ -171,10 +172,13 @@ public final class PlayerByTrial {
   /**
    * Those cells alone, without following the keys to any: it takes much less, and nothing says yet that a key moves them. Null
    * when what comes of them is not {@link #isEnough enough}.
+   *
+   * @param records of those cells that are a byte of a record
    */
-  public static Found ofThese(int[] cells, RzxFile recording, int frames, BooleanSupplier goOn, Consumer<String> doing) {
+  public static Found ofThese(int[] cells, RecordCells records, RzxFile recording, int frames, BooleanSupplier goOn, Consumer<String> doing) {
     PlayerByTrial search = new PlayerByTrial(recording, frames, Set::of, goOn, doing, new Watcher() {
     });
+    search.records = records;
     Found found = search.withAY(search.these(cells));
     return isEnough(found.answer()) ? found : null;
   }
@@ -200,7 +204,7 @@ public final class PlayerByTrial {
   private Found withAY(Found found) {
     if (found.answer().x().isEmpty() || found.answer().y().isPresent())
       return found;
-    CellTrials.Pass near = CellTrials.near(recording, start, frames, found.answer().x().getAsInt(), found.trials().cellsTried(), MOMENTS, goOn, what -> doing.accept("the Y, " + what));
+    CellTrials.Pass near = CellTrials.near(recording, start, frames, found.answer().x().getAsInt(), found.trials().cellsTried(), MOMENTS, records, goOn, what -> doing.accept("the Y, " + what));
     watcher.tried(found.answer().way(), Trials.NEAR, near.cells().size(), near);
     found.trials().tried(near);
     return new Found(found.trials().choose(moving()), found.trials());
@@ -289,7 +293,7 @@ public final class PlayerByTrial {
 
   private void make(int pass, int[] cells, int moments) {
     if (cells.length > 0) {
-      CellTrials.Pass tried = CellTrials.of(recording, start, frames, cells, this.cells.stream().mapToInt(KeyedCell::address).toArray(), moments, goOn, what -> doing.accept("pass " + pass + way.told + ", " + what));
+      CellTrials.Pass tried = CellTrials.of(recording, start, frames, cells, this.cells.stream().mapToInt(KeyedCell::address).toArray(), moments, records, goOn, what -> doing.accept("pass " + pass + way.told + ", " + what));
       passes.put(pass, tried);
       watcher.tried(way, pass, this.cells.size(), tried);
     }

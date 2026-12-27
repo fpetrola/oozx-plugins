@@ -17,10 +17,10 @@
 
 package com.fpetrola.oozx.speccy.tools.map;
 
-import com.fpetrola.oozx.games.TheGame;
-import java.util.Optional;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.rzx.RzxRecorder;
+import com.fpetrola.oozx.games.TheGame;
+import java.util.Optional;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -28,6 +28,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.colour.ColouredBoxes;
@@ -106,6 +108,8 @@ final class LiveMap {
   private boolean due;
   private volatile LeapMap leaps;
   private volatile PlayerPosition.Kept kept;
+  /** What the cells of {@link #kept} are, as the player's may not be of the memory but of a record that goes from row to row. */
+  private volatile CellsFollowed follows;
   /** The answer the map by leaps is made from, leap after leap. */
   private final HeldAnswer held = new HeldAnswer();
   private volatile String leapsTold = "";
@@ -160,15 +164,18 @@ final class LiveMap {
     byte[] screen = Screens.of(machine.memory::peek);
     mapper.frame(screen, inputs.frame());
     PlayerPosition.Kept where = kept;
-    if (where != null) {
-      int[] box = where.boxIn(address -> machine.memory.peek(address));
+    CellsFollowed by = follows;
+    // while the record of the player is not to be found there is no place
+    IntUnaryOperator memory = where == null ? null : by.in(address -> machine.memory.peek(address));
+    if (memory != null) {
+      int[] box = where.boxIn(memory);
       int[] cells = roomHeldIn;
       // as the map numbers its rooms: the first cell the low byte
       long room = cells.length == 0 ? -1 : 0;
       for (int cell = 0; cell < cells.length; cell++)
-        room |= (long) (machine.memory.peek(cells[cell]) & 0xff) << 8 * cell;
+        room |= (long) (memory.applyAsInt(cells[cell]) & 0xff) << 8 * cell;
       synchronized (told) {
-        if (!stopped && where == kept && cells == roomHeldIn) // not where the cells just left say
+        if (!stopped && where == kept && by == follows && cells == roomHeldIn) // not where the cells just left say
           Sighting.at(now, box[0] * 8, box[2], box[1] * 8, box[3], room);
       }
     }
@@ -276,12 +283,13 @@ final class LiveMap {
     synchronized (trying) {
       KeysFollowed.Player byKeys = keys.player();
       Timeline timeline = !keys.byTrial() || byKeys == null || byKeys.y().isEmpty() ? null : clocks.build();
-      PlayerAndRoom byTrial = timeline == null || timeline.ticks() < 2 ? null : byTrial(timeline, byKeys);
+      CellsFollowed cells = timeline == null || timeline.ticks() < 2 ? null : CellsFollowed.of(timeline, byKeys, keys.records());
+      PlayerAndRoom byTrial = cells == null ? null : byTrial(cells, byKeys);
       if (byTrial == null || leftToTheScreen(keys, shownByTheScreen)) {
         readByTrial = false;
         return false;
       }
-      made(timeline, byTrial, () -> BY_TRIAL + ", " + keys.sureness(), true, certainty(byKeys));
+      made(cells, byTrial, () -> BY_TRIAL + ", " + keys.sureness(), true, certainty(byKeys));
       return true;
     }
   }
@@ -319,30 +327,41 @@ final class LiveMap {
       leapsTold = "the player is not found yet in the " + timeline.ticks() + " ticks played";
       return;
     }
-    made(timeline, chosen, () -> chosen != heldChosen ? "the colours"
+    made(CellsFollowed.asTheyAre(timeline), chosen, () -> chosen != heldChosen ? "the colours"
         : chosen == byTheScreen || keys.byTrial() ? byTheScreen(keys, chosen.kept().xCell(), keys.finished(), unreadable.isEmpty()) : chosen == found ? "the keys" : foundBy, false, certainty(chosen));
     held.made(chosen);
   }
 
   /** The map of an answer takes the place of the one there was; but the screen's, that takes long to tell, not that of one found by trial meanwhile. */
-  private void made(Timeline timeline, PlayerAndRoom chosen, Supplier<String> by, boolean byTrial, Certainty certainty) {
-    LeapMap map = new LeapMap(timeline, chosen.kept(), chosen.room());
+  private void made(CellsFollowed cells, PlayerAndRoom chosen, Supplier<String> by, boolean byTrial, Certainty certainty) {
+    LeapMap map = new LeapMap(cells.timeline(), chosen.kept(), chosen.room());
     while (map.advance()) {
     }
     synchronized (told) {
       if (!byTrial && readByTrial && !leftToTheScreen(keys, shownByTheScreen)) return;
       readByTrial = byTrial;
       foundBy = by.get();
+      boolean same = kept != null && isTheSamePlace(follows, kept, cells, chosen.kept());
+      follows = cells;
       kept = chosen.kept();
       roomHeldIn = chosen.room().clone();
-      roomCells = Arrays.stream(chosen.room()).mapToObj(cell -> String.format("%04X", cell)).toList().toString();
+      roomCells = Arrays.stream(chosen.room()).mapToObj(cells::name).toList().toString();
       leaps = map;
       // a map made while this was stopped is not told: what is seen was forgotten, and stays so
       if (stopped) return;
-      Sighting.cells(kept.xCell(), kept.yCell(), roomHeldIn);
+      // a record that goes to another row is the same cells, and so is a cell that turns out to be of one: what was seen by them stays
+      if (same) Sighting.renamed(cells.told(kept.xCell()), cells.told(kept.yCell()));
+      Sighting.cells(cells.told(kept.xCell()), cells.told(kept.yCell()), Arrays.stream(roomHeldIn).map(cells::told).toArray());
       Sighting.known(certainty, certainty == Certainty.SURE || byTrial && unreadable.isEmpty() && keys.isSteady());
       Sighting.mapped(map);
     }
+  }
+
+  /** Whether the player's cells there were and those there are now are in the same place of the memory, though told in another way. */
+  private boolean isTheSamePlace(CellsFollowed before, PlayerPosition.Kept was, CellsFollowed now, PlayerPosition.Kept is) {
+    IntUnaryOperator memory = address -> machine.memory.peek(address);
+    int x = before.address(was.xCell(), memory), y = before.address(was.yCell(), memory);
+    return x >= 0 && x == now.address(is.xCell(), memory) && y == now.address(is.yCell(), memory);
   }
 
   /** Of the player found by trial: not sure when the place may be read wrong, nor when the search has just said another. */
@@ -377,8 +396,8 @@ final class LiveMap {
     if (!keys.byTrial()) return "the screen";
     if (byKeys == null) return finished ? "the screen, doubtful: " + BY_TRIAL + " found no player" : FOR_NOW;
     if (byKeys.y().isEmpty())
-      return byKeys.x() == x ? BY_TRIAL + " the X, " + keys.sureness() + "; the screen the Y" : String.format("the screen; %s found an X alone, %04X", BY_TRIAL, byKeys.x());
-    if (readable && keys.lastResort()) return String.format("the screen; %s found %04X and, as a last resort, %04X", BY_TRIAL, byKeys.x(), byKeys.y().getAsInt());
+      return byKeys.x() == x ? BY_TRIAL + " the X, " + keys.sureness() + "; the screen the Y" : String.format("the screen; %s found an X alone, %s", BY_TRIAL, keys.records().name(byKeys.x()));
+    if (readable && keys.lastResort()) return String.format("the screen; %s found %s and, as a last resort, %s", BY_TRIAL, keys.records().name(byKeys.x()), keys.records().name(byKeys.y().getAsInt()));
     return readable ? FOR_NOW : "the screen, doubtful: the cells of " + BY_TRIAL + " cannot be read";
   }
 
@@ -388,20 +407,26 @@ final class LiveMap {
   }
 
   /** The map's cells found by trial, taken over the screen's; null when it did not find both, or the screen cannot be read by them. */
-  private PlayerAndRoom byTrial(Timeline timeline, KeysFollowed.Player byKeys) {
+  private PlayerAndRoom byTrial(CellsFollowed cells, KeysFollowed.Player byKeys) {
+    Timeline timeline = cells.timeline();
+    IntFunction<String> name = keys.records()::name;
     if (keys.inAMapOfItsOwn()) {
       PlaceInAMap place = keys.place();
-      unreadable = place != null ? "" : String.format("%04X is a place in a map of the game's own, and where the player was seen does not agree with it: the map is the screen's", byKeys.x());
+      unreadable = place != null ? "" : String.format("%s is a place in a map of the game's own, and where the player was seen does not agree with it: the map is the screen's", name.apply(byKeys.x()));
       return place == null ? null : PlayerAndRoom.told(timeline, Deduced.QUIET, place);
     }
-    PlayerAndRoom told = PlayerAndRoom.told(timeline, Deduced.QUIET, byKeys.x(), byKeys.y().getAsInt(), keys.across(), keys.down());
-    unreadable = told.kept() != null ? misread(told.kept(), keys.steps())
-        : String.format("%04X and %04X cannot be read as a place on the screen, the map is the screen's", byKeys.x(), byKeys.y().getAsInt());
+    PlayerAndRoom told = PlayerAndRoom.told(timeline, Deduced.QUIET, cells.cell(byKeys.x()), cells.cell(byKeys.y().getAsInt()), keys.across(), keys.down());
+    unreadable = told.kept() != null ? misread(told.kept(), keys.steps(), cells::name)
+        : String.format("%s and %s cannot be read as a place on the screen, the map is the screen's", name.apply(byKeys.x()), name.apply(byKeys.y().getAsInt()));
     return told.kept() == null ? null : told;
   }
 
   /** Whether the place is read at another scale than the player was seen to move at: a cell of squares taken for one of pixels. */
   static String misread(PlayerPosition.Kept kept, double[] steps) {
+    return misread(kept, steps, cell -> String.format("%04X", cell));
+  }
+
+  private static String misread(PlayerPosition.Kept kept, double[] steps, IntFunction<String> name) {
     for (int way = 0; way < 2; way++) {
       int cell = way == 0 ? kept.xCell() : kept.yCell(), at = way * 2, pixels = way == 0 ? 8 : 1;
       int[] places = new int[3];
@@ -412,7 +437,7 @@ final class LiveMap {
       double read = Math.abs(places[1] - places[0]) / 8.0, moved = Math.abs(steps[way]);
       // a cell that is part of an address goes by no even step: nothing to compare
       if (moved != 0 && read != 0 && places[1] - places[0] == places[2] - places[1] && (moved >= 2 * read || read >= 2 * moved))
-        return String.format("%04X is right but the map reads it at %s pixels a step and it moves %s: the map may be drawn wrong", cell, read, moved);
+        return String.format("%s is right but the map reads it at %s pixels a step and it moves %s: the map may be drawn wrong", name.apply(cell), read, moved);
     }
     return "";
   }
@@ -458,8 +483,14 @@ final class LiveMap {
     LeapMap map = leaps;
     PlayerPosition.Kept where = kept;
     String byColour = byColour();
-    return (map == null || where == null ? leapsTold : String.format("player at %04X and %04X by %s; %s", where.xCell(), where.yCell(), foundBy, map.told()))
+    return (map == null || where == null ? leapsTold : String.format("player at %s and %s by %s; %s", follows.name(where.xCell()), follows.name(where.yCell()), foundBy, map.told()))
         + (byColour.isEmpty() ? "" : "; " + byColour);
+  }
+
+  /** A cell of the player as the panel tells it: its address, or the table its record goes about and how far in the record it is. */
+  private String told(int cell) {
+    String name = follows.name(cell);
+    return name.contains("+") ? "record at " + name.replace("+", ", +") : name;
   }
 
   /** What the map found, for a panel to show: nothing is claimed that is not known yet. */
@@ -468,7 +499,7 @@ final class LiveMap {
     PlayerPosition.Kept where = kept;
     Rooms shown = shown();
     Twin again = twin;
-    return new MapFound(where == null ? "" : String.format("%04X", where.xCell()), where == null ? "" : String.format("%04X", where.yCell()),
+    return new MapFound(where == null ? "" : told(where.xCell()), where == null ? "" : told(where.yCell()),
         where != null ? foundBy : looking() ? LOOKING : "", roomCells, shown.rooms().size(), map == null ? 0 : map.rooms(), map == null ? 0 : map.exits(),
         shown.lastWayOut(), map == null ? new int[0] : map.playArea(), playerKnown(),
         again == null || again.caughtUp() ? "" : again.frame() + " of " + (again.frame() + again.behind()), deduction(), byColour(), search());

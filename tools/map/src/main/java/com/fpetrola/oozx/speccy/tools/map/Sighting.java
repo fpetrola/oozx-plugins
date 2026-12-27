@@ -130,6 +130,15 @@ public final class Sighting {
     cells = now;
   }
 
+  /** The same cells of the player are told by other numbers: what was seen by them stays. */
+  static synchronized void renamed(int x, int y) {
+    if (cells != null) {
+      cells = cells.clone();
+      cells[0] = x;
+      cells[1] = y;
+    }
+  }
+
   private static int[] cells;
   /** How sure who the player is, and whether it is enough for what they do -leaving a room- to be believed. */
   private static volatile Certainty certainty = Certainty.SEARCHING;

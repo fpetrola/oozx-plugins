@@ -19,6 +19,7 @@ package com.fpetrola.oozx.speccy.tools.map;
 import com.fpetrola.z80.analysis.PlayerByTrial;
 import com.fpetrola.z80.analysis.PlayerByTrial.Doubt;
 import com.fpetrola.z80.analysis.PlayerByTrial.Way;
+import com.fpetrola.z80.analysis.RecordCells;
 import com.fpetrola.z80.method.DrawnAt;
 import com.fpetrola.z80.method.Timeline;
 import org.junit.jupiter.api.AfterEach;
@@ -30,12 +31,11 @@ import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Unless told not to, the cells whose moves are the least to be foretold are tried before the keys are followed; what they say is to check until the keys say it too. */
+/** The cells whose moves are the least to be foretold are tried before the keys are followed; what they say is to check until the keys say it too. */
 class TheLeastForetoldAreTriedFirstTest {
   private static final String TO_CHECK = "to check, found by how it moves and not confirmed by the keys";
 
@@ -45,7 +45,7 @@ class TheLeastForetoldAreTriedFirstTest {
   }
 
   @Test
-  void theyAreUnlessToldNotTo() {
+  void theyAreUnlessAskedNotTo() {
     assertTrue(KeysFollowed.unpredictableFirst(0));
     assertFalse(KeysFollowed.unpredictableFirst(3000), "only in the first search: the ones after are by the keys, and confirm it or not");
     System.setProperty(KeysFollowed.UNPREDICTABLE_FIRST, "false");
@@ -53,21 +53,22 @@ class TheLeastForetoldAreTriedFirstTest {
   }
 
   @Test
-  void copiesAreOneMoveAndOnlyTwoOfThemAreTried() {
-    int[] walked = walk(1);
-    assertArrayEquals(new int[]{0x9000, 0x9001}, LeastForetold.cells(played(walked, walked, walked)));
+  void copiesAreOneMoveAndAreTriedTogether() {
+    int[][] walks = new int[12][];
+    Arrays.setAll(walks, seed -> walk(seed < 5 ? 1 : seed));
+    assertEquals(12, LeastForetold.cells(played(walks), new RecordCells()).length, "five copies are one of the eight");
   }
 
   @Test
   void eightMovesAreTried() {
     int[][] walks = new int[12][];
     Arrays.setAll(walks, seed -> walk(seed + 1));
-    assertEquals(8, LeastForetold.cells(played(walks)).length);
+    assertEquals(8, LeastForetold.cells(played(walks), new RecordCells()).length);
   }
 
   @Test
   void withNoGamePlayedThereAreNone() {
-    assertEquals(0, LeastForetold.cells(null).length);
+    assertEquals(0, LeastForetold.cells(null, new RecordCells()).length);
   }
 
   @Test

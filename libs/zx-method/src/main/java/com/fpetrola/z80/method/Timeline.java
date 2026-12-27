@@ -66,6 +66,45 @@ public final class Timeline {
     return new Timeline(clock, initial, Arrays.copyOf(keys, kept), Arrays.copyOf(frames, kept), Arrays.copyOf(from, kept + 1), Arrays.copyOf(cells, from[kept]), Arrays.copyOf(values, from[kept]));
   }
 
+  /**
+   * The same game with cells that held one value all along holding others: what was worked out of it, to be looked at as what a
+   * cell of the game's holds.
+   *
+   * @param from the first of the cells, one after another
+   * @param held of each, what it holds at the end of every tick
+   */
+  public Timeline holding(int from, int[][] held) {
+    byte[] first = initial.clone();
+    for (int cell = 0; cell < held.length; cell++)
+      if (changesOf(from + cell).length > 0)
+        throw new IllegalArgumentException(String.format("%04X did not hold one value", from + cell));
+      else if (ticks() > 0)
+        first[from + cell - FROM] = (byte) held[cell][0];
+    int more = Arrays.stream(held).mapToInt(its -> (int) java.util.stream.IntStream.range(1, its.length).filter(tick -> its[tick] != its[tick - 1]).count()).sum(), count = 0;
+    int[] starts = new int[ticks() + 1];
+    char[] all = new char[cells.length + more];
+    byte[] taken = new byte[all.length];
+    for (int tick = 0; tick < ticks(); tick++) {
+      starts[tick] = count;
+      int change = this.from[tick], end = this.from[tick + 1];
+      // the changes of a tick go in the order of their cells
+      for (; change < end && address(change) < from; change++, count++) {
+        all[count] = cells[change];
+        taken[count] = values[change];
+      }
+      for (int cell = 0; tick > 0 && cell < held.length; cell++)
+        if (held[cell][tick] != held[cell][tick - 1]) {
+          all[count] = (char) (from + cell - FROM);
+          taken[count++] = (byte) held[cell][tick];
+        }
+      System.arraycopy(cells, change, all, count, end - change);
+      System.arraycopy(values, change, taken, count, end - change);
+      count += end - change;
+    }
+    starts[ticks()] = count;
+    return new Timeline(clock, first, keys, frames, starts, all, taken);
+  }
+
   public String clock() {
     return clock;
   }

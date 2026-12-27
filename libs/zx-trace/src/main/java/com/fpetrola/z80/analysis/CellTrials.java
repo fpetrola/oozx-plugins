@@ -123,6 +123,7 @@ final class CellTrials {
   }
 
   private final RewindableReplay replay;
+  private final RecordCells records;
   private final int[] cells;
   private final int asked, frames, moments;
   private final int[][] values;
@@ -137,10 +138,11 @@ final class CellTrials {
   private final Map<Integer, int[]> rowSteps = new HashMap<>();
   private int last;
 
-  private CellTrials(RzxFile recording, RecordingStart start, int upTo, int[] cells, int[] beside, int moments, BooleanSupplier goOn) {
+  private CellTrials(RzxFile recording, RecordingStart start, int upTo, int[] cells, int[] beside, int moments, RecordCells records, BooleanSupplier goOn) {
+    this.records = records;
     replay = new RewindableReplay(recording, start, upTo, goOn);
     asked = cells.length;
-    this.cells = withNeighbours(cells);
+    this.cells = withNeighbours(cells, records);
     this.moments = moments;
     frames = Math.min(upTo, replay.frames() - 1);
     values = new int[frames + 1][];
@@ -154,19 +156,24 @@ final class CellTrials {
    * @param beside others that may keep the column or the row of a place, that are not tried
    */
   static Pass of(RzxFile recording, RecordingStart start, int frames, int[] cells, int[] beside, int moments, BooleanSupplier goOn, Consumer<String> doing) {
-    CellTrials trials = new CellTrials(recording, start, frames, cells, beside, moments, goOn);
+    return of(recording, start, frames, cells, beside, moments, new RecordCells(), goOn, doing);
+  }
+
+  /** @param records of those cells that are a byte of a record: each is changed where its record is at the moment, and what is seen in one row and another is of one cell */
+  static Pass of(RzxFile recording, RecordingStart start, int frames, int[] cells, int[] beside, int moments, RecordCells records, BooleanSupplier goOn, Consumer<String> doing) {
+    CellTrials trials = new CellTrials(recording, start, frames, cells, beside, moments, records, goOn);
     trials.play();
     return trials.all(doing);
   }
 
   /** Tries those near an X that has no Y, that change though no key was seen to move them: see {@link CellsToTry#near}. */
-  static Pass near(RzxFile recording, RecordingStart start, int frames, int x, Set<Integer> tried, int moments, BooleanSupplier goOn, Consumer<String> doing) {
-    int[] around = IntStream.rangeClosed(x - CellsToTry.NEAR, x + CellsToTry.NEAR).filter(cell -> cell >= 0x5b00 && cell < 0x10000).toArray();
-    CellTrials trials = new CellTrials(recording, start, frames, around, new int[0], moments, goOn);
+  static Pass near(RzxFile recording, RecordingStart start, int frames, int x, Set<Integer> tried, int moments, RecordCells records, BooleanSupplier goOn, Consumer<String> doing) {
+    int[] around = IntStream.rangeClosed(x - CellsToTry.NEAR, x + CellsToTry.NEAR).filter(cell -> RecordCells.isOne(x) ? records.holds(cell) : cell >= 0x5b00 && !RecordCells.isOne(cell)).toArray();
+    CellTrials trials = new CellTrials(recording, start, frames, around, new int[0], moments, records, goOn);
     trials.play();
     List<Result> results = new ArrayList<>();
     for (int cell : CellsToTry.near(x, trials.changing(), tried)) {
-      doing.accept("changing the cells near " + String.format("%04X", x));
+      doing.accept("changing the cells near " + records.name(x));
       results.add(trials.tried(trials.indexOf(cell)));
     }
     return trials.pass(results, doing);
@@ -182,7 +189,7 @@ final class CellTrials {
 
   private void play() {
     for (int f = 1; f <= frames && replay.playTo(f); f++) {
-      values[f] = held();
+      values[f] = held(f == 1 ? new int[cells.length] : values[f - 1]);
       besideHeld[f] = new byte[beside.length];
       for (int k = 0; k < beside.length; k++)
         besideHeld[f][k] = (byte) replay.read(beside[k]);
@@ -205,7 +212,7 @@ final class CellTrials {
       if (result.across())
         for (int k = asked; k < cells.length; k++)
           if (!done.contains(k) && changesEnough(cells[k] - cells[result.k], distinct(k), steps(k))) {
-            doing.accept("changing the cells beside " + String.format("%04X", cells[result.k]));
+            doing.accept("changing the cells beside " + records.name(cells[result.k]));
             done.add(k);
             results.add(tried(k));
           }
@@ -456,8 +463,12 @@ final class CellTrials {
     return Double.parseDouble(String.format(Locale.ROOT, format, number));
   }
 
-  private int[] held() {
-    return Arrays.stream(cells).map(replay::read).toArray();
+  /** @param before what each held: what one goes on holding while its record is not to be found */
+  private int[] held(int[] before) {
+    return IntStream.range(0, cells.length).map(k -> {
+      int at = records.address(cells[k], replay::read);
+      return at < 0 ? before[k] : replay.read(at);
+    }).toArray();
   }
 
   // ---------------- one cell ----------------
@@ -486,7 +497,8 @@ final class CellTrials {
    */
   private Result tried(int k) {
     Result before = tried(k, false);
-    if (before.moves() || before.vote.role == Role.NOTHING || before.vote.total < 3)
+    // a record is written whole as it goes to another row: what the game writes there next may be another's
+    if (before.moves() || before.vote.role == Role.NOTHING || before.vote.total < 3 || RecordCells.isOne(cells[k]))
       return before;
     Result after = tried(k, true);
     return after.moves() ? after.whenCopied(before.vote.role == Role.COPY) : before;
@@ -597,12 +609,13 @@ final class CellTrials {
     List<Outcome> outcomes = new ArrayList<>();
     for (int sum : sums) {
       goTo(f);
+      int at = records.address(cells[k], replay::read);
       if (onceWritten)
-        replay.addOnceWritten(cells[k], sum, word);
-      else if (word)
-        replay.addToWord(cells[k], sum);
-      else
-        replay.add(cells[k], sum);
+        replay.addOnceWritten(at, sum, word);
+      else if (at >= 0 && word)
+        replay.addToWord(at, sum);
+      else if (at >= 0)
+        replay.add(at, sum);
       Run played = asPlayed.get(f), after = playOn(f, cells[k]);
       Outcome outcome = judged(sum, k, played, after, withoutKeys.get(f));
       for (int j = 0; j < LOOK_AT.length; j++) {
@@ -765,20 +778,27 @@ final class CellTrials {
   /** From where the machine is; {@code cell} is the one whose writes are counted, -1 for none. */
   private Run playOn(int from, int cell) {
     Run run = new Run();
-    int look = 0, written = cell < 0 ? 0 : replay.writes(cell);
+    int look = 0, places[] = cell < 0 ? new int[0] : records.addresses(cell), written[] = writes(places);
     for (int k = 1; k <= ON; k++) {
       if (!replay.playTo(from + k))
         return run;
-      run.values[k] = held();
+      run.values[k] = held(k == 1 ? values[from] : run.values[k - 1]);
       if (cell >= 0) {
-        run.writes[k] = replay.writes(cell) - written;
-        written = replay.writes(cell);
+        int at = records.address(cell, replay::read), now[] = writes(places);
+        for (int row = 0; row < places.length; row++)
+          if (places[row] == at)
+            run.writes[k] = now[row] - written[row];
+        written = now;
       }
       if (k == LOOK_AT[look])
         run.screens[look++] = replay.screen();
     }
     run.whole = true;
     return run;
+  }
+
+  private int[] writes(int[] places) {
+    return Arrays.stream(places).map(replay::writes).toArray();
   }
 
   /** What to compare with at that moment: played as it was, and with the keys let go from a little before. Whether it can be compared. */
@@ -833,13 +853,17 @@ final class CellTrials {
 
   /** Those up to four bytes away are watched too, in case they have to be tried. */
   static int[] withNeighbours(int[] cells) {
+    return withNeighbours(cells, new RecordCells());
+  }
+
+  private static int[] withNeighbours(int[] cells, RecordCells records) {
     LinkedHashSet<Integer> all = new LinkedHashSet<>();
     for (int cell : cells)
       all.add(cell);
     for (int cell : cells)
       for (int d = 1; d <= NEIGHBOURS; d++)
         for (int beside : new int[]{cell + d, cell - d})
-          if (beside >= 0x4000 && beside < 0x10000)
+          if (RecordCells.isOne(cell) ? records.holds(beside) : beside >= 0x4000 && !RecordCells.isOne(beside))
             all.add(beside);
     return all.stream().mapToInt(Integer::intValue).toArray();
   }
