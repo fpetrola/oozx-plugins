@@ -334,17 +334,30 @@ class PlayerByTrialTest {
   @Test
   void theOtherSearchesAreMadeOnlyWithoutAnX() {
     java.util.OptionalInt some = java.util.OptionalInt.of(1), none = java.util.OptionalInt.empty();
-    for (PlayerByTrial.Way found : PlayerByTrial.Way.values()) {
+    for (PlayerByTrial.Way found : PlayerByTrial.BY_THE_KEYS) {
       List<PlayerByTrial.Way> made = new java.util.ArrayList<>();
       PlayerByTrial.Answer answer = PlayerByTrial.firstWithAnX(way -> {
         made.add(way);
         return new PlayerByTrial.Found(new PlayerByTrial.Answer(way == found ? some : none, none, by(1), by(0), 1, way.name(), List.of(1), Set.of(), way), null);
       }).answer();
-      assertEquals(List.of(PlayerByTrial.Way.values()).subList(0, found.ordinal() + 1), made);
+      assertEquals(PlayerByTrial.BY_THE_KEYS.subList(0, found.ordinal() + 1), made);
       assertEquals(found, answer.way());
       assertEquals(found == PlayerByTrial.Way.USUAL, answer.sure());
     }
     assertEquals("USUAL", PlayerByTrial.firstWithAnX(way -> new PlayerByTrial.Found(new PlayerByTrial.Answer(none, none, by(0), by(0), 0, way.name(), List.of(), Set.of(), way), null)).answer().note());
+  }
+
+  /** Tried without asking the keys, only a whole answer of an X that obeys them stands; and it is not sure. */
+  @Test
+  void whatWasTriedWithoutTheKeysStandsOnlyWhole() {
+    assertTrue(PlayerByTrial.isEnough(withoutTheKeys(true, Set.of())));
+    assertFalse(withoutTheKeys(true, Set.of()).sure());
+    assertFalse(PlayerByTrial.isEnough(withoutTheKeys(false, Set.of())), "no Y");
+    assertFalse(PlayerByTrial.isEnough(withoutTheKeys(true, Set.of(PlayerByTrial.Doubt.HARDLY_OBEYS))), "it may be an enemy");
+  }
+
+  private static PlayerByTrial.Answer withoutTheKeys(boolean withY, Set<PlayerByTrial.Doubt> doubts) {
+    return new PlayerByTrial.Answer(java.util.OptionalInt.of(1), withY ? java.util.OptionalInt.of(2) : java.util.OptionalInt.empty(), by(1), by(1), 1, "", List.of(1), doubts, PlayerByTrial.Way.BY_ITS_MOVES);
   }
 
   // ---------------- the Y of last resort ----------------

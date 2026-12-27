@@ -89,13 +89,15 @@ public final class PlayerByTrial {
     OWN_MAP
   }
 
-  /** The searches, in the order they are made: each only when the ones before gave no X. */
+  /** The searches. */
   public enum Way {
     USUAL(""),
     /** what the keys left in memory lasts a lap of the game and not a frame. */
     BY_LAPS(" by laps"),
     /** the cells that carry a label of their own tell whether what is stored in them comes from themselves. */
-    BY_LABEL(" by label");
+    BY_LABEL(" by label"),
+    /** some cells given, chosen by how they move and not by the keys. */
+    BY_ITS_MOVES(" by how they move");
 
     private final String told;
 
@@ -103,6 +105,9 @@ public final class PlayerByTrial {
       this.told = told;
     }
   }
+
+  /** Those that follow the keys, in the order they are made: each only when the ones before gave no X. */
+  static final List<Way> BY_THE_KEYS = List.of(Way.USUAL, Way.BY_LAPS, Way.BY_LABEL);
 
   /** What a labelled cell gave: the steps its label came back with, whether a key takes it up and another down, and how many bytes the label was in. */
   record Labelled(int cell, int steps, int upAndDown, int bytesReached) {
@@ -163,6 +168,34 @@ public final class PlayerByTrial {
     return search.withAY(firstWithAnX(search::search));
   }
 
+  /**
+   * Those cells alone, without following the keys to any: it takes much less, and nothing says yet that a key moves them. Null
+   * when what comes of them is not {@link #isEnough enough}.
+   */
+  public static Found ofThese(int[] cells, RzxFile recording, int frames, BooleanSupplier goOn, Consumer<String> doing) {
+    PlayerByTrial search = new PlayerByTrial(recording, frames, Set::of, goOn, doing, new Watcher() {
+    });
+    Found found = search.withAY(search.these(cells));
+    return isEnough(found.answer()) ? found : null;
+  }
+
+  private Found these(int[] chosen) {
+    way = Way.BY_ITS_MOVES;
+    passes = new TreeMap<>();
+    cells = List.of();
+    people = Set.of(); // they were chosen by that already
+    make(1, chosen, MOMENTS);
+    Trials trials = new Trials(way, passes, cells);
+    if (trials.resolved(people).again() != 0)
+      make(Trials.WITH_MORE, chosen, MORE_MOMENTS);
+    return new Found(trials.choose(people), trials);
+  }
+
+  /** An X with its Y, that does something else when the keys are let go: if not it may be an enemy, as the keys were not followed to it. */
+  static boolean isEnough(Answer answer) {
+    return answer.x().isPresent() && answer.y().isPresent() && !answer.doubts().contains(Doubt.HARDLY_OBEYS);
+  }
+
   /** With an X and no Y, those near the X are tried too. */
   private Found withAY(Found found) {
     if (found.answer().x().isEmpty() || found.answer().y().isPresent())
@@ -179,7 +212,7 @@ public final class PlayerByTrial {
    */
   static Found firstWithAnX(Function<Way, Found> search) {
     Found usual = null, partly = null;
-    for (Way way : Way.values()) {
+    for (Way way : BY_THE_KEYS) {
       Found found = search.apply(way);
       boolean some = found.answer().x().isPresent();
       if (some && !found.answer().doubts().contains(Doubt.PARTLY_THE_PLAYER))

@@ -24,9 +24,14 @@ import com.fpetrola.z80.method.Timeline;
 import com.fpetrola.z80.method.techniques.HumanMoves;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A person holds a key as long as they please and rests as long as they please: the column they walk
@@ -42,8 +47,108 @@ class HumanMovesTest {
     com.fpetrola.z80.method.Technique.Result result = new HumanMoves().run(Capture.ofTimeline(theGame()), Blackboard.EMPTY);
     assertEquals(List.of("9000"), result.facts().stream().filter(f -> f.type().equals("human_moves")).map(Fact::key).toList());
     assertEquals(List.of("9100", "9104", "9108", "910C"), result.facts().stream().filter(f -> f.type().equals("human_in_a_table")).map(Fact::key).toList());
-    assertEquals(java.util.Set.of(X), HumanMoves.cells(theGame()));
+    assertEquals(Set.of(X), HumanMoves.cells(theGame()));
     assertEquals(CHASER_SLOTS, result.data().get("in tables"), "what chases the player moves as humanly as he does, but in a table");
+  }
+
+  @Test
+  void leavingTheRoomByOneSideAndComingInByTheOtherIsNoStep() {
+    // the column goes 0 to 27, and only the menu took it out of there -Draconus-
+    int[] column = walked(6, 20, 0, 27, 0), menu = column.clone();
+    menu[0] = 200;
+    assertEquals(itsMoves(column), itsMoves(menu));
+  }
+
+  @Test
+  void aLongStepIsStillAStep() {
+    int[] column = walked(7, 20, 0, 28, 0);
+    assertEquals(itsMoves(column), itsMoves(Arrays.stream(column).map(at -> at * 8).toArray()));
+  }
+
+  @Test
+  void whatIsLeastToBeForetoldComesFirst() {
+    Map<Integer, Double> cells = HumanMoves.byHowUnpredictable(theGame());
+    List<Integer> order = List.copyOf(cells.keySet());
+    assertEquals(order.size() - 1, order.indexOf(GUARDIAN), "the guardian goes the same way over and over");
+    assertEquals(-1, order.indexOf(COUNTER), "the counter never turns nor rests");
+    assertTrue(cells.get(X) > 2 * cells.get(GUARDIAN));
+  }
+
+  @Test
+  void goingOneWayOnlyIsAsHumanAsGoingBack() {
+    int[] right = walked(8, 200, 0, 250, 1);
+    assertTrue(howUnpredictable(right) > 2 * howUnpredictable(patrol(70, 1)));
+  }
+
+  @Test
+  void aSlowWalkIsAWalk() {
+    // a step every twelve ticks: only a rest far longer than that ends a stretch
+    int[] walked = walked(9, 60, 0, 250, 0), slow = new int[8000];
+    for (int tick = 0; tick < slow.length; tick++)
+      slow[tick] = walked[tick / 12];
+    assertTrue(howUnpredictable(slow) > 2 * howUnpredictable(patrol(5, 12)));
+  }
+
+  @Test
+  void aColumnKeptWithItsRowMovesAsTheColumn() {
+    int[] column = walked(10, 20, 0, 31, 0), row = walked(11, 2, 0, 6, 0), both = new int[8000];
+    for (int tick = 0; tick < both.length; tick++)
+      both[tick] = column[tick] + 32 * row[tick];
+    assertEquals(howUnpredictable(column), howUnpredictable(both));
+  }
+
+  private static double howUnpredictable(int[] values) {
+    return HumanMoves.byHowUnpredictable(played(values)).get(X);
+  }
+
+  /** from 20 to so much further and back, a step every so many ticks. */
+  private static int[] patrol(int far, int every) {
+    int[] values = new int[8000];
+    for (int tick = 0; tick < values.length; tick++)
+      values[tick] = 20 + Math.abs(tick / every % (2 * far) - far);
+    return values;
+  }
+
+  /** what is said of how those values move, which has to be as a person moves. */
+  private static String itsMoves(int[] values) {
+    return new HumanMoves().run(Capture.ofTimeline(played(values)), Blackboard.EMPTY).facts().stream().filter(f -> f.type().equals("human_moves")).findFirst().orElseThrow().proof().reason();
+  }
+
+  /**
+   * 8000 ticks of a column a person walks for as long as they please, up to the longest, and rests between: from one side of
+   * the room to the other, and on into the next one.
+   *
+   * @param only the one way they go, 0 for any
+   */
+  private static int[] walked(long seed, int longest, int first, int last, int only) {
+    Random random = new Random(seed);
+    int[] values = new int[8000];
+    int holding = 0, resting = 0, way = 1, at = (first + last) / 2;
+    for (int tick = 0; tick < values.length; tick++) {
+      if (holding > 0) {
+        holding--;
+        at = first + Math.floorMod(at + way - first, last - first + 1);
+      } else if (resting > 0)
+        resting--;
+      else {
+        holding = 1 + random.nextInt(longest);
+        resting = random.nextInt(41);
+        way = only != 0 ? only : random.nextBoolean() ? 1 : -1;
+      }
+      values[tick] = at;
+    }
+    return values;
+  }
+
+  private static Timeline played(int[] values) {
+    int[] memory = new int[0x10000];
+    Timeline.Builder builder = new Timeline.Builder("by hand", address -> memory[address]);
+    for (int tick = 0; tick < values.length; tick++) {
+      memory[X] = values[tick];
+      memory[COUNTER] = tick & 0xFF;
+      builder.sample(0, tick, address -> memory[address]);
+    }
+    return builder.build();
   }
 
   /**

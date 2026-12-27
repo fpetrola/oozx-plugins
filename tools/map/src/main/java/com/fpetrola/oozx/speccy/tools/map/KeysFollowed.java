@@ -72,6 +72,8 @@ final class KeysFollowed {
 
   /** -Doozx.map.keys=old: the way before trying the cells, to compare. */
   static final String OLD = "oozx.map.keys";
+  /** -Doozx.map.unpredictable.first=true: the first search tries the {@link LeastForetold} before following the keys, and is over if one is the player. */
+  static final String UNPREDICTABLE_FIRST = "oozx.map.unpredictable.first";
   /** By trial, the frames played before the first search, and the most of them looked at. */
   static final int FIRST = 3000, MOST = 15000;
   private final RzxRecorder recorder;
@@ -140,6 +142,7 @@ final class KeysFollowed {
       case USUAL -> "";
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
+      case BY_ITS_MOVES -> ", found by how it moves and not confirmed by the keys";
     }, all = search + several + partly + hardly + moves + far + last + noKey + back + list + map + older;
     return all.isEmpty() ? "sure" : "to check" + all;
   }
@@ -271,9 +274,10 @@ final class KeysFollowed {
     try {
       if (byTrial) {
         chosenAt = frames;
-        found(PlayerByTrial.of(recording, followed, () -> HumanMoves.cells(played.get()), () -> !stopped && !MemoryLeft.isFull(), what -> doing = what), followed);
+        PlayerByTrial.Found first = unpredictableFirst(lookedAt) ? byItsMoves(recording) : null;
+        found(first != null ? first : PlayerByTrial.of(recording, followed, () -> HumanMoves.cells(played.get()), this::goesOn, what -> doing = what), followed);
       } else
-        answered(in(new KeyTrace(recording, () -> !stopped && !MemoryLeft.isFull())));
+        answered(in(new KeyTrace(recording, this::goesOn)));
       failed = "";
       lookedAt = followed;
     } catch (CancellationException gaveUp) {
@@ -284,6 +288,27 @@ final class KeysFollowed {
     } finally {
       doing = "";
     }
+  }
+
+  /** Only in the first search: those after follow the keys, and say the same or something else. */
+  static boolean unpredictableFirst(int lookedAt) {
+    return lookedAt == 0 && Boolean.getBoolean(UNPREDICTABLE_FIRST);
+  }
+
+  /** Null when none of them is the player. */
+  private PlayerByTrial.Found byItsMoves(RzxFile recording) {
+    doing = "looking at how the cells move";
+    int[] cells;
+    try {
+      cells = LeastForetold.cells(played.get());
+    } catch (OutOfMemoryError tooLong) {
+      return null;
+    }
+    return PlayerByTrial.ofThese(cells, recording, followed, this::goesOn, what -> doing = what);
+  }
+
+  private boolean goesOn() {
+    return !stopped && !MemoryLeft.isFull();
   }
 
   /** The search through so many frames was given up for there was no memory: no failure when there is a sure answer from fewer. */
@@ -328,6 +353,8 @@ final class KeysFollowed {
       said += "; kept the answer of before, " + hex(before.y().isEmpty() ? List.of(before.x()) : List.of(before.x(), before.y().getAsInt()));
       return;
     }
+    if (before != null && found != null && way == PlayerByTrial.Way.BY_ITS_MOVES && found.x() != before.x())
+      said += "; in the place of " + hex(List.of(before.x())) + ", found by how it moves";
     if (found != null) {
       boolean keepsY = sameX && before.y().isPresent();
       if (keepsY) {
@@ -398,7 +425,7 @@ final class KeysFollowed {
     String now = doing;
     if (!now.isEmpty()) return "searching: " + now;
     Player found = player;
-    String again = found == null || found.y().isEmpty() ? next(followed) : "";
+    String again = found == null || found.y().isEmpty() || way == PlayerByTrial.Way.BY_ITS_MOVES ? next(followed) : "";
     if (!failed.isEmpty()) return failed + again;
     if (!said.isEmpty()) return said + noFurther + again;
     int played = recorder == null || !recorder.started() ? 0 : recorder.frames();
