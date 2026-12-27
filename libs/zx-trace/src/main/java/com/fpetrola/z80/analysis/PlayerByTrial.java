@@ -196,12 +196,16 @@ public final class PlayerByTrial {
     return withTheYOf(answer, CellTrials.of(recording, RecordingStart.of(recording), frames, cells, new int[0], MOMENTS, records, goOn, what -> doing.accept("the Y of its record, " + what)), likely);
   }
 
-  /** Whether the record is seen to be the player: its byte x, changed wherever the record is, takes across what the keys move. */
-  public static boolean isThePlayer(int x, int[] cells, RecordCells records, RzxFile recording, int frames, BooleanSupplier goOn, Consumer<String> doing) {
-    return passes(x, CellTrials.of(recording, RecordingStart.of(recording), frames, cells, new int[0], MOMENTS, records, goOn, what -> doing.accept("its record, " + what)));
+  /** What is doubted of a record as the player, once its byte x, changed wherever the record is, was seen to take across what the keys move; null when it was not. */
+  public static Set<Doubt> ofTheRecord(int x, int[] cells, RecordCells records, RzxFile recording, int frames, BooleanSupplier goOn, Consumer<String> doing) {
+    return ofTheRecord(x, CellTrials.of(recording, RecordingStart.of(recording), frames, cells, new int[0], MOMENTS, records, goOn, what -> doing.accept("its record, " + what)));
   }
 
-  static boolean passes(int x, CellTrials.Pass record) {
+  static Set<Doubt> ofTheRecord(int x, CellTrials.Pass record) {
+    return !passes(x, record) ? null : PlayerChoice.hardlyObeys(x, List.of(record)) ? Set.of(Doubt.HARDLY_OBEYS) : Set.of();
+  }
+
+  private static boolean passes(int x, CellTrials.Pass record) {
     return record.cells().stream().anyMatch(cell -> cell.cell() == x && cell.role() == CellTrials.Role.X && PlayerChoice.passesAsX(cell));
   }
 

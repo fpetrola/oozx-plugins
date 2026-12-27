@@ -64,6 +64,31 @@ class ATableLeftOutIsFollowedOnceSeenTest {
     assertEquals(first, keys.player());
   }
 
+  /** That a row of the table is the player only while he is in it says nothing of the record, that passed by itself. */
+  @Test
+  void whatWasDoubtedOfTheCellIsNotOfARecordThatPassed() {
+    look(TABLE + X, true);
+    keys.answered(answer(TABLE + X, Doubt.PARTLY_THE_PLAYER, Doubt.FAR_Y), 3000);
+    assertEquals("to check, the Y is far from the X", keys.sureness());
+  }
+
+  @Test
+  void soItIsWhenTheRecordIsSeenAfterTheCellWasTold() {
+    keys.answered(answer(TABLE + X, Doubt.PARTLY_THE_PLAYER), 3000);
+    assertEquals("to check, the X is the player only part of the time", keys.sureness());
+    look(TABLE + X, true);
+    assertTrue(keys.toldByItsRecord());
+    assertEquals("sure", keys.sureness());
+  }
+
+  @Test
+  void aRecordThatIsItselfThePlayerOnlyPartOfTheTimeIsStillDoubted() {
+    look(TABLE + X, true);
+    keys.answered(answer(TABLE + X), 3000);
+    keys.answered(answer(keys.player().x(), Doubt.PARTLY_THE_PLAYER), 6000);
+    assertEquals("to check, the X is the player only part of the time", keys.sureness());
+  }
+
   @Test
   void aCellOfNoTableIsNotAskedFor() {
     look(0x7000, true);
@@ -97,16 +122,56 @@ class ATableLeftOutIsFollowedOnceSeenTest {
     assertTrue(CellsFollowed.leavesTheRowOf(PLAYED, record, TABLE + SIZE + X));
   }
 
+  /** What passes only part of the time is not among those that passed; the record is, and the answer is never silent of how sure it is. */
+  @Test
+  void aCellThatDidNotPassIsToldAsTheRecordThatDid() {
+    look(TABLE + X, true);
+    keys.answered(partly(), 3000);
+    assertEquals("sure", keys.sureness());
+    assertEquals(Certainty.SURE, keys.certainty());
+  }
+
+  @Test
+  void soItIsWhenTheRecordIsSeenLater() {
+    keys.answered(partly(), 3000);
+    look(TABLE + X, true);
+    assertTrue(keys.toldByItsRecord());
+    assertEquals("sure", keys.sureness());
+  }
+
+  /** "sure" asks that the X obeys the keys, of a record too: in the place of the cell's doubt goes what its own trial leaves in doubt. */
+  @Test
+  void aRecordThatHardlyObeysSaysSo() {
+    look(TABLE + X, Set.of(Doubt.HARDLY_OBEYS));
+    keys.answered(partly(), 3000);
+    assertEquals("to check, the X hardly obeys the keys", keys.sureness());
+  }
+
+  @Test
+  void anotherCellThatPassedIsStillTold() {
+    look(TABLE + X, true);
+    keys.answered(partly(0x7000), 3000);
+    assertEquals("to check, 2 cells passed: 7000 9000+3", keys.sureness());
+  }
+
+  private static PlayerByTrial.Answer partly(Integer... passed) {
+    return new PlayerByTrial.Answer(OptionalInt.of(TABLE + X), OptionalInt.of(TABLE + Y), DrawnAt.UNKNOWN, DrawnAt.UNKNOWN, 1, "", List.of(passed), Set.of(Doubt.PARTLY_THE_PLAYER), Way.USUAL);
+  }
+
   private void look(int x, boolean seen) {
+    look(x, seen ? Set.of() : null);
+  }
+
+  private void look(int x, Set<Doubt> itsDoubts) {
     keys.lookForItsRecord(answer(x), (its, cells) -> {
       asked++;
       assertEquals("9000+3", keys.records().name(its));
-      return seen;
+      return itsDoubts;
     });
   }
 
-  private static PlayerByTrial.Answer answer(int x) {
-    return new PlayerByTrial.Answer(OptionalInt.of(x), OptionalInt.of(x + 1), DrawnAt.UNKNOWN, DrawnAt.UNKNOWN, 1, "", List.of(x), Set.<Doubt>of(), Way.USUAL);
+  private static PlayerByTrial.Answer answer(int x, Doubt... doubts) {
+    return new PlayerByTrial.Answer(OptionalInt.of(x), OptionalInt.of(x + 1), DrawnAt.UNKNOWN, DrawnAt.UNKNOWN, 1, "", List.of(x), Set.of(doubts), Way.USUAL);
   }
 
   /** four records of six cells: label, two that never matter, the column, the row, a drawing. That labelled 0 walks a little and changes rows with the next all the time; in the third row, nearly always, one that walks more, labelled as the last. */

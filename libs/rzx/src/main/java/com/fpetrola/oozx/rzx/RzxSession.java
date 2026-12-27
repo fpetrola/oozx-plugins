@@ -26,6 +26,8 @@ import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.speccy.peripherals.FilesOfItsOwn;
 import com.fpetrola.oozx.speccy.modules.z80.SpectrumZ80Clock;
 import com.fpetrola.oozx.speccy.modules.z80.PeripheralIO;
+import com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice;
+import com.fpetrola.oozx.speccy.modules.sound.SoundCard;
 import com.fpetrola.z80.cpu.IO;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.ide.rzx.RzxParser;
@@ -126,7 +128,7 @@ public class RzxSession {
   public RzxSession quiet() {
     speccy.picture.active = false;
     speccy.sound.output.enabled = false;
-    speccy.sound.setCard(new com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice());
+    speccy.sound.setCard(new SilentSoundDevice());
     return this;
   }
 
@@ -184,9 +186,10 @@ public class RzxSession {
   /**
    * A session on a recording still being made: it plays the frames there are and says there is
    * nothing to play, rather than that it has finished, when it has caught up with the recorder.
+   * It never touches the card of sound: it is made while the game is played, and waiting for a card stops the game.
    */
   public static RzxSession follow(RzxRecorder recorder) {
-    RzxSession session = of(recorder.recording(), null, null, false);
+    RzxSession session = of(recorder.recording(), null, null, false, new SilentSoundDevice());
     session.following = recorder;
     return session;
   }
@@ -194,6 +197,11 @@ public class RzxSession {
   private RzxRecorder following;
 
   private static RzxSession of(RzxFile recording, TheGame game, File recordedFile, boolean withoutItsFiles) {
+    return of(recording, game, recordedFile, withoutItsFiles, null);
+  }
+
+  /** @param card what it is heard through from the start, null for the machine's own */
+  private static RzxSession of(RzxFile recording, TheGame game, File recordedFile, boolean withoutItsFiles, SoundCard card) {
     // Found before a machine is built for it: a snapshot that is missing is the whole answer.
     Path start = snapshotFileOf(recording, recordedFile);
     RZXPlayerIO player = new RZXPlayerIO();
@@ -216,6 +224,7 @@ public class RzxSession {
     // speed that ships it comes to three samples a frame instead of the eight hundred odd a real
     // one has, and a replay is heard through that. Changing speed from there rebuilds it.
     speccy.speed.emulation = com.fpetrola.oozx.speccy.modules.timer.Speed.REAL_TIME;
+    if (card != null) speccy.sound.setCard(card);
     speccy.init();
     RzxSession session = new RzxSession(recording, speccy, playbackOf(speccy, player, recording), ports);
     session.snapshot = start;

@@ -44,12 +44,12 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Who the player is by following the keys through the game's code to the cells they move, and changing those one by
@@ -118,7 +118,7 @@ final class KeysFollowed {
   private volatile PlaceInAMap place;
   private final RecordCells records = new RecordCells();
   /** those a cell found turned out to be of, by the screen; and how many of those in one row are tried. */
-  private final List<Labelled> seen = new CopyOnWriteArrayList<>();
+  private final Map<Labelled, Set<PlayerByTrial.Doubt>> seen = new ConcurrentHashMap<>();
   private static final int TRIED = 3;
   /** held while what was said is taken or told in another way. */
   private final Object saying = new Object();
@@ -309,9 +309,9 @@ final class KeysFollowed {
     return now != null && !RecordCells.isOne(now.x()) && !inAMapOfItsOwn();
   }
 
-  /** Whether the record, told by its byte x and all that are to be tried, is seen on the screen to be the player. */
+  /** What the screen says of a record, told by its byte x and all that are to be tried: what is doubted of it as the player, null when it is not him. */
   interface Seen {
-    boolean isThePlayer(int x, int[] cells);
+    Set<PlayerByTrial.Doubt> of(int x, int[] cells);
   }
 
   /** Looks whether an X found, a cell, is of a record that {@link HumanMoves#places} leaves out: one seen to be the player is as good as those it tells. */
@@ -328,8 +328,9 @@ final class KeysFollowed {
         if (there.stream().anyMatch(record -> isSeen(game, record))) return;
         for (Labelled record : there) {
           int its = records.cellOf(record, record.offsetOf(x));
-          if (onTheScreen.isThePlayer(its, bytesOf(record, its, all))) {
-            seen.add(record);
+          Set<PlayerByTrial.Doubt> itsDoubts = onTheScreen.of(its, bytesOf(record, its, all));
+          if (itsDoubts != null) {
+            seen.put(record, itsDoubts);
             return;
           }
         }
@@ -344,7 +345,12 @@ final class KeysFollowed {
   }
 
   private boolean isSeen(Timeline game, Labelled record) {
-    return seen.stream().anyMatch(one -> one.equals(record) || CellsFollowed.isTheSame(game, one, record));
+    return itsOwnDoubts(game, record) != null;
+  }
+
+  /** Those its own trial left; null when it was not seen to be the player. */
+  private Set<PlayerByTrial.Doubt> itsOwnDoubts(Timeline game, Labelled record) {
+    return seen.entrySet().stream().filter(one -> one.getKey().equals(record) || CellsFollowed.isTheSame(game, one.getKey(), record)).map(Map.Entry::getValue).findFirst().orElse(null);
   }
 
   /** That one first, and what else of its record moves as a person or as the other coordinate. */
@@ -456,7 +462,7 @@ final class KeysFollowed {
   private Seen onTheScreen(BooleanSupplier goOn) {
     return (x, cells) -> {
       RzxFile recording = recorder.recordedSoFar();
-      return PlayerByTrial.isThePlayer(x, cells, records, recording, framesToSeeARecordIn(recording), goOn, what -> doing = what);
+      return PlayerByTrial.ofTheRecord(x, cells, records, recording, framesToSeeARecordIn(recording), goOn, what -> doing = what);
     };
   }
 
@@ -624,8 +630,26 @@ final class KeysFollowed {
     if (!RecordCells.isOne(its.x()))
       return answer;
     Labelled record = records.record(its.x());
+    boolean onItsOwn = !RecordCells.isOne(answer.x().getAsInt()) && passedOnItsOwn(game, record, answer.doubts());
     return new PlayerByTrial.Answer(OptionalInt.of(its.x()), its.y(), answer.across(), answer.down(), answer.pass(), answer.note(),
-        inRecord(record, answer.passed()), answer.doubts(), answer.way(), answer.place());
+        onItsOwn ? withItself(its.x(), inRecord(record, answer.passed())) : inRecord(record, answer.passed()), onItsOwn ? doubtsOf(game, record, answer.doubts()) : answer.doubts(), answer.way(), answer.place());
+  }
+
+  /** Whether the cell was the player only while this record was in it, and the record passed where the cell did not. */
+  private boolean passedOnItsOwn(Timeline game, Labelled record, Set<PlayerByTrial.Doubt> ofTheCell) {
+    return ofTheCell.contains(PlayerByTrial.Doubt.PARTLY_THE_PLAYER) && isSeen(game, record);
+  }
+
+  private static List<Integer> withItself(int x, List<Integer> passed) {
+    return Stream.concat(passed.stream(), Stream.of(x)).distinct().toList();
+  }
+
+  /** Those of the cell, with what the record's own trial left in doubt in the place of being the player only part of the time. */
+  private Set<PlayerByTrial.Doubt> doubtsOf(Timeline game, Labelled record, Set<PlayerByTrial.Doubt> ofTheCell) {
+    EnumSet<PlayerByTrial.Doubt> all = EnumSet.copyOf(ofTheCell);
+    all.remove(PlayerByTrial.Doubt.PARTLY_THE_PLAYER);
+    all.addAll(itsOwnDoubts(game, record));
+    return all;
   }
 
   /** The player there is, and those said before. */
@@ -635,8 +659,13 @@ final class KeysFollowed {
     if (player != null) {
       boolean wasACell = maybeInATable();
       player = inItsRecord(player, game, now);
-      if (wasACell && RecordCells.isOne(player.x()))
-        passed = inRecord(records.record(player.x()), passed);
+      if (wasACell && RecordCells.isOne(player.x())) {
+        Labelled record = records.record(player.x());
+        boolean onItsOwn = passedOnItsOwn(game, record, doubts);
+        passed = inRecord(record, passed);
+        if (onItsOwn) passed = withItself(player.x(), passed);
+        if (onItsOwn) doubts = doubtsOf(game, record, doubts);
+      }
     }
     taken.replaceAll((frames, said) -> inItsRecord(said, game, now));
   }
