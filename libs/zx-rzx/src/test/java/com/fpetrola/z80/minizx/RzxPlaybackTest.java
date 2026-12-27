@@ -3,6 +3,7 @@ package com.fpetrola.z80.minizx;
 import com.fpetrola.z80.cpu.DefaultInstructionExecutor;
 import com.fpetrola.z80.cpu.OOZ80;
 import com.fpetrola.z80.cpu.State;
+import com.fpetrola.z80.ide.rzx.CreatorInfo;
 import com.fpetrola.z80.ide.rzx.InputRecordingBlock;
 import com.fpetrola.z80.ide.rzx.RzxFile;
 import com.fpetrola.z80.instructions.factory.DefaultInstructionFactory;
@@ -10,6 +11,8 @@ import com.fpetrola.z80.minizx.emulation.MockedMemory;
 import com.fpetrola.z80.registers.DefaultRegisterBankFactory;
 import com.fpetrola.z80.spy.NullInstructionSpy;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -59,11 +62,43 @@ class RzxPlaybackTest {
     assertEquals(true, first.getState().isIff1(), "and the one left behind did not");
   }
 
+  @Test
+  void aRecorderThatMarksItsInterruptsWithAShortFrameHasNoneWhereTheNextFrameIsLong() {
+    // SPIN, Emlyn Hughes frame 12210: the frame ended on the handler's own EI and the replay took an interrupt that was not recorded
+    RzxPlayback playback = playback(new int[]{10, 10, 1, 1, 1, 1, 1}, bytes(0x8000, 0x18, 0xFE), bytes(0x38, 0xDD, 0xE5, 0xED, 0x4D));
+    playback.playFrames(2);
+    assertEquals(21, playback.getInstructions());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"33000, 0", "33000, 1", "1, 0", "1, 1"})
+  void everyFrameEndsOnItsLastFetchAfterTheFetchCountWrapsAround(int recorded, int acknowledge) {
+    // Avalon, frame 208009: the count passed 2^31 inside it and it never ended. 32768 of these frames with their acknowledge are 2^31 exactly
+    InputRecordingBlock block = new InputRecordingBlock();
+    block.frames = java.util.Collections.nCopies(recorded, frame(65535));
+    RZXPlayerIO player = new RZXPlayerIO();
+    player.setContinueLiveAtEnd(true);
+    player.setAcceptsInterrupt(() -> acknowledge == 1);
+    player.setup(new RzxFile(null, null, null, block));
+    java.util.function.IntPredicate endOfFrame = player.getInterruptionCondition();
+    int ended = 0;
+    for (int fetch = 65535; ended < 33000 && !endOfFrame.test(fetch - 1) && endOfFrame.test(fetch); fetch += 65535 + acknowledge)
+      ended++;
+    assertEquals(33000, ended);
+  }
+
   private static int[] bytes(int address, int... bytes) {
     int[] chunk = new int[bytes.length + 1];
     chunk[0] = address;
     System.arraycopy(bytes, 0, chunk, 1, bytes.length);
     return chunk;
+  }
+
+  private static InputRecordingBlock.Frame frame(int fetches) {
+    InputRecordingBlock.Frame frame = new InputRecordingBlock.Frame();
+    frame.fetchCounter = fetches;
+    frame.returnValues = new byte[0];
+    return frame;
   }
 
   private static RzxPlayback playback(int[] frameFetches, int[]... chunks) {
@@ -87,13 +122,11 @@ class RzxPlaybackTest {
 
   private static RzxFile recording(int[] frameFetches) {
     InputRecordingBlock block = new InputRecordingBlock();
-    for (int fetches : java.util.stream.IntStream.concat(java.util.Arrays.stream(frameFetches), java.util.stream.IntStream.of(1000)).toArray()) {
-      InputRecordingBlock.Frame frame = new InputRecordingBlock.Frame();
-      frame.fetchCounter = fetches;
-      frame.returnValues = new byte[0];
-      block.frames.add(frame);
-    }
+    for (int fetches : java.util.stream.IntStream.concat(java.util.Arrays.stream(frameFetches), java.util.stream.IntStream.generate(() -> 1000).limit(5)).toArray())
+      block.frames.add(frame(fetches));
     block.numberOfFrames = block.frames.size();
-    return new RzxFile(null, null, null, block);
+    CreatorInfo spin = new CreatorInfo();
+    spin.creatorId = "SPIN 0.6";
+    return new RzxFile(null, spin, null, block);
   }
 }

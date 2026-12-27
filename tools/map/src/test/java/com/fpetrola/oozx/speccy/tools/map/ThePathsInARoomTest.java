@@ -100,6 +100,7 @@ class ThePathsInARoomTest {
   static double millisAFrame(String... off) {
     Sighting.lost();
     Sighting.pictured(320, 236);
+    Sighting.known(Certainty.SURE, true);
     PlayerSight sight = new PlayerSight();
     for (com.fpetrola.oozx.speccy.screen.Knob knob : sight.knobs())
       if (java.util.Arrays.asList(off).contains(knob.key()))

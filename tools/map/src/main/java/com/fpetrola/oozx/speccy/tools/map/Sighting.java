@@ -44,7 +44,7 @@ public final class Sighting {
   /** The map the game is followed with, the last one made; null while there is none. */
   private static volatile LeapMap map;
   private static int next, count;
-  /** Which game -which following of one- what is seen belongs to: a new one each time it is lost, so what drew the last one lets it go. */
+  /** Which game -which following of one- what is seen belongs to: a new one each time it is lost, or followed by other cells, so what drew the last one lets it go. */
   private static volatile long generation;
 
   /** Which game what is seen now belongs to; another than before means everything kept of the last one goes. */
@@ -79,11 +79,19 @@ public final class Sighting {
 
   /** Nothing says where the player is any more: what was seen is forgotten, and the map. */
   static synchronized void lost() {
+    forget();
+    cells = null;
+    certainty = Certainty.SEARCHING;
+    steady = false;
+    map = null;
+  }
+
+  /** What was seen is let go, here and by whatever keeps something of it. */
+  private static void forget() {
     generation++;
     count = 0;
     next = 0;
     heat.clear();
-    map = null;
   }
 
   /** How big the picture the window shows is before it is scaled: the screen alone, 256 by 192, unless the border is shown. */
@@ -112,6 +120,43 @@ public final class Sighting {
   /** The map is now this one. */
   static void mapped(LeapMap made) {
     map = made;
+  }
+
+  /** The map is followed by these cells: the player's, and those that tell the room. When they were others, what was seen by them is forgotten: it may be of anybody. */
+  static synchronized void cells(int x, int y, int... room) {
+    int[] now = java.util.stream.IntStream.concat(java.util.stream.IntStream.of(x, y), java.util.Arrays.stream(room)).toArray();
+    if (cells != null && !java.util.Arrays.equals(cells, now))
+      forget();
+    cells = now;
+  }
+
+  /** The same cells of the player are told by other numbers: what was seen by them stays. */
+  static synchronized void renamed(int x, int y) {
+    if (cells != null) {
+      cells = cells.clone();
+      cells[0] = x;
+      cells[1] = y;
+    }
+  }
+
+  private static int[] cells;
+  /** How sure who the player is, and whether it is enough for what they do -leaving a room- to be believed. */
+  private static volatile Certainty certainty = Certainty.SEARCHING;
+  private static volatile boolean steady;
+
+  static synchronized void known(Certainty now, boolean holds) {
+    certainty = now;
+    steady = holds;
+  }
+
+  /** How sure it is that who is seen is the player. */
+  public static Certainty certainty() {
+    return certainty;
+  }
+
+  /** Whether the player will hardly turn out to be another: sure, or said twice with no doubt of who it is. */
+  public static boolean isSteady() {
+    return steady;
   }
 
   /** The map the game is followed with; null while there is none. */

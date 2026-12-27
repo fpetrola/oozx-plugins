@@ -1,11 +1,13 @@
 package model.tests.formats;
 
+import com.fpetrola.oozx.speccy.windows.MachineWindow;
+import com.fpetrola.oozx.speccy.devices.Desk;
+import com.fpetrola.oozx.speccy.devices.MachineDesk;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.games.GameData;
 import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.rzx.RzxSession;
-import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
 import com.fpetrola.oozx.speccy.tools.rzx.RecordingTool;
 import com.fpetrola.z80.ide.rzx.RzxParser;
@@ -62,9 +64,8 @@ class ATakeOfTheGameTest {
   private File whereToSave = asked;
   private final RecordingTool tool = new RecordingTool((over, chosen) -> chosen.accept(whereToSave));
 
-  {
-    Desk.isRunBy(new Desk() {
-      public Optional<TheGame> gameOn(EmulatorWindow machine) {
+  private final MachineDesk desk = new MachineDesk() {
+      public Optional<TheGame> gameOn(MachineWindow machine) {
         return Optional.ofNullable(games.get(machine));
       }
 
@@ -78,7 +79,10 @@ class ATakeOfTheGameTest {
       public void say(String text) {
         said.add(text);
       }
-    });
+  };
+
+  {
+    Desk.isRunBy(desk);
   }
 
   @AfterEach
@@ -174,11 +178,10 @@ class ATakeOfTheGameTest {
     ADiskMachine machine = machineWithADisk(zip);
     List<String> played = screensOf(machine.speccy);
     await(() -> played.size() > 5);
-    machine.writesAndReadsInAWhile(7);
-    frames(machine, 2);
     // Paused, so that the recording is there before the game gets to its disk, however fast the frames go by.
     machine.speccy.loop.setPaused(true);
     Thread.sleep(100);
+    machine.writesAndReadsInAWhile(7);
     click(button(machine));
     machine.speccy.loop.setPaused(false);
     await(() -> Arrays.equals(ADiskMachine.counting(7), machine.readBack()));
@@ -240,7 +243,7 @@ class ATakeOfTheGameTest {
 
   @Test
   void aMachineNobodyRunsAndIsNotPausedIsNotRecordedAndSaysSo() throws Exception {
-    ADiskMachine machine = new ADiskMachine();
+    ADiskMachine machine = new ADiskMachine(desk);
     games.put(machine, Shelf.create().of(gameZip().toString()));
     AbstractButton button = button(machine);
 
@@ -491,7 +494,7 @@ class ATakeOfTheGameTest {
 
   @Test
   void withNoGameItAsksWhereAndOffersNothingToContinue() throws Exception {
-    ADiskMachine machine = new ADiskMachine().running();
+    ADiskMachine machine = new ADiskMachine(desk).running();
     machines.add(machine);
     machine.paints();
     whereToSave = dir.resolve("mine.rzx").toFile();
@@ -564,12 +567,12 @@ class ATakeOfTheGameTest {
   }
 
   private ADiskMachine machine(Path zip) {
-    return opened(zip, new ADiskMachine());
+    return opened(zip, new ADiskMachine(desk));
   }
 
   /** Plugged before it runs: nobody but its own thread touches a running machine. */
   private ADiskMachine machineWithADisk(Path zip) throws IOException {
-    return opened(zip, new ADiskMachine().withADisk(dir));
+    return opened(zip, new ADiskMachine(desk).withADisk(dir));
   }
 
   private ADiskMachine opened(Path zip, ADiskMachine machine) {

@@ -248,7 +248,7 @@ public class RecordingTool implements MachineTool {
       stop(window);
       Speccy speccy = window.machine();
       // Running, so that its own thread is what loads: what a file says about the pause cannot set it off half loaded.
-      if (speccy.loop.isPaused()) speccy.control.resumeEmulation();
+      if (speccy.loop.isPaused()) speccy.control.setGeneralOption("pause", false);
       Optional<Boolean> loaded = onItsThread(speccy, () -> {
         Snapshots.of(speccy).load(end.toString());
         speccy.loop.setPaused(false);

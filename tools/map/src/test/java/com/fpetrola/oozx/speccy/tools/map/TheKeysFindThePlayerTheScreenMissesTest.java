@@ -38,6 +38,7 @@ class TheKeysFindThePlayerTheScreenMissesTest {
   @Test
   @Timeout(value = 30, unit = TimeUnit.MINUTES)
   void bruceLee() throws Exception {
+    System.setProperty(KeysFollowed.OLD, "old");
     RzxSession session = Mapping.open(new File(System.getenv("HOME"), "detodo/spectrum/rzx-top/718/bruce.rzx"));
     LiveMap live = new LiveMap(session.getSpeccy(), new LiveMap.Twins() {
       @Override
@@ -53,6 +54,7 @@ class TheKeysFindThePlayerTheScreenMissesTest {
       assertTrue(live.leapsTold().startsWith("player at CCAB and CCAC by the keys; "), live.leapsTold() + live.asking());
       assertEquals("[FE03]", live.roomCells());
     } finally {
+      System.clearProperty(KeysFollowed.OLD);
       live.stop();
       session.release();
     }

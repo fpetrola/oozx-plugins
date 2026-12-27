@@ -30,7 +30,8 @@ import java.util.List;
  * slides out that way and the one they came into slides in behind it, the way the player went; when they
  * are carried -a death, a door, a lift- the one fades into the other. The slide is a spring with no bounce: it
  * starts slowly, gathers speed and comes to rest softly, as the minimap moves. Drawn over the window, after
- * the scaler, from what the map that follows the game saw -so only while one does-.
+ * the scaler, from what the map that follows the game saw -so only while one does-, and only once it is hardly
+ * anybody else than the player that is seen: while they are looked for, the places leap about and are no rooms left.
  */
 @dev.crystal.plugins.api.Offers(value = "The screen/Room slide", description = "The screen slides the way the player went when they leave a room", icon = "arrows-horizontal")
 public class RoomSlide implements ScreenEffect {
@@ -51,8 +52,7 @@ public class RoomSlide implements ScreenEffect {
   /** How many pictures the slide has been going for. */
   private int gone;
   private Sighting.Seen last;
-  /** The game what is kept here belongs to. */
-  private long generation = Sighting.generation();
+  private final SteadySight player = new SteadySight();
 
   @Override
   public String label() {
@@ -87,18 +87,15 @@ public class RoomSlide implements ScreenEffect {
   private final MapGuard guard = new MapGuard();
 
   private BufferedImage over(BufferedImage screen, ScreenContext context) {
-    // the game first: what is seen after it can only be of it or of a later one, never the other way round
-    long game = Sighting.generation();
-    List<Sighting.Seen> seen = Sighting.all();
-    if (seen.isEmpty() || game != generation) {
-      // no map follows the game, or another game: nothing to slide, and nothing kept
-      generation = game;
+    List<Sighting.Seen> seen = player.look();
+    if (player.startsAfresh()) {
+      // nothing to slide, and nothing kept
       java.util.Arrays.fill(before, null);
       leaving = null;
       going = -1;
       last = null;
-      if (seen.isEmpty()) return screen;
     }
+    if (seen.isEmpty()) return screen;
     Sighting.Seen now = seen.get(seen.size() - 1);
     Rectangle zone = zone(screen);
     if (last != null && now.frame() != last.frame() && left(last, now) && leaving == null) {

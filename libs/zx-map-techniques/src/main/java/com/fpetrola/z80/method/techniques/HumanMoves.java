@@ -41,7 +41,10 @@ import java.util.TreeMap;
  * rests. Lengths are counted against the logarithm of how many there are, as new ones come ever more
  * seldom. The shots a player fires and what chases him move as humanly as he does, but are many, alike,
  * in a table: a cell with three or more like it at one same distance from each other is told apart, as
- * a row of a table -which of the rows the player is, if any, only the keys tell-.
+ * a row of a table -which of the rows the player is, if any, only the keys tell-. A leap from one side of
+ * the room to the other, as he goes into the next one, is no step of his. Besides those told so, the cells
+ * are told in order of how little their next stretch can be foretold by those before ({@link #places}):
+ * nothing is left out by it, and going one way only is as human as going back.
  * Told by the sequence alone, without the screen or the keys.
  */
 public final class HumanMoves implements Technique {
@@ -59,9 +62,14 @@ public final class HumanMoves implements Technique {
           + " and more in the bench"))
       .knob(Knob.of("repeats.most", 0.4, "the share of stretches as long as the one before: the player's column 0.31 at most"
           + " in the bench, a guardian 0.64 and more"))
+      .knob(Knob.of("strays.most", 0.005, "a value at either end of the range taken in a smaller share of the changes is"
+          + " no part of the room: Draconus walks 0 to 27, and only once each is his column 254 and 255"))
       .knob(Knob.of("table.rows", 4, "a table of shots or enemies: as many cells as this that pass at one same distance;"
           + " the player's column is in none, Exolon's and Rex's shots fill tables of dozens"))
       .knob(Knob.of("table.stride", 64, "the longest distance between rows of a table looked for"));
+
+  /** a range of so many values has no two sides to leap between. */
+  private static final int FEW = 8;
 
   public Decl decl() {
     return DECL;
@@ -90,15 +98,48 @@ public final class HumanMoves implements Technique {
     return Result.of(facts, data, String.format("===== HUMAN MOVES =====%n  %d cells, %d more in tables%n", facts.size() - inTables.size(), inTables.size()));
   }
 
-  /** stretches one way, cut by a turn or a leap from one end to the other, and rests between steps; a leap is neither a step nor the end of a rest. */
+  /** The cells a person moves in a game played, those in tables apart; none without a timeline. */
+  public static Set<Integer> cells(Timeline timeline) {
+    if (timeline == null)
+      return Set.of();
+    Set<Integer> cells = new HashSet<>();
+    for (Fact fact : new HumanMoves().run(Capture.ofTimeline(timeline), Blackboard.EMPTY).facts())
+      if (fact.type().equals("human_moves"))
+        cells.add(fact.lo());
+    return cells;
+  }
+
+  /**
+   * The places of a game played, the one whose moves can be foretold the least first: a cell, or a byte of a record that changes
+   * rows in its table, each read in the way it moves the most humanly. None without a timeline.
+   */
+  public static List<HumanPlace> places(Timeline timeline) {
+    return timeline == null ? List.of() : PlacesInOrder.of(timeline, true);
+  }
+
+  /**
+   * The bytes that move as a person of the records of the table found, though some cell of it moves more so and {@link #places}
+   * tells the cells: whether the record is a thing of the game is not known by this. None without a timeline or a table.
+   */
+  public static List<HumanPlace.InRecord> records(Timeline timeline) {
+    return timeline == null ? List.of() : PlacesInOrder.records(timeline);
+  }
+
+  /**
+   * The cells alone, those of the tables whose records change rows as they are, with how little their moves can be foretold, the
+   * least first. Copies of one another are told as one is. None without a timeline.
+   */
+  public static Map<Integer, Double> byHowUnpredictable(Timeline timeline) {
+    Map<Integer, Double> ordered = new LinkedHashMap<>();
+    if (timeline != null)
+      PlacesInOrder.of(timeline, false).forEach(place -> ordered.put(place.where().address(cell -> 0), place.score()));
+    return ordered;
+  }
+
+  /** stretches one way, cut by a turn or a leap from one side of the room to the other, and rests between steps; a leap is neither a step nor the end of a rest. */
   private record Moves(List<Integer> stretches, List<Integer> rests) {
     static Moves of(int[] values) {
-      int min = 255, max = 0;
-      for (int value : values) {
-        min = Math.min(min, value);
-        max = Math.max(max, value);
-      }
-      int span = Math.max(1, max - min), stretch = 0, way = 0, rest = 0;
+      int leap = leapOver(values), stretch = 0, way = 0, rest = 0;
       boolean moved = false;
       List<Integer> stretches = new ArrayList<>(), rests = new ArrayList<>();
       for (int tick = 1; tick < values.length; tick++) {
@@ -107,7 +148,7 @@ public final class HumanMoves implements Technique {
           rest += moved ? 1 : 0;
           continue;
         }
-        if (Math.abs(values[tick] - values[tick - 1]) > span / 2 && span > 8) {
+        if (Math.abs(values[tick] - values[tick - 1]) > leap) {
           if (stretch > 0)
             stretches.add(stretch);
           stretch = 0;
@@ -132,6 +173,31 @@ public final class HumanMoves implements Technique {
     boolean restsVaried() {
       return !rests.isEmpty() && distinct(rests) >= DECL.knob("rest.lengths").value();
     }
+  }
+
+  /**
+   * a change longer than this is a leap from one side of the room to the other: half the range the values go about, once those
+   * seldom taken at either end are left out -the menu's, a death's-. No change is, when the range is of a few values.
+   */
+  static int leapOver(int[] values) {
+    int[] times = new int[256];
+    int min = values[0], max = values[0], changes = 0;
+    for (int tick = 1; tick < values.length; tick++)
+      if (values[tick] != values[tick - 1]) {
+        times[values[tick]]++;
+        changes++;
+        min = Math.min(min, values[tick]);
+        max = Math.max(max, values[tick]);
+      }
+    if (max - min <= FEW)
+      return 255;
+    double strays = changes * DECL.knob("strays.most").value();
+    int first = min, last = max;
+    while (first < last && times[first] < strays)
+      first++;
+    while (last > first && times[last] < strays)
+      last--;
+    return (last - first > FEW ? last - first : max - min) / 2;
   }
 
   /** whether the rests between the moves of these values take as many lengths as a person's: when a person pleases. */

@@ -78,7 +78,16 @@ public final class Z80Replay {
     this(recording, start, "a recording in memory");
   }
 
+  /** the same, only its first frames. */
+  Z80Replay(RzxFile recording, RecordingStart start, int frames) {
+    this(recording, start, "a recording in memory", frames);
+  }
+
   private Z80Replay(RzxFile recording, RecordingStart start, String name) {
+    this(recording, start, name, Integer.getInteger("max.frames", Integer.MAX_VALUE));
+  }
+
+  private Z80Replay(RzxFile recording, RecordingStart start, String name, int most) {
     // el banco con el R que avisa su incremento: sin eso el rzx no avanza (ObservableRRegister)
     var bank = new com.fpetrola.z80.registers.DefaultRegisterBankFactory() {
       @Override
@@ -108,7 +117,7 @@ public final class Z80Replay {
     if (banks != null)
       io.addOutListener((port, value) -> banks.out(port, value, state.getMemory().getData()));
     frames = recording.getInputRecordingBlock().frames.size();
-    cap = Math.min(frames, Integer.getInteger("max.frames", frames));
+    cap = Math.min(frames, most);
     System.out.println("RZX: " + name + " (" + frames + " frames"
         + (cap < frames ? ", analizando primeros " + cap : "") + ")");
   }
@@ -178,6 +187,11 @@ public final class Z80Replay {
   /** the frame of the recording being played. */
   public int frame() {
     return io.getCurrentFrameIndex();
+  }
+
+  /** whether every frame so far read the ports as many times as the recorded one. */
+  boolean exact() {
+    return io.firstDesync < 0;
   }
 
   /** plays the recording to its end, or to the cap, telling {@code listener} each instruction. */

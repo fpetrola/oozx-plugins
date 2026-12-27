@@ -131,11 +131,11 @@ class BetterSoundTest {
   }
 
   /**
-   * Trantor's hum: pulses as narrow as Ping Pong's, but two or three alike and then another gap. A few that happen to
-   * be alike are no tone (three at 15940 T, then others): taken as tones they were the AY's, and the hum was gone.
+   * Narrow pulses two or three alike and then another gap, as Trantor's two voices are in the speaker: a few that
+   * happen to be alike are no tone (three at 15940 T, then others), or the AY took them as notes that died out.
    */
   @Test
-  void aHumOfNarrowPulsesIsNoTone() {
+  void aFewNarrowPulsesAlikeAreNoTone() {
     List<Runs.Run> tones = new ArrayList<>();
     Ear ear = new Ear(p -> {
     });
@@ -153,6 +153,38 @@ class BetterSoundTest {
     }
     ear.flush();
     assertEquals(List.of(), tones);
+  }
+
+  /**
+   * Trantor's tune: two voices of narrow pulses played together, each by an OUT that raises the speaker and one that
+   * lowers it, the tune's periods moved 2.7 % now and then by the other voice's code. In the speaker they were one
+   * stream of gaps that never repeat, a hum; each voice by its OUTs is a tune.
+   */
+  @Test
+  void twoVoicesOfPulsesPlayedTogetherAreHeardApart() {
+    List<Phrases.Phrase> phrases = new ArrayList<>();
+    Ear ear = new Ear(phrases::add);
+    java.util.TreeMap<Long, int[]> outs = new java.util.TreeMap<>();
+    int[] tune = {11092, 13323, 17678, 11092, 13323, 17678, 11851, 14863, 19903, 11851, 14863, 19903};
+    long t = 0;
+    for (int note = 0; note < tune.length; note++)
+      for (long end = t + 8 * 69_888L, i = 0; t < end; t += tune[note] + (i++ % 2) * tune[note] * 27 / 1000) {
+        outs.put(t, new int[]{0x18, 0xC490});
+        outs.put(t + 260, new int[]{0, 0xC499});
+      }
+    for (long b = 1000; b < t; b += 25_317) {
+      outs.put(b, new int[]{0x18, 0xC441});
+      outs.put(b + 230, new int[]{0, 0xC44A});
+    }
+    long frameEnd = 69_888;
+    for (var out : outs.entrySet()) {
+      for (; frameEnd <= out.getKey(); frameEnd += 69_888)
+        ear.frame(frameEnd);
+      ear.out(out.getKey(), out.getValue()[0], out.getValue()[1], 0xCC2E);
+    }
+    ear.flush();
+    assertTrue(phrases.stream().anyMatch(p -> p.shape() == Phrases.Shape.MUSIC && p.notes().size() >= tune.length),
+        phrases.toString());
   }
 
   /** As its window does it: plugged in or out, and the machine told to bring its devices up to date. */

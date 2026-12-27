@@ -382,7 +382,7 @@ public class RzxFrame extends MachineFrame implements Opens {
     // is what makes taking over mean something.
     // The same number the controls carry, so it is possible to tell across a crowded desktop
     // which picture belongs to which set of buttons.
-    Desk.theOne().show(session.getSpeccy(),
+    desk().show(session.getSpeccy(),
         "Spectrum #" + number + (file == null ? "" : ": " + file.getName()), this);
     own = getMachineWindow();
     // Playing is set after the hand-over, not before it: letting go of the old window is an
@@ -401,7 +401,7 @@ public class RzxFrame extends MachineFrame implements Opens {
     // Anything thrown inside a listener is printed to the console by Swing and nowhere else,
     // which looks exactly like the button doing nothing. Say so in front of the person instead.
     try {
-      Desk.theOne().openRecording(this);
+      desk().openRecording(this);
     } catch (RuntimeException e) {
       setBusy(null);
       JOptionPane.showMessageDialog(this, "Could not open a recording.\n\n"

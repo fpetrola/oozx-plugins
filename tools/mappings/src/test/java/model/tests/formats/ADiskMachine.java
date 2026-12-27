@@ -2,6 +2,7 @@ package model.tests.formats;
 
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
+import com.fpetrola.oozx.speccy.devices.MachineDesk;
 import com.fpetrola.oozx.speccy.devices.beta128.PluggedBeta128Peripheral;
 import com.fpetrola.oozx.speccy.devices.disk.Beta128Peripheral;
 import com.fpetrola.oozx.speccy.devices.disk.Disk;
@@ -38,6 +39,17 @@ final class ADiskMachine extends JInternalFrame implements EmulatorWindow {
     speccy.init();
     speccy.picture.active = false;
     return speccy;
+  }
+
+  private final MachineDesk desk;
+
+  ADiskMachine(MachineDesk desk) {
+    this.desk = desk;
+  }
+
+  @Override
+  public MachineDesk desk() {
+    return desk;
   }
 
   public SpeccyScreen picture() {
@@ -105,8 +117,8 @@ final class ADiskMachine extends JInternalFrame implements EmulatorWindow {
   ADiskMachine running() {
     speccy.control = new MockEmulatorCore(new JPanel()) {
       @Override
-      public void resumeEmulation() {
-        speccy.loop.setPaused(false);
+      public void setGeneralOption(String option, Object value) {
+        if (option.equals("pause")) speccy.loop.setPaused((boolean) value);
       }
     };
     speccy.session.looping();

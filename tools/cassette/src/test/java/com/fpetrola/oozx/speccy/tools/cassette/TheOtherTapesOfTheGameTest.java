@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.tools.cassette;
 
+import com.fpetrola.oozx.speccy.windows.MachineWindow;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.games.GameData;
 import com.fpetrola.oozx.games.TheGame;
@@ -70,7 +71,7 @@ class TheOtherTapesOfTheGameTest {
 
   {
     Desk.isRunBy(new Desk() {
-      public Optional<TheGame> gameOn(EmulatorWindow machine) {
+      public Optional<TheGame> gameOn(MachineWindow machine) {
         return Optional.ofNullable(games.get((JInternalFrame) machine));
       }
     });

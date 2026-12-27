@@ -21,6 +21,10 @@ import java.util.function.Consumer;
  * <p>Edges closer than {@link #CARRIER} are no pitch anyone hears: they are two OUTs taking turns, each a voice of its
  * own, and the speaker shakes while they differ (Equinox). From then on each changes where what its OUTs write does,
  * and has runs of its own, as a voice {@link Voices} found has.
+ *
+ * <p>An OUT that raises the speaker followed by one that only ever lowers it make pulses. Two such pairs
+ * whose pulses keep coming between each other's are two voices played together, each with runs of its own, heard by
+ * its OUTs: where their pulses fall together the speaker shows one, and each voice still played its own (Trantor).
  */
 public final class Ear {
   /** what the ear's first step is fed: every change of the speaker's level, and the end of every frame, in T-states */
@@ -56,6 +60,14 @@ public final class Ear {
   private final List<Runs.Run> held = new ArrayList<>();
   private final Runs[] voices = new Runs[2];
   private final int[] voiceLevel = {-1, -1};
+  /** the voice of pulses of each OUT that makes one, by the key its runs go under; each voice's runs and level */
+  private final Map<Integer, Integer> pulseVoice = new HashMap<>(), pulseLevel = new HashMap<>();
+  private final Map<Integer, Runs> pulses = new HashMap<>();
+  private int before = -1, beforeLevel;
+  /** of each OUT that makes pulses: the OUT that ends them, and how often another's pulse came after one of its own */
+  private final Map<Integer, Integer> ends = new HashMap<>(), crossed = new HashMap<>();
+  private int lastPulse = -1;
+  private long lastPulseAt;
   private final List<Consumer<Runs.Run>> runListeners = new ArrayList<>();
   /** how many frames were heard as two voices */
   int splitFrames;
@@ -67,8 +79,8 @@ public final class Ear {
         r.firstPeriod(), r.lastPeriod())), emitters::join);
     for (int v = 0; v < 2; v++) {
       int voice = v;
-      voices[v] = new Runs(r -> toPhrases(new Runs.Run(voiceKey(r.key(), voice), r.start(), r.end(), r.halves(),
-          r.firstPeriod(), r.lastPeriod())), 2 * Runs.LONGEST_HALF);
+      voices[v] = Runs.ofAVoice(r -> toPhrases(new Runs.Run(voiceKey(r.key(), voice), r.start(), r.end(),
+          r.halves(), r.firstPeriod(), r.lastPeriod())));
     }
   }
 
@@ -108,6 +120,11 @@ public final class Ear {
     Integer side = sides.get(k);
     if (side != null && voiceLevel[side] != (voiceLevel[side] = l))
       voices[side].edge(t, k);
+    Integer pulse = pulses(t, k);
+    if (pulse != null && !Integer.valueOf(l).equals(pulseLevel.put(pulse, l)))
+      pulses.get(pulse).edge(t, pulse);
+    before = k;
+    beforeLevel = l;
     if (l == level)
       return;
     level = l;
@@ -135,7 +152,7 @@ public final class Ear {
   }
 
   private void edge(long t, int k) {
-    if (sides.containsKey(k))
+    if (sides.containsKey(k) || pulseVoice.containsKey(k))
       return;
     if (edges == edgeT.length) {
       edgeT = Arrays.copyOf(edgeT, edges * 2);
@@ -146,6 +163,31 @@ public final class Ear {
     runs.edge(t, k);
   }
 
+  /** the voice of pulses of {@code k}, if it is one: a pulse is an OUT that only lowers after one that raised */
+  private Integer pulses(long t, int k) {
+    if (before >= 0 && before != k && beforeLevel == 1 && wrote.get(k) == 1) {
+      ends.put(before, k);
+      if (lastPulse >= 0 && lastPulse != before && t - lastPulseAt < 2 * Runs.LONGEST_HALF
+          && crossed.merge(before, 1, Integer::sum) >= 8 && crossed.getOrDefault(lastPulse, 0) >= 8) {
+        aVoice(before);
+        aVoice(lastPulse);
+      }
+      lastPulse = before;
+      lastPulseAt = t;
+    }
+    return pulseVoice.get(k);
+  }
+
+  private void aVoice(int raises) {
+    if (pulseVoice.containsKey(raises))
+      return;
+    int[] n = named.get(raises);
+    int voice = key(n[0], n[1], 1);
+    pulseVoice.put(raises, voice);
+    pulseVoice.put(ends.get(raises), voice);
+    pulses.put(voice, Runs.ofAVoice(this::toPhrases));
+  }
+
   /** a frame ended at {@code end} */
   public void frame(long end) {
     if (end - lastEdge >= CARRIER)
@@ -153,13 +195,14 @@ public final class Ear {
     runs.frame(end);
     for (Runs v : voices)
       v.frame(end);
+    pulses.values().forEach(v -> v.frame(end));
     if (!twoVoices())
       held.forEach(this::toPhrases);
     held.clear();
     edges = 0;
     int k = runs.sounding(), a = voices[0].sounding(), b = voices[1].sounding();
     phrases.frame(end, e -> k >= 0 && e == emitters.find(k) || a >= 0 && e == voiceKey(a, 0)
-        || b >= 0 && e == voiceKey(b, 1));
+        || b >= 0 && e == voiceKey(b, 1) || pulses.containsKey(e) && pulses.get(e).sounding() >= 0);
   }
 
   /** what is still open: at the end of a recording */
@@ -168,6 +211,7 @@ public final class Ear {
     runs.flush();
     for (Runs v : voices)
       v.flush();
+    pulses.values().forEach(Runs::flush);
     held.forEach(this::toPhrases);
     held.clear();
     phrases.flush();
@@ -184,7 +228,7 @@ public final class Ear {
   public boolean music(int key) {
     int e = emitters.find(key);
     return phrases.music(e) || phrases.music(voiceKey(e, 0)) || phrases.music(voiceKey(e, 1))
-        || emitters.mostlyMusic(e);
+        || pulseVoice.containsKey(key) && phrases.music(pulseVoice.get(key)) || emitters.mostlyMusic(e);
   }
 
   /** every run, with its emitter, as it ends: at the end of the frame it ended in, or the next */
@@ -201,6 +245,7 @@ public final class Ear {
       int s = voices[v].sounding();
       sounding(voices[v], s < 0 ? -1 : voiceKey(s, v), now);
     }
+    pulses.forEach((voice, v) -> sounding(v, v.sounding() < 0 ? -1 : voice, now));
     return now;
   }
 

@@ -119,6 +119,8 @@ public final class PlayerPosition implements Technique {
     List<Fact> xs = board.ofType("player_x"), ys = board.ofType("player_y");
     if (xs.isEmpty() || ys.isEmpty())
       return null;
+    if (xs.get(0).proof().evidence().get(PlaceInAMap.class.getSimpleName()) instanceof PlaceInAMap place)
+      return place;
     int xCell = xs.get(0).lo(), yCell = ys.get(0).lo();
     Line column = lineOf(board, "screen_column", xCell), row = lineOf(board, "screen_row", yCell);
     return new Kept() {
@@ -194,7 +196,9 @@ public final class PlayerPosition implements Technique {
   }
 
   private static Line lineOf(Blackboard board, String type, int cell) {
-    return Line.of(board.ofType(type).stream().filter(f -> f.lo() == cell).findFirst().orElseThrow());
+    List<Fact> lines = board.ofType(type).stream().filter(f -> f.lo() == cell).toList();
+    // one told comes before the one the screen offers for the same cell
+    return Line.of(lines.stream().filter(f -> f.proof().evidence().containsKey("told")).findFirst().orElseGet(() -> lines.stream().findFirst().orElseThrow()));
   }
 
   public Result run(Capture capture, Blackboard board) {

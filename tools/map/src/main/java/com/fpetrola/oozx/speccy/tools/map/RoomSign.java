@@ -32,7 +32,8 @@ import java.util.Map;
 /**
  * A sign as the player comes into a room: its number -in the order the rooms were found- and how many
  * times they have been in it, or that it was never seen before. It drops in at the top of where the game is
- * played, stays a moment and goes. Only where something tells the room, and while the map follows the game.
+ * played, stays a moment and goes. Only where something tells the room, while the map
+ * follows the game and once it is hardly anybody else than the player that is seen.
  */
 @dev.crystal.plugins.api.Offers(value = "The screen/Room sign", description = "A sign with the room's number and visits as the player comes into it", icon = "flag")
 public class RoomSign implements ScreenEffect {
@@ -48,8 +49,9 @@ public class RoomSign implements ScreenEffect {
   private long room = Long.MIN_VALUE;
   private int shownFor = Integer.MAX_VALUE, number, visit;
   private boolean found;
-  /** The game what is kept here belongs to. */
-  private long generation = Sighting.generation();
+  /** Whether the next room told is the one the player was in when they began to be believed: it counts, but they did not come into it. */
+  private boolean alreadyIn = true;
+  private final SteadySight player = new SteadySight();
 
   /** The number of the room the sign was last made for. */
   int number() {
@@ -93,25 +95,26 @@ public class RoomSign implements ScreenEffect {
   private final MapGuard guard = new MapGuard();
 
   private BufferedImage over(BufferedImage screen) {
-    // the game first: what is seen after it can only be of it or of a later one, never the other way round
-    long game = Sighting.generation();
-    List<Sighting.Seen> seen = Sighting.all();
-    if (seen.isEmpty() || game != generation) {
-      generation = game;
-      shownFor = Integer.MAX_VALUE;
+    List<Sighting.Seen> seen = player.look();
+    if (player.isAnother()) {
       numbered.clear();
       visits.clear();
       room = Long.MIN_VALUE;
-      if (seen.isEmpty()) return screen;
     }
+    if (player.startsAfresh()) {
+      shownFor = Integer.MAX_VALUE;
+      alreadyIn = true;
+    }
+    if (seen.isEmpty()) return screen;
     long now = seen.get(seen.size() - 1).room();
     if (now >= 0 && now != room) {
       room = now;
       found = !numbered.containsKey(now);
       number = numbered.computeIfAbsent(now, key -> numbered.size() + 1);
       visit = visits.merge(now, 1, Integer::sum);
-      shownFor = 0;
+      if (!alreadyIn) shownFor = 0;
     }
+    if (now >= 0) alreadyIn = false;
     int lasts = (int) Math.round(seconds * 50);
     if (shownFor > lasts)
       return screen;

@@ -36,6 +36,10 @@ import java.util.List;
  * when the player is first seen and each time they come into a room, and follows them with a little
  * delay. It is drawn over the window, after the scaler, from what the map that follows the game saw -so
  * only while a map is following one-.
+ * <p>
+ * Its colour, its shape and a tag tell how sure it is that it is the player ({@link Certainty}): looked for, a broken
+ * orange ring that a radar sweeps, with the corners open and nothing else, as all the rest would be of a cell that may be
+ * anybody's; to check, a whole yellow ring and a closed frame; sure, the one of always, that closes in as it gets there.
  */
 @dev.crystal.plugins.api.Offers(value = "The screen/Player sight", description = "A sight on the player and the trail they leave, while the map follows the game", icon = "focus-2")
 public class PlayerSight implements ScreenEffect {
@@ -43,7 +47,7 @@ public class PlayerSight implements ScreenEffect {
   private static final double LEAP = 40;
   /** Frames the sight takes to close in. */
   private static final int CLOSING = 18;
-  private static final Color SIGHT = new Color(0x3F, 0xE0, 0xFF), TRAIL = new Color(0xFF, 0xB0, 0x20);
+  private static final Color SIGHT = new Color(0x3F, 0xE0, 0xFF), LOOKED_FOR = new Color(0xFF, 0x6A, 0x2B), DOUBTED = new Color(0xFF, 0xE8, 0x3A), TRAIL = new Color(0xFF, 0xB0, 0x20);
 
   private static final Color PATHS = new Color(0xB8, 0xC8, 0xFF), RULERS = new Color(0x7C, 0xFF, 0xB2), VISITS = new Color(0xFF, 0x6F, 0xD8);
   /** How many places are remembered of each room: enough for minutes in it. */
@@ -69,6 +73,9 @@ public class PlayerSight implements ScreenEffect {
   private double x, y, halfWide, halfHigh;
   private long lastFrame = -1, closingFrom, lastChange;
   private int drawn;
+  /** How sure the player was in the last picture, and the colour of the sight for it. */
+  private Certainty certainty = Certainty.SEARCHING;
+  private Color colour = LOOKED_FOR;
   /** The game what is kept here belongs to. */
   private long generation = Sighting.generation();
 
@@ -135,6 +142,28 @@ public class PlayerSight implements ScreenEffect {
 
   private final MapGuard guard = new MapGuard();
 
+  /** Whether the sight is closing in on the player. */
+  boolean closingIn() {
+    return drawn - closingFrom < CLOSING;
+  }
+
+  /** What is told beside the sight of how sure it is; nothing when it is. */
+  static String tag(Certainty certainty) {
+    return switch (certainty) {
+      case SEARCHING -> "SEARCHING";
+      case TO_CHECK -> "TO CHECK";
+      case SURE -> "";
+    };
+  }
+
+  private static Color colourOf(Certainty certainty) {
+    return switch (certainty) {
+      case SEARCHING -> LOOKED_FOR;
+      case TO_CHECK -> DOUBTED;
+      case SURE -> SIGHT;
+    };
+  }
+
   private BufferedImage over(BufferedImage picture) {
     // the game first: what is seen after it can only be of it or of a later one, never the other way round
     long game = Sighting.generation();
@@ -155,6 +184,14 @@ public class PlayerSight implements ScreenEffect {
       if (seen.isEmpty()) return picture;
     }
     drawn++;
+    Certainty known = Sighting.certainty();
+    if (known != certainty) {
+      if (known == Certainty.SURE)
+        closingFrom = drawn;
+      certainty = known;
+      colour = colourOf(known);
+    }
+    boolean looking = known == Certainty.SEARCHING;
     Sighting.Seen now = seen.get(seen.size() - 1);
     if (now.frame() != lastFrame) {
       boolean leapt = lastFrame < 0 || Math.hypot(now.middleX() - x, now.middleY() - y) > LEAP;
@@ -207,11 +244,13 @@ public class PlayerSight implements ScreenEffect {
       double[] placing = Sighting.placing(picture.getWidth(), picture.getHeight());
       g.scale(placing[0], placing[1]);
       g.translate(placing[2], placing[3]);
-      if (paths)
+      if (paths && !looking)
         paths(g, now, picture);
-      if (trail)
+      if (trail && !looking)
         trail(g, seen, fade);
-      if (sight)
+      if (sight && looking)
+        searching(g, fade);
+      else if (sight)
         sight(g, now, fade);
     } finally {
       g.dispose();
@@ -301,8 +340,8 @@ public class PlayerSight implements ScreenEffect {
     int runLevel = -1;
     for (int at = 1; at < curve.size(); at++) {
       double[] before = curve.get(at - 1), after = curve.get(at);
-      double age = after[2];
-      int level = (int) Math.round(Math.max(0, 1 - age) * fade * (LEVELS - 1));
+      double age = Math.min(1, Math.max(0, after[2])); // the machine may count its frames again from the start
+      int level = (int) Math.round((1 - age) * fade * (LEVELS - 1));
       if (level != runLevel && run != null)
         trailRun(g, run, runLevel);
       if (level != runLevel || run == null) {
@@ -376,23 +415,71 @@ public class PlayerSight implements ScreenEffect {
     return at;
   }
 
+  /** A broken ring that turns, a radar sweeping it and corners that open and close: whoever this is may not be the player. */
+  private void searching(Graphics2D g, float alpha) {
+    double radius = Math.max(halfWide, halfHigh) + 7, turn = drawn * 5.5, sweep = -drawn * 4.5;
+    int wedges = 16;
+    for (int wedge = 0; wedge < wedges; wedge++) {
+      g.setColor(with(colour, 0.4f * alpha * (1 - wedge / (float) wedges)));
+      g.fill(new Arc2D.Double(x - radius, y - radius, radius * 2, radius * 2, sweep + wedge * 6, 6, Arc2D.PIE));
+    }
+    double ahead = Math.toRadians(sweep);
+    glow(g, new Line2D.Double(x, y, x + Math.cos(ahead) * radius, y - Math.sin(ahead) * radius), 0.7f, alpha);
+    for (int piece = 0; piece < 9; piece++)
+      glow(g, new Arc2D.Double(x - radius, y - radius, radius * 2, radius * 2, turn + piece * 40, 20, Arc2D.OPEN), 1.2f, alpha);
+    corners(g, 6 + 2 * Math.sin(drawn * 0.08), 1, alpha);
+    tag(g, y + radius + 6, y - radius - 6, alpha);
+  }
+
+  /** The four corners around the player, this far from them. */
+  private void corners(Graphics2D g, double off, double wide, float alpha) {
+    double left = x - halfWide * wide - off, right = x + halfWide * wide + off, top = y - halfHigh * wide - off, bottom = y + halfHigh * wide + off, arm = 3.5;
+    for (double[] corner : new double[][]{{left, top, 1, 1}, {right, top, -1, 1}, {left, bottom, 1, -1}, {right, bottom, -1, -1}}) {
+      glow(g, new Line2D.Double(corner[0], corner[1], corner[0] + arm * corner[2], corner[1]), 1f, alpha);
+      glow(g, new Line2D.Double(corner[0], corner[1], corner[0], corner[1] + arm * corner[3]), 1f, alpha);
+    }
+  }
+
+  private static final Font TAG = new Font(Font.SANS_SERIF, Font.BOLD, 6);
+
+  /** How sure it is, in a word under the sight, or over it where there is no room. */
+  private void tag(Graphics2D g, double under, double over, float alpha) {
+    String told = tag(certainty);
+    if (told.isEmpty())
+      return;
+    FontMetrics metrics = g.getFontMetrics(TAG);
+    double width = metrics.stringWidth(told) + 7, height = 9;
+    double left = Math.max(1, Math.min(255 - width, x - width / 2)), top = under + height > 191 ? over - height : under;
+    RoundRectangle2D shape = new RoundRectangle2D.Double(left, top, width, height, 4, 4);
+    g.setColor(new Color(0, 0, 0, Math.round(200 * alpha)));
+    g.fill(shape);
+    g.setStroke(new BasicStroke(0.6f));
+    g.setColor(with(colour, 0.9f * alpha));
+    g.draw(shape);
+    g.setFont(TAG);
+    g.drawString(told, (float) (left + 3.5), (float) (top + height / 2 + metrics.getAscent() * 0.36));
+  }
+
   /** A ring of two arcs that turn, a faint whole ring, corners around the player and what the game keeps of them. */
   private void sight(Graphics2D g, Sighting.Seen now, float fade) {
     double closing = Math.min(1, (drawn - closingFrom) / (double) CLOSING), wide = 1 + 1.6 * Math.pow(1 - closing, 2);
     float alpha = fade * (float) (0.35 + 0.65 * closing);
     double radius = (Math.max(halfWide, halfHigh) + 5) * wide, turn = drawn * 3.0;
     Ellipse2D whole = new Ellipse2D.Double(x - radius, y - radius, radius * 2, radius * 2);
-    glow(g, whole, 0.6f, 0.25f * alpha);
-    for (int arc = 0; arc < 2; arc++)
+    boolean sure = certainty == Certainty.SURE;
+    glow(g, whole, sure ? 0.6f : 1.1f, sure ? 0.25f * alpha : alpha);
+    for (int arc = 0; arc < 2 && sure; arc++)
       glow(g, new Arc2D.Double(x - radius, y - radius, radius * 2, radius * 2, turn + arc * 180, 110, Arc2D.OPEN), 1.1f, alpha);
     for (int tick = 0; tick < 4; tick++) {
-      double angle = Math.toRadians(tick * 90 - turn * 0.5), cos = Math.cos(angle), sin = Math.sin(angle);
+      double angle = Math.toRadians(tick * 90 - (sure ? turn * 0.5 : 0)), cos = Math.cos(angle), sin = Math.sin(angle);
       glow(g, new Line2D.Double(x + cos * (radius + 1.5), y + sin * (radius + 1.5), x + cos * (radius + 4.5), y + sin * (radius + 4.5)), 1f, alpha);
     }
-    double left = x - halfWide * wide - 2, right = x + halfWide * wide + 2, top = y - halfHigh * wide - 2, bottom = y + halfHigh * wide + 2, arm = 3.5;
-    for (double[] corner : new double[][]{{left, top, 1, 1}, {right, top, -1, 1}, {left, bottom, 1, -1}, {right, bottom, -1, -1}}) {
-      glow(g, new Line2D.Double(corner[0], corner[1], corner[0] + arm * corner[2], corner[1]), 1f, alpha);
-      glow(g, new Line2D.Double(corner[0], corner[1], corner[0], corner[1] + arm * corner[3]), 1f, alpha);
+    if (sure)
+      corners(g, 2, wide, alpha);
+    else {
+      // the corners closed: a frame that beats slowly
+      double beat = 0.5 + 0.5 * Math.sin(drawn * 0.08), off = 2 + beat, across = halfWide * wide + off, down = halfHigh * wide + off;
+      glow(g, new RoundRectangle2D.Double(x - across, y - down, across * 2, down * 2, 3, 3), 0.9f, alpha * (float) (0.7 + 0.3 * beat));
     }
     Rectangle2D zone = zone();
     if (rulers)
@@ -404,6 +491,8 @@ public class PlayerSight implements ScreenEffect {
     if (unknown)
       unknown(g, now, radius, alpha);
     label(g, now, radius, closing, alpha);
+    double around = explored && now.room() >= 0 ? 17 : 7;
+    tag(g, y + radius + around, y - radius - around, alpha);
   }
 
   /** Where the game is played, in pixels of the screen, as the map has it; the whole screen while it has nothing. */
@@ -538,7 +627,7 @@ public class PlayerSight implements ScreenEffect {
    * A card off the ring, joined to it by a line: YOU, then one thing at a time of what was gathered of the
    * player -how far they went, how fast, how long in this room, how many rooms they found, how many times
    * they came into this one-, each for a few seconds, and under it how fast they went lately, as a line.
-   * LOCK blinks on it while the sight closes in; the game's numbers go on it too when asked for.
+   * LOCK blinks on it while the sight closes in, and it asks -YOU?- while it is to check; the game's numbers go on it too when asked for.
    */
   private void label(Graphics2D g, Sighting.Seen now, double radius, double closing, float alpha) {
     if (!card && !numbers && closing >= 1)
@@ -555,7 +644,7 @@ public class PlayerSight implements ScreenEffect {
     glow(g, new Line2D.Double(fromX, below ? y + radius * 0.7 : fromY, toX, toY), 0.8f, alpha);
     Font title = new Font(Font.SANS_SERIF, Font.BOLD, 6), small = new Font(Font.SANS_SERIF, Font.BOLD, 4), plain = new Font(Font.MONOSPACED, Font.BOLD, 5);
     String[] fact = fact(now);
-    String head = closing < 1 ? (drawn / 4 % 2 == 0 ? "LOCK" : "") : "YOU";
+    String head = certainty != Certainty.SURE ? "YOU?" : closing < 1 ? (drawn / 4 % 2 == 0 ? "LOCK" : "") : "YOU";
     String numbered = numbers ? String.format("X %03d  Y %03d", now.left(), now.top()) : null;
     FontMetrics titleMetrics = g.getFontMetrics(title), smallMetrics = g.getFontMetrics(small), plainMetrics = g.getFontMetrics(plain);
     double width = Math.max(44, Math.max(smallMetrics.stringWidth(fact[0]) + plainMetrics.stringWidth(fact[1]) + 8, numbered == null ? 0 : plainMetrics.stringWidth(numbered) + 6));
@@ -565,10 +654,10 @@ public class PlayerSight implements ScreenEffect {
     g.setColor(new Color(0, 0, 0, (int) (170 * alpha)));
     g.fill(shape);
     g.setStroke(new BasicStroke(0.5f));
-    g.setColor(with(SIGHT, 0.8f * alpha));
+    g.setColor(with(colour, 0.8f * alpha));
     g.draw(shape);
     // a band of the accent down the left, and a dot that beats like a heart
-    g.setColor(with(SIGHT, 0.9f * alpha));
+    g.setColor(with(colour, 0.9f * alpha));
     g.fill(new RoundRectangle2D.Double(left + 1.5, top + 2, 1, height - 4, 1, 1));
     double beat = 0.8 + 0.4 * Math.max(0, Math.sin(drawn * 0.2));
     g.setColor(with(TRAIL, alpha));
@@ -637,13 +726,17 @@ public class PlayerSight implements ScreenEffect {
     return facts.get(factShown % facts.size());
   }
 
-  /** A shape drawn twice: wide and faint, then thin and bright. */
-  private static void glow(Graphics2D g, Shape shape, float width, float alpha) {
+  /** A shape drawn wide and faint, and thin and bright, dark behind for it to be seen on any room: darker while it is not sure. */
+  private void glow(Graphics2D g, Shape shape, float width, float alpha) {
+    boolean sure = certainty == Certainty.SURE;
+    g.setStroke(new BasicStroke(width + (sure ? 1f : 1.6f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.setColor(with(Color.BLACK, (sure ? 0.4f : 0.75f) * alpha));
+    g.draw(shape);
     g.setStroke(new BasicStroke(width * 3, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-    g.setColor(with(SIGHT, 0.2f * alpha));
+    g.setColor(with(colour, 0.2f * alpha));
     g.draw(shape);
     g.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-    g.setColor(with(SIGHT, 0.95f * alpha));
+    g.setColor(with(colour, 0.95f * alpha));
     g.draw(shape);
   }
 

@@ -19,6 +19,7 @@ package com.fpetrola.z80.method.techniques;
 
 import com.fpetrola.z80.method.Blackboard;
 import com.fpetrola.z80.method.Capture;
+import com.fpetrola.z80.method.DrawnAt;
 import com.fpetrola.z80.method.Engine;
 import com.fpetrola.z80.method.Store;
 import com.fpetrola.z80.method.Timeline;
@@ -55,7 +56,21 @@ public record PlayerAndRoom(PlayerPosition.Kept kept, int[] room, boolean sure, 
   }
 
   public static PlayerAndRoom told(Timeline timeline, Store results, int x, int y) {
-    PlayerAndRoom answer = of(timeline, new CoordinatesScenario(results, new PlayerTold(x, y)));
+    return told(timeline, results, x, y, DrawnAt.UNKNOWN, DrawnAt.UNKNOWN);
+  }
+
+  /** Knowing besides where the player was seen drawn by each cell. */
+  public static PlayerAndRoom told(Timeline timeline, Store results, int x, int y, DrawnAt across, DrawnAt down) {
+    return told(timeline, results, new PlayerTold(x, y, across, down));
+  }
+
+  /** With both kept in one cell, a place in a map of the game's own. */
+  public static PlayerAndRoom told(Timeline timeline, Store results, PlaceInAMap place) {
+    return told(timeline, results, new PlayerTold(place));
+  }
+
+  private static PlayerAndRoom told(Timeline timeline, Store results, PlayerTold told) {
+    PlayerAndRoom answer = of(timeline, new CoordinatesScenario(results, told));
     return new PlayerAndRoom(answer.kept, answer.room, false, answer.copies);
   }
 

@@ -244,8 +244,8 @@ class RzxPlayerDockingTest {
     JDesktopPane desktop = new JDesktopPane();
     List<JInternalFrame> machines = new ArrayList<>();
     // The desk under it, which is what gives a recording's machine a window to be seen on.
-    com.fpetrola.oozx.speccy.devices.Desk.isRunBy(new DeskThatShowsMachines(desktop, machines));
     RzxFrame player = new RzxFrame();
+    player.openedBy(new DeskThatShowsMachines(desktop, machines));
     desktop.add(player);
     SwingUtilities.invokeAndWait(() -> player.open(recording));
     settle();
@@ -272,8 +272,8 @@ class RzxPlayerDockingTest {
     File recording = model.harness.TestFiles.testFile("/rzx/jsw-full.rzx");
     JDesktopPane desktop = new JDesktopPane();
     List<JInternalFrame> machines = new ArrayList<>();
-    com.fpetrola.oozx.speccy.devices.Desk.isRunBy(new DeskThatShowsMachines(desktop, machines));
     RzxFrame player = new RzxFrame();
+    player.openedBy(new DeskThatShowsMachines(desktop, machines));
     JInternalFrame somebodys = machine(60, 40, 520, 380);
     SwingUtilities.invokeAndWait(() -> {
       desktop.add(somebodys);
@@ -299,9 +299,9 @@ class RzxPlayerDockingTest {
    * for it, and the controls that asked clipped underneath.
    */
   private record DeskThatShowsMachines(JDesktopPane desktop, List<JInternalFrame> opened)
-      implements com.fpetrola.oozx.speccy.devices.Desk {
+      implements com.fpetrola.oozx.speccy.devices.MachineDesk {
 
-    public com.fpetrola.oozx.speccy.devices.EmulatorWindow show(com.fpetrola.oozx.Speccy speccy,
+    public void show(com.fpetrola.oozx.Speccy speccy,
         String title, com.fpetrola.oozx.speccy.devices.MachineFrame asking) {
       class Window extends JInternalFrame implements com.fpetrola.oozx.speccy.devices.EmulatorWindow {
         public javax.swing.JComponent picture() {
@@ -317,7 +317,6 @@ class RzxPlayerDockingTest {
       opened.add(window);
       desktop.add(window);
       asking.takeMachine(window);
-      return window;
     }
   }
 

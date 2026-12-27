@@ -18,7 +18,6 @@ package com.fpetrola.oozx.speccy.tools.controls;
 
 import com.fpetrola.oozx.speccy.config.OOZxConfiguration;
 import com.fpetrola.oozx.speccy.devices.Desk;
-import com.fpetrola.oozx.speccy.peripherals.DefaultsCore;
 import com.fpetrola.oozx.speccy.peripherals.EmulatorCore;
 import com.fpetrola.oozx.speccy.windows.AttachedFrame;
 
@@ -59,7 +58,7 @@ public class SettingsInternalFrame extends AttachedFrame {
   private SettingsPanel panel;
 
   public SettingsInternalFrame() {
-    this(Desk.theOne()::coreOf, new DefaultsCore(Desk.theOne().configuration()),
+    this(Desk.theOne()::coreOf, Desk.theOne().emulator().defaults(Desk.theOne().configuration()),
         Desk.theOne().configuration());
   }
 

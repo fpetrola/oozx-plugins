@@ -32,14 +32,25 @@ public final class PagedBanks {
   private final Paging paging = new Paging();
 
   public PagedBanks(byte[][] ram, byte[][] rom, int port7ffd) {
-    this.ram = copy(ram);
-    this.rom = copy(rom);
-    paging.latch7ffd((byte) port7ffd);
+    this(copy(ram), copy(rom), (byte) port7ffd);
+  }
+
+  private PagedBanks(byte[][] ram, byte[][] rom, byte latch) {
+    this.ram = ram;
+    this.rom = rom;
+    paging.latch7ffd(latch);
   }
 
   /** another set of the same banks, at the same latch, to be paged apart from these. */
   public PagedBanks copy() {
-    return new PagedBanks(ram, rom, paging.port7ffd());
+    return new PagedBanks(copy(ram), rom, (byte) paging.port7ffd()); // the ROM is never written: one is enough for all
+  }
+
+  /** a byte of the screen the latch shows, bank 5's or bank 7's, by its place in the screen. */
+  public int screenByte(int offset, int[] memory) {
+    if (paging.screen() != 7)
+      return memory[0x4000 + offset] & 0xff;
+    return paging.page(3) == 7 ? memory[0xC000 + offset] & 0xff : ram[7][offset] & 0xff;
   }
 
   private static byte[][] copy(byte[][] pages) {

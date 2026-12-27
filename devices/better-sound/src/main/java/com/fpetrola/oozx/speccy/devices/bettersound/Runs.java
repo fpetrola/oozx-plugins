@@ -69,22 +69,28 @@ public final class Runs implements Ear.Input {
   /** a half period held where a pulse's width changed, and its edge's emitter; -1 when none */
   private int held = -1, heldKey;
 
-  /** what is silence: a gap longer than {@link #LONGEST_HALF}, or than {@code longest} for a voice never silent */
+  /** what is silence, and how far a period may move: a voice's own, told apart from the other's, has twice each */
   private final int longest;
+  private final double tolerance;
 
-  public Runs(Consumer<Run> out, int longest) {
-    this(out, (a, b) -> {
-    }, longest);
+  /**
+   * The runs of one voice heard apart from another: it is never silent between its edges, and the other's code, run
+   * between two of them now and then, moves them (Trantor: 11659 and 11971 T, one after the other)
+   */
+  static Runs ofAVoice(Consumer<Run> out) {
+    return new Runs(out, (a, b) -> {
+    }, 2 * LONGEST_HALF, 2 * TOLERANCE);
   }
 
   public Runs(Consumer<Run> out, Joined joined) {
-    this(out, joined, LONGEST_HALF);
+    this(out, joined, LONGEST_HALF, TOLERANCE);
   }
 
-  private Runs(Consumer<Run> out, Joined joined, int longest) {
+  private Runs(Consumer<Run> out, Joined joined, int longest, double tolerance) {
     this.out = out;
     this.joined = joined;
     this.longest = longest;
+    this.tolerance = tolerance;
   }
 
   @Override
@@ -200,8 +206,8 @@ public final class Runs implements Ear.Input {
     return pairs > 0 && near(h + h2, period) ? PAIRS : 0;
   }
 
-  private static boolean near(double x, double expected) {
-    return Math.abs(x - expected) <= Math.max(SLACK, TOLERANCE * expected);
+  private boolean near(double x, double expected) {
+    return Math.abs(x - expected) <= Math.max(SLACK, tolerance * expected);
   }
 
   private void add(int h, int k) {
