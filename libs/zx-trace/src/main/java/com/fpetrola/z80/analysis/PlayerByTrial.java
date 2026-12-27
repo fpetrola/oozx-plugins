@@ -23,6 +23,7 @@ import com.fpetrola.z80.method.DrawnAt;
 import com.fpetrola.z80.method.DrawnInAMap;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -83,6 +84,8 @@ public final class PlayerByTrial {
     HARDLY_OBEYS,
     /** no Y passed: it is one near the X that no key was seen to move. */
     BY_NO_KEY,
+    /** no Y passed: it is the other coordinate of the record the X is of, by how it moves, and the screen did not show it. */
+    OF_ITS_RECORD,
     /** the X does not pass: what it moves is the player only part of the time, as when he goes from one thing of a list to another. */
     PARTLY_THE_PLAYER,
     /** X and Y are one place in a map that is not as wide as the screen, or whose rows are higher: it is not read as the others are. */
@@ -181,6 +184,40 @@ public final class PlayerByTrial {
     search.records = records;
     Found found = search.withAY(search.these(cells));
     return isEnough(found.answer()) ? found : null;
+  }
+
+  /**
+   * The answer with a Y found in the record its X is a byte of, changing those bytes wherever the record is; as it was when none is.
+   *
+   * @param cells  the bytes to try, the X among them
+   * @param likely the one that moves as the other coordinate, empty when none does
+   */
+  public static Answer withTheYOfItsRecord(Answer answer, int[] cells, OptionalInt likely, RecordCells records, RzxFile recording, int frames, BooleanSupplier goOn, Consumer<String> doing) {
+    return withTheYOf(answer, CellTrials.of(recording, RecordingStart.of(recording), frames, cells, new int[0], MOMENTS, records, goOn, what -> doing.accept("the Y of its record, " + what)), likely);
+  }
+
+  /** A Y there was is changed only for one that passes; with none, the likely one is told though it was not seen, unless what was seen is that it is no Y. */
+  static Answer withTheYOf(Answer answer, CellTrials.Pass record, OptionalInt likely) {
+    Map<Integer, CellTrials.Tried> tried = new TreeMap<>();
+    record.cells().forEach(cell -> tried.put(cell.cell(), cell));
+    CellTrials.Tried x = tried.get(answer.x().getAsInt());
+    if (x == null || x.role() != CellTrials.Role.X || !PlayerChoice.mayBeX(x))
+      return answer; // the record is not seen to be the player
+    PlayerChoice.Chosen y = PlayerChoice.y(record.cells(), x, cell -> PlayerChoice.exact(record.changes(), cell), PlayerChoice.FAR, Set.of());
+    if (y.cell() != null && (y.doubt() == null || answer.y().isEmpty()))
+      return withY(answer, record, y.cell().cell(), y.doubt(), y.note().isEmpty() ? "la Y de su ficha" : "la Y de su ficha, " + y.note());
+    CellTrials.Tried told = likely.isEmpty() ? null : tried.get(likely.getAsInt());
+    return answer.y().isPresent() || told == null || told == x || told.role() != CellTrials.Role.COPY && told.role() != CellTrials.Role.DOUBTFUL ? answer
+        : withY(answer, record, told.cell(), Doubt.OF_ITS_RECORD, "la Y de su ficha, por como se mueve: en pantalla no se vio");
+  }
+
+  private static Answer withY(Answer answer, CellTrials.Pass record, int y, Doubt doubt, String note) {
+    Set<Doubt> doubts = new HashSet<>(answer.doubts());
+    doubts.removeAll(Set.of(Doubt.LAST_RESORT, Doubt.PUT_BACK, Doubt.BY_NO_KEY, Doubt.OF_ITS_RECORD, Doubt.FAR_Y));
+    if (doubt != null)
+      doubts.add(doubt);
+    return new Answer(answer.x(), OptionalInt.of(y), record.drawn().getOrDefault(answer.x().getAsInt(), answer.across()), record.drawn().getOrDefault(y, DrawnAt.UNKNOWN),
+        answer.pass(), note, answer.passed(), Set.copyOf(doubts), answer.way(), answer.place());
   }
 
   private Found these(int[] chosen) {

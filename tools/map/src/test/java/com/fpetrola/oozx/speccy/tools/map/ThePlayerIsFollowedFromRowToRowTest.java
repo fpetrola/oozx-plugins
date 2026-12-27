@@ -73,6 +73,34 @@ class ThePlayerIsFollowedFromRowToRowTest {
     assertTrue(keys.isSteady(), "the same was said twice");
   }
 
+  /** Without waiting for another search: the one under way may take long. */
+  @Test
+  void whoWasACellIsTheRecordAsSoonAsMoreWasPlayed() {
+    Timeline[] played = {PLAYED.first(20)};
+    KeysFollowed keys = new KeysFollowed(null, true, () -> played[0]);
+    keys.answered(answer(TABLE + X, TABLE + Y), 3000);
+    assertFalse(keys.toldByItsRecord());
+    played[0] = PLAYED;
+    assertTrue(keys.toldByItsRecord());
+    assertEquals("9000+3 and 9000+4", keys.records().name(keys.player().x()) + " and " + keys.records().name(keys.player().y().getAsInt()));
+    assertEquals("sure", keys.sureness());
+    assertFalse(keys.toldByItsRecord(), "nothing new");
+  }
+
+  @Test
+  void aYNotSeenIsToCheckAndSaysWhy() {
+    KeysFollowed keys = new KeysFollowed(null, true, () -> PLAYED);
+    keys.answered(answerOfX(TABLE + X), 3000);
+    KeysFollowed.Player alone = keys.player();
+    PlayerByTrial.Answer was = answerOfX(alone.x()), found = new PlayerByTrial.Answer(was.x(), OptionalInt.of(alone.x() + 1), DrawnAt.UNKNOWN, DrawnAt.UNKNOWN, 0, "", was.passed(), Set.of(Doubt.OF_ITS_RECORD), Way.USUAL);
+    keys.withItsY(new KeysFollowed.Player(1), was, found, 3000);
+    assertEquals(alone, keys.player(), "the player is another by now");
+    keys.withItsY(alone, was, found, 3000);
+    assertEquals(OptionalInt.of(alone.x() + 1), keys.player().y());
+    assertEquals("to check, the Y is its record's by how it moves and was not seen on the screen", keys.sureness());
+    assertFalse(keys.isSteady());
+  }
+
   @Test
   void aTableSaidToBeginElsewhereIsTheSame() {
     Labelled first = new Labelled(TABLE, SIZE, 4, 0, 0), later = new Labelled(TABLE - 2, SIZE, 4, 2, 0);
@@ -141,6 +169,10 @@ class ThePlayerIsFollowedFromRowToRowTest {
 
   private static PlayerByTrial.Answer answer(int x, int y) {
     return new PlayerByTrial.Answer(OptionalInt.of(x), OptionalInt.of(y), DrawnAt.UNKNOWN, DrawnAt.UNKNOWN, 1, "", List.of(x), Set.<Doubt>of(), Way.USUAL);
+  }
+
+  private static PlayerByTrial.Answer answerOfX(int x) {
+    return new PlayerByTrial.Answer(OptionalInt.of(x), OptionalInt.empty(), DrawnAt.UNKNOWN, DrawnAt.UNKNOWN, 1, "", List.of(x), Set.<Doubt>of(), Way.USUAL);
   }
 
   private static IntUnaryOperator memoryAt(int tick) {

@@ -44,7 +44,9 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 /**
  * Who the player is by following the keys through the game's code to the cells they move, and changing those one by
@@ -78,7 +80,7 @@ final class KeysFollowed {
 
   /** -Doozx.map.keys=old: the way before trying the cells, to compare. */
   static final String OLD = "oozx.map.keys";
-  /** Unless -Doozx.map.unpredictable.first=false, the first search tries the {@link LeastForetold} before following the keys, and is over if one is the player. */
+  /** Unless -Doozx.map.unpredictable.first=false, in the first search the {@link LeastForetold} are tried while the keys are followed, and what they say is told until those answer. */
   static final String UNPREDICTABLE_FIRST = "oozx.map.unpredictable.first";
   /** By trial, the frames played before the first search, and the most of them looked at. */
   static final int FIRST = 3000, MOST = 15000;
@@ -112,6 +114,11 @@ final class KeysFollowed {
   private volatile DrawnAt across = DrawnAt.UNKNOWN, down = DrawnAt.UNKNOWN;
   private volatile PlaceInAMap place;
   private final RecordCells records = new RecordCells();
+  /** held while what was said is taken or told in another way. */
+  private final Object saying = new Object();
+  /** the frames there were when the tables of the game were last looked at, and whether it is being done. */
+  private volatile int tablesLookedAt;
+  private final AtomicBoolean lookingAtTheTables = new AtomicBoolean();
   private volatile String doing = "", said = "";
 
   /** The old way. */
@@ -141,6 +148,7 @@ final class KeysFollowed {
     String several = passed.size() <= 1 ? "" : ", " + passed.size() + " cells passed: " + hex(passed), far = !doubts.contains(PlayerByTrial.Doubt.FAR_Y) ? "" : ", the Y is far from the X",
         last = !lastResort() ? "" : ", the Y is a last resort",
         noKey = !doubts.contains(PlayerByTrial.Doubt.BY_NO_KEY) ? "" : ", no key was seen to move the Y",
+        itsRecord = !doubts.contains(PlayerByTrial.Doubt.OF_ITS_RECORD) ? "" : ", the Y is its record's by how it moves and was not seen on the screen",
         back = !doubts.contains(PlayerByTrial.Doubt.PUT_BACK) ? "" : ", the game puts the Y back",
         list = !doubts.contains(PlayerByTrial.Doubt.IN_A_LIST) ? "" : ", one of a list of things alike",
         moves = !doubts.contains(PlayerByTrial.Doubt.BY_ITS_MOVES) ? "" : ", chosen by how it moves",
@@ -153,7 +161,7 @@ final class KeysFollowed {
       case BY_LAPS -> ", by the second search: the keys counted in laps of the game";
       case BY_LABEL -> ", by the third search: the cells followed by a label";
       case BY_ITS_MOVES -> ", found by how it moves and not confirmed by the keys";
-    }, all = search + several + partly + hardly + moves + far + last + noKey + back + list + map + another + older;
+    }, all = search + several + partly + hardly + moves + far + last + noKey + itsRecord + back + list + map + another + older;
     return all.isEmpty() ? "sure" : "to check" + all;
   }
 
@@ -255,7 +263,9 @@ final class KeysFollowed {
 
   /** Follows what has been recorded so far, if it is worth it yet. */
   void again() {
-    if (following.get() || stopped || !recorder.started()) return;
+    if (stopped || !recorder.started()) return;
+    lookAtTheTablesAgain();
+    if (following.get()) return;
     boolean search = worthIt(byTrial, recorder.frames(), followed);
     if (!search && !worthChoosing(recorder.frames())) return;
     if (!following.compareAndSet(false, true)) return;
@@ -271,6 +281,50 @@ final class KeysFollowed {
     thread.setDaemon(true);
     thread.setPriority(Thread.MIN_PRIORITY);
     thread.start();
+  }
+
+  /** While the player is a cell, each time a quarter more was played: the search under way may take long to say the cell is of a record. */
+  private void lookAtTheTablesAgain() {
+    if (!byTrial || !maybeInATable() || recorder.frames() < tablesLookedAt * 5L / 4 || !lookingAtTheTables.compareAndSet(false, true)) return;
+    Thread thread = new Thread(() -> {
+      try {
+        if (toldByItsRecord()) over.run();
+      } finally {
+        lookingAtTheTables.set(false);
+      }
+    }, "map-tables");
+    thread.setDaemon(true);
+    thread.setPriority(Thread.MIN_PRIORITY);
+    thread.start();
+  }
+
+  private boolean maybeInATable() {
+    Player now = player;
+    return now != null && !RecordCells.isOne(now.x()) && !inAMapOfItsOwn();
+  }
+
+  /** Whether the player, a cell till now, turns out to be a record that was there. */
+  boolean toldByItsRecord() {
+    tablesLookedAt = framesPlayed();
+    Timeline game;
+    List<InRecord> now;
+    try {
+      game = played.get();
+      now = recordsIn(game);
+    } catch (OutOfMemoryError tooLong) {
+      return false;
+    }
+    synchronized (saying) {
+      if (!maybeInATable()) return false;
+      tellByTheirRecords(game, now);
+      if (maybeInATable()) return false;
+      said += "; it is " + hex(player.y().isEmpty() ? List.of(player.x()) : List.of(player.x(), player.y().getAsInt()));
+      return true;
+    }
+  }
+
+  private int framesPlayed() {
+    return recorder == null || !recorder.started() ? 0 : recorder.frames();
   }
 
   /** Once nothing more is searched, what was tried is chosen from again each time twice as much was played: how a cell moves takes long to tell. */
@@ -312,8 +366,15 @@ final class KeysFollowed {
     try {
       if (byTrial) {
         chosenAt = frames;
-        PlayerByTrial.Found first = unpredictableFirst(lookedAt) ? byItsMoves(recording) : null;
-        found(first != null ? first : PlayerByTrial.of(recording, followed, () -> HumanMoves.cells(played.get()), this::goesOn, what -> doing = what), followed);
+        Supplier<PlayerByTrial.Found> byTheKeys = () -> PlayerByTrial.of(recording, followed, () -> HumanMoves.cells(played.get()), this::goesOn, what -> doing = what);
+        if (unpredictableFirst(lookedAt))
+          QuickAndSure.search(goOn -> byItsMoves(recording, goOn), byTheKeys, first -> {
+            found(first, followed);
+            over.run();
+          }, found -> found(found, followed));
+        else
+          found(byTheKeys.get(), followed);
+        lookForTheYOfItsRecord(recording);
       } else
         answered(in(new KeyTrace(recording, this::goesOn)));
       failed = "";
@@ -334,15 +395,45 @@ final class KeysFollowed {
   }
 
   /** Null when none of them is the player. */
-  private PlayerByTrial.Found byItsMoves(RzxFile recording) {
-    doing = "looking at how the cells move";
+  private PlayerByTrial.Found byItsMoves(RzxFile recording, BooleanSupplier goOn) {
     int[] cells;
     try {
       cells = LeastForetold.cells(played.get(), records);
     } catch (OutOfMemoryError tooLong) {
       return null;
     }
-    return PlayerByTrial.ofThese(cells, records, recording, followed, this::goesOn, what -> doing = what);
+    return PlayerByTrial.ofThese(cells, records, recording, followed, () -> goOn.getAsBoolean() && goesOn(), what -> {
+    });
+  }
+
+  /** The X found alone, or with a Y in doubt, by the row its record was in: its Y may be seen following the record. */
+  private void lookForTheYOfItsRecord(RzxFile recording) {
+    Player now = player;
+    if (now == null || !RecordCells.isOne(now.x()) || now.y().isPresent() && !isWeak(doubts)) return;
+    try {
+      Labelled record = records.record(now.x());
+      List<InRecord> its = recordsIn(played.get()).stream().filter(each -> LeastForetold.labelled(each).equals(record)).toList();
+      OptionalInt likely = its.stream().filter(each -> each.y() >= 0).mapToInt(each -> records.cellOf(record, each.y())).findFirst();
+      int[] cells = IntStream.concat(IntStream.of(now.x()), IntStream.concat(likely.stream(), its.stream().mapToInt(each -> records.cellOf(record, each.offset())))).distinct().toArray();
+      PlayerByTrial.Answer was = new PlayerByTrial.Answer(OptionalInt.of(now.x()), now.y(), across, down, 0, "", passed, doubts, way);
+      withItsY(now, was, PlayerByTrial.withTheYOfItsRecord(was, cells, likely, records, recording, followed, this::goesOn, what -> doing = what), followed);
+    } catch (CancellationException | OutOfMemoryError tooLong) {
+      // what was found stays as it is
+    }
+  }
+
+  /** The Y looked for on its own, unless something else was said meanwhile. */
+  void withItsY(Player of, PlayerByTrial.Answer was, PlayerByTrial.Answer found, int frames) {
+    synchronized (saying) {
+      if (found == was || !of.equals(player)) return;
+      player = new Player(of.x(), found.y());
+      across = found.across();
+      down = found.down();
+      doubts = found.doubts();
+      olderY = false;
+      if (!isWeak(doubts)) taken.put(frames, player);
+      said = hex(List.of(of.x())) + " and " + hex(List.of(found.y().getAsInt())) + " in " + frames + " frames: " + found.note();
+    }
   }
 
   private boolean goesOn() {
@@ -373,7 +464,9 @@ final class KeysFollowed {
    * had, and another X counts only when it comes with its own, or when how the cells move chose it and not the one before.
    */
   void answered(PlayerByTrial.Answer answer, int frames) {
-    taken(inItsRecord(answer), frames);
+    synchronized (saying) {
+      taken(inItsRecord(answer), frames);
+    }
   }
 
   private void taken(PlayerByTrial.Answer answer, int frames) {
@@ -431,6 +524,7 @@ final class KeysFollowed {
    * played a table is better known, or there turns out to be one: the player there was, and those said before, are told by it too.
    */
   private PlayerByTrial.Answer inItsRecord(PlayerByTrial.Answer answer) {
+    tablesLookedAt = framesPlayed();
     Timeline game;
     List<InRecord> now;
     try {
@@ -439,11 +533,7 @@ final class KeysFollowed {
     } catch (OutOfMemoryError tooLong) {
       return answer;
     }
-    for (Labelled before : records.records())
-      now.stream().map(LeastForetold::labelled).distinct().filter(record -> CellsFollowed.isTheSame(game, before, record)).findFirst().ifPresent(record -> records.knownBetter(before, record));
-    if (player != null)
-      player = inItsRecord(player, game, now);
-    taken.replaceAll((frames, said) -> inItsRecord(said, game, now));
+    tellByTheirRecords(game, now);
     if (answer.x().isEmpty() || answer.doubts().contains(PlayerByTrial.Doubt.OWN_MAP))
       return answer;
     Player its = inItsRecord(new Player(answer.x().getAsInt(), answer.y()), game, now);
@@ -451,7 +541,24 @@ final class KeysFollowed {
       return answer;
     Labelled record = records.record(its.x());
     return new PlayerByTrial.Answer(OptionalInt.of(its.x()), its.y(), answer.across(), answer.down(), answer.pass(), answer.note(),
-        answer.passed().stream().map(cell -> inRecord(record, cell)).distinct().toList(), answer.doubts(), answer.way(), answer.place());
+        inRecord(record, answer.passed()), answer.doubts(), answer.way(), answer.place());
+  }
+
+  /** The player there is, and those said before. */
+  private void tellByTheirRecords(Timeline game, List<InRecord> now) {
+    for (Labelled before : records.records())
+      now.stream().map(LeastForetold::labelled).distinct().filter(record -> CellsFollowed.isTheSame(game, before, record)).findFirst().ifPresent(record -> records.knownBetter(before, record));
+    if (player != null) {
+      boolean wasACell = maybeInATable();
+      player = inItsRecord(player, game, now);
+      if (wasACell && RecordCells.isOne(player.x()))
+        passed = inRecord(records.record(player.x()), passed);
+    }
+    taken.replaceAll((frames, said) -> inItsRecord(said, game, now));
+  }
+
+  private List<Integer> inRecord(Labelled record, List<Integer> cells) {
+    return cells.stream().map(cell -> inRecord(record, cell)).distinct().toList();
   }
 
   private Player inItsRecord(Player one, Timeline game, List<InRecord> now) {
@@ -482,7 +589,7 @@ final class KeysFollowed {
   }
 
   /** Those of a Y that did not pass: it is left for the next one said of the same X, and takes the place of none that passed. */
-  private static final Set<PlayerByTrial.Doubt> OF_A_WEAK_Y = Set.of(PlayerByTrial.Doubt.LAST_RESORT, PlayerByTrial.Doubt.PUT_BACK, PlayerByTrial.Doubt.BY_NO_KEY);
+  private static final Set<PlayerByTrial.Doubt> OF_A_WEAK_Y = Set.of(PlayerByTrial.Doubt.LAST_RESORT, PlayerByTrial.Doubt.PUT_BACK, PlayerByTrial.Doubt.BY_NO_KEY, PlayerByTrial.Doubt.OF_ITS_RECORD);
 
   private static boolean isWeak(Set<PlayerByTrial.Doubt> doubts) {
     return doubts.stream().anyMatch(OF_A_WEAK_Y::contains);
