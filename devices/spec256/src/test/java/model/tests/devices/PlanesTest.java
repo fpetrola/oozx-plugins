@@ -227,17 +227,6 @@ class PlanesTest {
   }
 
   @Test
-  void followingThePagingSaysWhetherTheTopChanged() {
-    Planes planes = Planes.of(file);
-    int[] paged = {0};
-    planes.pagedBy(() -> paged[0]);
-    assertFalse(planes.followThePaging());
-    paged[0] = 4;
-    assertTrue(planes.followThePaging());
-    assertFalse(planes.followThePaging());
-  }
-
-  @Test
   void aGameWhoseTopBankIsOneOfTheFirstTwoHasItOnce() {
     colours(0x4000, 9, 9, 9, 9, 9, 9, 9, 9);
     colours(PAGED, 3, 3, 3, 3, 3, 3, 3, 3);

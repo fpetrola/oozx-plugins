@@ -68,9 +68,11 @@ public final class LockstepZ80 extends OOZ80 {
   /** What the eight read their memories through is brought up to the machine's paging, once before each instruction. */
   private final Runnable paging;
   private boolean following;
+  private final OOZ80 machines;
 
   public LockstepZ80(OOZ80 one, Supplier<Followers> choice, Supplier<byte[]> startingFrom, Runnable paging) {
     super(one);
+    machines = one;
     this.paging = paging;
     this.choice = choice;
     this.startingFrom = startingFrom;
@@ -97,7 +99,7 @@ public final class LockstepZ80 extends OOZ80 {
     RegisterName reading = readingAPortInto();
     boolean throughC = readingThroughC();
     followers.execute();
-    super.execute();
+    machines.execute();
     if (reading != null) toldToAll(reading);
     if (throughC) flagsToldToAll();
   }
@@ -131,9 +133,9 @@ public final class LockstepZ80 extends OOZ80 {
    * machine's, all but the carry, which the instruction leaves as each of them had it.
    */
   private void flagsToldToAll() {
-    int machines = state.getRegister(RegisterName.F).read();
+    int flags = state.getRegister(RegisterName.F).read();
     for (int plane = 0; plane < Planes.PLANES; plane++)
-      followers.tell(plane, RegisterName.F, machines & ~1 | followers.register(plane, RegisterName.F) & 1);
+      followers.tell(plane, RegisterName.F, flags & ~1 | followers.register(plane, RegisterName.F) & 1);
   }
 
   private void toldToAll(RegisterName register) {
@@ -144,18 +146,18 @@ public final class LockstepZ80 extends OOZ80 {
   @Override
   public void interruption() {
     followers.interruption();
-    super.interruption();
+    machines.interruption();
   }
 
   @Override
   public void nmi() {
     followers.nmi();
-    super.nmi();
+    machines.nmi();
   }
 
   @Override
   public void reset() {
-    super.reset();
+    machines.reset();
     followers.reset();
     following = false;
   }

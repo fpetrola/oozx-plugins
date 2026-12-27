@@ -24,6 +24,7 @@ import com.fpetrola.oozx.speccy.devices.spec256.Rules;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Core;
 import com.fpetrola.z80.cpu.IO;
 import com.fpetrola.z80.cpu.OOZ80;
+import com.fpetrola.z80.cpu.OopCore;
 import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.memory.Memory;
 import com.fpetrola.z80.registers.DefaultRegisterBankFactory;
@@ -126,7 +127,7 @@ class NineInStepTest {
   }
 
   Spec256Core core() {
-    return new Spec256Core(planes, alignment, rules);
+    return new Spec256Core(planes, alignment, rules, OopCore::new);
   }
 
   private int colourOf(int address, int pixel) {
@@ -727,7 +728,7 @@ class NineInStepTest {
    * looks up its own, until another bank is paged there, which is no table and is read where the machine reads it.
    */
   @Test
-  void whatWasKnownOfATableAtTheTopIsForgottenWhenAnotherBankIsPagedThere() {
+  void whetherTheTopIsATableIsSaidByTheBankPagedThereNow() {
     code(CODE, 0x1a, 0x6f, 0x7e, 0x7e, 0x32, TO & 0xff, TO >> 8);
     mirroring(0xc000);
     code(FROM, 1);

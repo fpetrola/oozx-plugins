@@ -29,17 +29,18 @@ import com.fpetrola.z80.registers.RegisterBank;
 import com.fpetrola.z80.registers.RegisterName;
 import com.fpetrola.z80.tstates.PhaseProcessor;
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
 
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 /**
- * One more implementation of the processor, which is the ordinary one for the machine and eight following it on the
- * eight planes of colour a Spec256 game brings: as one processor where the rules allow it, or as eight ordinary ones.
+ * One more implementation of the processor: the machine's own and eight following it on the eight planes of colour a
+ * Spec256 game brings, as one processor where the rules allow it, or as eight ordinary ones.
  * <p>
- * Everything about how a processor is wired stays where it was, in the ordinary core; what is
- * added here is only that there are eight more and what they take from it.
+ * How the machine's own is wired is said by the core it runs on: the one the build prefers, which is the generated one
+ * where the machine can run it.
  */
 @Singleton
 public class Spec256Core implements Core {
@@ -57,6 +58,8 @@ public class Spec256Core implements Core {
   };
 
   private final OopCore ordinary = new OopCore();
+  private final Provider<Core> preferred;
+  private Core machines;
   private final Planes planes;
   private final Alignment alignment;
   private final Rules rules;
@@ -68,7 +71,8 @@ public class Spec256Core implements Core {
   private byte[] startingFrom;
 
   @Inject
-  public Spec256Core(Planes planes, Alignment alignment, Rules rules) {
+  public Spec256Core(Planes planes, Alignment alignment, Rules rules, Provider<Core> preferred) {
+    this.preferred = preferred;
     this.planes = planes;
     this.alignment = alignment;
     this.rules = rules;
@@ -78,38 +82,18 @@ public class Spec256Core implements Core {
     return NAME;
   }
 
+  /** What the machine's own processor runs on: what this build prefers for a machine. */
+  private Core machines() {
+    if (machines == null) machines = preferred.get();
+    return machines;
+  }
+
   public RegisterBank bank(Memory memory, IO io) {
-    return ordinary.bank(memory, io);
+    return machines().bank(memory, io);
   }
 
   public boolean countsItsOwnContention() {
-    return ordinary.countsItsOwnContention();
-  }
-
-  /** The machine's memory, with what it writes told to whoever has an answer cached about that page. */
-  public Memory wrapping(Memory memory) {
-    return new Memory() {
-      public int read(int address, int fetching) {
-        return memory.read(address, fetching);
-      }
-
-      public void write(int address, int value) {
-        memory.write(address, value);
-        permutations.written(address);
-      }
-
-      public int peek(int address) {
-        return memory.peek(address);
-      }
-
-      public void poke(int address, int value) {
-        memory.poke(address, value);
-      }
-
-      public void reset() {
-        memory.reset();
-      }
-    };
+    return machines().countsItsOwnContention();
   }
 
   OOZ80 follower(State machine, Memory plane) {
@@ -121,9 +105,7 @@ public class Spec256Core implements Core {
     permutations = new Permutations(state.getMemory());
     alignment.aPictureIsThere(address -> rules.readingWhereTheMachineReads && !permutations.moveTheBitsAt(address));
     running = null;
-    nine = new LockstepZ80(ordinary.cpu(state, contention), () -> followersFor(state), this::startingFromOnce, () -> {
-      if (planes.followThePaging()) permutations.anotherBankAtTheTop();
-    });
+    nine = new LockstepZ80(machines().cpu(state, contention), () -> followersFor(state), this::startingFromOnce, planes::followThePaging);
     return nine;
   }
 

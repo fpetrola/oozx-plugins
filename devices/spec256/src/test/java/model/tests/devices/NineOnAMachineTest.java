@@ -20,10 +20,12 @@ package model.tests.devices;
 
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.machine.Spec48;
+import model.harness.CountingWiring;
 import model.harness.MachineTest;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A whole machine on the nine, which is where the things a machine has - a clock - can be asked. */
@@ -71,5 +73,27 @@ class NineOnAMachineTest extends MachineTest {
         "the machine reached the same place in its ROM");
     assertTrue(inNine.processors.all().stream().anyMatch(core -> core.name().equals("Spec256")),
         "and it is one of the processors a machine can be moved onto");
+  }
+
+  private static String registersOf(Speccy speccy) {
+    return speccy.cpu.getOoz80().getState().getPc().getClass().getName();
+  }
+
+  @Test
+  void theMachineOfTheNineRunsOnTheGeneratedCore() {
+    String bank = registersOf(startedOn("Spec256"));
+
+    assertTrue(bank.contains("UnrolledRegisterBank"), "the machine's registers are those of " + bank);
+  }
+
+  @Test
+  void whereTheMachineIsNotOfferedTheGeneratedCoreItsProcessorIsTheOopOne() {
+    Speccy speccy = silentMachine(CountingWiring.instead());
+    speccy.processors.use("Spec256");
+    speccy.loop.applyWhatWasDeferred();
+
+    assertEquals("Spec256", speccy.processors.current());
+    String bank = registersOf(speccy);
+    assertFalse(bank.contains("UnrolledRegisterBank"), "the machine's registers are those of " + bank);
   }
 }

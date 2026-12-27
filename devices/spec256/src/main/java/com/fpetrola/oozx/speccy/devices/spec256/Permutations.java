@@ -30,32 +30,16 @@ import com.fpetrola.z80.memory.Memory;
  * all eight bits of its colour. Any other table - a font, a sum - mixes bits belonging to different
  * pixels, and there a follower's own index is only a colour that walked into an address.
  * <p>
- * A game builds these tables at runtime, so the answer is forgotten when the page is written to.
+ * A game builds these tables at runtime and may page another one in, and the processor that writes them does not say so to
+ * anybody, so the page is read every time it is asked about.
  */
 public final class Permutations {
   private static final int PAGE = 0x100;
   private final Memory machine;
-  private final byte[] answered = new byte[PAGE];
   private final int[] from = new int[8];
 
   public Permutations(Memory machine) {
     this.machine = machine;
-  }
-
-  public boolean moveTheBitsAt(int address) {
-    int page = address >> 8;
-    if (answered[page] == 0) answered[page] = (byte) (theyDo(page << 8) ? 1 : 2);
-    return answered[page] == 1;
-  }
-
-  /** A page a game has just written is a page whose answer was about what used to be there. */
-  public void written(int address) {
-    answered[(address >> 8) & 0xff] = 0;
-  }
-
-  /** Another bank is read at the top quarter now, and every answer about a page there was about the one before. */
-  public void anotherBankAtTheTop() {
-    java.util.Arrays.fill(answered, 0xc0, PAGE, (byte) 0);
   }
 
   /**
@@ -63,7 +47,8 @@ public final class Permutations {
    * for each single bit, and then checked against all 256: what passes is of that shape and no
    * other. A page that says the same thing whatever it is asked moves nothing and is not one.
    */
-  private boolean theyDo(int page) {
+  public boolean moveTheBitsAt(int address) {
+    int page = address & 0xff00;
     int constant = machine.peek(page);
     java.util.Arrays.fill(from, -1);
     boolean any = false;

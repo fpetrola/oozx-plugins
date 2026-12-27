@@ -262,11 +262,10 @@ public final class Planes {
   }
 
   /** The bank at the top of what a processor sees, from now on; whether that is another one. */
-  public boolean page(int bank) {
-    if (bank == paged) return false;
+  public void page(int bank) {
+    if (bank == paged) return;
     paged = bank;
     quarters[3] = words(bank);
-    return true;
   }
 
   /** Who says which bank is at the top: the machine's paging, asked each time {@link #followThePaging} is. */
@@ -275,8 +274,8 @@ public final class Planes {
   }
 
   /** The bank at the top as whoever pages it says, which is asked before every instruction. */
-  public boolean followThePaging() {
-    return page(pagedBy.getAsInt());
+  public void followThePaging() {
+    page(pagedBy.getAsInt());
   }
 
   private long[] quarter(int address) {

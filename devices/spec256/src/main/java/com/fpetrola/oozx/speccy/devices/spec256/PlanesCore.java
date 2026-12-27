@@ -256,7 +256,7 @@ abstract class PlanesCore implements Followers {
   }
 
   private static RegisterName nameOf(Register register) {
-    return RegisterName.valueOf(register.getName());
+    return RegisterName.valueOf(register.getName().replace('\'', 'x'));
   }
 
   private static int byteOf(long word, int plane) {

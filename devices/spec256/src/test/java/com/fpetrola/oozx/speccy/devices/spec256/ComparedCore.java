@@ -1,15 +1,20 @@
 package com.fpetrola.oozx.speccy.devices.spec256;
 
 import com.fpetrola.oozx.speccy.devices.spec256.LockstepZ80.Followers;
+import com.fpetrola.z80.cpu.Core;
 import com.fpetrola.z80.cpu.OOZ80;
+import com.fpetrola.z80.cpu.OopCore;
 import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.memory.Memory;
 import com.fpetrola.z80.registers.RegisterName;
 import com.fpetrola.z80.tstates.PhaseProcessor;
+import com.google.inject.Provider;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.LongSupplier;
 import java.util.function.UnaryOperator;
 
 import static com.fpetrola.z80.registers.RegisterName.*;
@@ -107,7 +112,7 @@ public class ComparedCore extends Spec256Core {
   }
 
   public ComparedCore(Planes planes, Alignment alignment, Rules rules, UnaryOperator<Recorded> tampered) {
-    super(planes, alignment, rules);
+    super(planes, alignment, rules, OopCore::new);
     this.planes = planes;
     this.alignment = alignment;
     this.tampered = tampered;
@@ -115,13 +120,102 @@ public class ComparedCore extends Spec256Core {
 
   /** A set of followers to time against the eight as one: eight ordinary processors whatever the rules say. */
   public static Spec256Core eightApart(Planes planes, Alignment alignment, Rules rules) {
-    return new Spec256Core(planes, alignment, rules) {
+    return new Spec256Core(planes, alignment, rules, OopCore::new) {
       @Override
       Followers together(State machine) {
         return apart(machine);
       }
     };
   }
+
+  /**
+   * The Spec256 processor telling, after every instruction, interrupt and NMI of the machine's, where the machine and its
+   * followers are: to hold one machine's run to another's.
+   */
+  public static class Traced extends Spec256Core {
+    private final List<long[]> trace = new ArrayList<>();
+    private final List<String> chosen = new ArrayList<>();
+    private LongSupplier time;
+
+    public Traced(Planes planes, Alignment alignment, Rules rules, Provider<Core> preferred) {
+      super(planes, alignment, rules, preferred);
+    }
+
+    public void timedBy(LongSupplier clock) {
+      time = clock;
+    }
+
+    /** What happened since last asked. */
+    public List<long[]> traced() {
+      List<long[]> since = List.copyOf(trace);
+      trace.clear();
+      return since;
+    }
+
+    /** Which followers were built, in order, as {@link ComparedCore#chosen} says it. */
+    public List<String> chosen() {
+      return chosen;
+    }
+
+    @Override
+    Followers together(State machine) {
+      chosen.add("together");
+      return super.together(machine);
+    }
+
+    @Override
+    Followers apart(State machine) {
+      chosen.add("apart");
+      return super.apart(machine);
+    }
+
+    @Override
+    public OOZ80 cpu(State state, PhaseProcessor contention) {
+      OOZ80 lockstep = super.cpu(state, contention);
+      return new OOZ80(state, lockstep.getInstructionFetcher(), lockstep.getInstructionExecutor()) {
+        @Override
+        public void execute() {
+          int pc = state.getPc().read();
+          lockstep.execute();
+          traced(pc);
+        }
+
+        @Override
+        public void interruption() {
+          lockstep.interruption();
+          traced(-1);
+        }
+
+        @Override
+        public void nmi() {
+          lockstep.nmi();
+          traced(-2);
+        }
+
+        @Override
+        public void reset() {
+          lockstep.reset();
+        }
+
+        private void traced(int from) {
+          if (time == null) return;
+          byte[] followers = followers();
+          long[] now = new long[TRACED.length + 3 + (followers == null ? 0 : followers.length / Long.BYTES)];
+          int at = 0;
+          now[at++] = from;
+          now[at++] = time.getAsLong();
+          for (RegisterName name : TRACED) now[at++] = state.getRegister(name).read();
+          now[at++] = (state.isIff1() ? 1 : 0) | (state.isIff2() ? 2 : 0) | (state.isHalted() ? 4 : 0)
+              | (state.isPendingEI() ? 8 : 0) | state.getInterruptionMode().ordinal() << 4;
+          if (followers != null) ByteBuffer.wrap(followers).asLongBuffer().get(now, at, followers.length / Long.BYTES);
+          trace.add(now);
+        }
+      };
+    }
+  }
+
+  /** What a trace says of the machine, after what ran and the time: in this order. */
+  public static final RegisterName[] TRACED = {PC, AF, BC, DE, HL, IX, IY, SP, AFx, BCx, DEx, HLx, MEMPTR, I, R};
 
   @Override
   public void followersStartFrom(byte[] registers) {

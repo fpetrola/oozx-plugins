@@ -78,7 +78,7 @@ final class AGameAsItLooks {
     return it;
   }
 
-  private void take(String step) {
+  void take(String step) {
     if (step.isEmpty()) return;
     if (step.startsWith("+")) speccy.keys.press(SpectrumKey.valueOf(step.substring(1)));
     else if (step.startsWith("-")) speccy.keys.release(SpectrumKey.valueOf(step.substring(1)));

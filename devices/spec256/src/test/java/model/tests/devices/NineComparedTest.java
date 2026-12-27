@@ -65,7 +65,7 @@ class NineComparedTest extends NineInStepTest {
   }
 
   /** Keys that get each of these past its menu and moving. */
-  private static final String KEYS = "30,+SPACE,5,-SPACE,10,+ENTER,5,-ENTER,10,+ZERO,5,-ZERO,10,+ONE,5,-ONE,10,+S,5,-S,20,"
+  static final String KEYS = "30,+SPACE,5,-SPACE,10,+ENTER,5,-ENTER,10,+ZERO,5,-ZERO,10,+ONE,5,-ONE,10,+S,5,-S,20,"
       + "+P,15,-P,+Q,15,-Q,+SPACE,15,-SPACE,+O,15,-O,+A,15,-A,10";
 
   static Stream<Game> games() {

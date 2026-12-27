@@ -55,6 +55,13 @@
             <artifactId>rzx</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- The core the machine's own processor runs on where it is offered; only the tests need it here. -->
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>generated-core</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- The player, and what takes the snapshot out of a recording, to try the colours of one with both there. -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>
