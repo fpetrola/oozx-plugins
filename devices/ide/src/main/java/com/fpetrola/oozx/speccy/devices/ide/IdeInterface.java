@@ -16,6 +16,8 @@
  */
 package com.fpetrola.oozx.speccy.devices.ide;
 
+import com.fpetrola.oozx.config.Settings;
+
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -37,6 +39,7 @@ public interface IdeInterface {
   void eject(int unit);
 
   /** The file of the image in each unit, null where there is none. */
+  @Settings.Media
   default List<String> getDisks() {
     List<String> disks = new ArrayList<>();
     for (int unit = 0; unit < units(); unit++) disks.add(drive(unit).present() ? drive(unit).filename() : null);

@@ -266,6 +266,34 @@ class RzxPlayerDockingTest {
     player.dispose();
   }
 
+  /** A new player is put against the machine in front, which is somebody's and not the recording's. */
+  @Test
+  void an_emulator_it_was_only_clipped_to_is_never_closed_by_it() throws Exception {
+    File recording = model.harness.TestFiles.testFile("/rzx/jsw-full.rzx");
+    JDesktopPane desktop = new JDesktopPane();
+    List<JInternalFrame> machines = new ArrayList<>();
+    com.fpetrola.oozx.speccy.devices.Desk.isRunBy(new DeskThatShowsMachines(desktop, machines));
+    RzxFrame player = new RzxFrame();
+    JInternalFrame somebodys = machine(60, 40, 520, 380);
+    SwingUtilities.invokeAndWait(() -> {
+      desktop.add(somebodys);
+      desktop.add(player);
+      player.setMachineWindow(somebodys);
+      player.open(recording);
+    });
+    settle();
+    assertFalse(somebodys.isClosed(), "opening a recording closed it");
+    assertSame(machines.getFirst(), player.getMachineWindow());
+
+    SwingUtilities.invokeAndWait(() -> {
+      player.setMachineWindow(somebodys);
+      player.dispose();
+    });
+    settle();
+    assertFalse(somebodys.isClosed(), "closing the player closed it");
+    assertTrue(machines.getFirst().isClosed(), "the recording's own picture was left behind");
+  }
+
   /**
    * A desk that does what the application's does with a machine a recording brought: a window
    * for it, and the controls that asked clipped underneath.

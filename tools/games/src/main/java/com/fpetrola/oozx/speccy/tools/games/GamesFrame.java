@@ -32,7 +32,9 @@ import com.fpetrola.oozx.rzx.RzxOption;
 import com.fpetrola.oozx.rzx.RzxRecording;
 import dev.plugdesk.desk.KnowsAbout;
 import dev.plugdesk.desk.Shelves;
+import com.fpetrola.oozx.speccy.devices.DraggedGame;
 
+import java.util.stream.Stream;
 import javax.swing.*;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
@@ -454,6 +456,23 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     return result.id == null || idOf(result.id) < 0 ? null : "zxdb:" + result.id;
   }
 
+  public DraggedGame carried(GameSearchResult result) {
+    List<TheGame> files = (result.files.isEmpty() ? Stream.ofNullable(result.filename) : result.files.stream())
+        .filter(DownloadAndUnzip::available).map(result::game).toList();
+    List<TheGame> recordings = result.recordings.stream().map(option -> result.game(option.url())).toList();
+    return files.isEmpty() && recordings.isEmpty() ? null : new DraggedGame() {
+      @Override
+      public void offer(Starts to) {
+        to.offered(result.title, files, recordings);
+      }
+
+      @Override
+      public void doubleClicked() {
+        open(result);
+      }
+    };
+  }
+
   public void open(GameSearchResult result) {
     if (result.filename != null || result.recordings.isEmpty()) startLoading(result);
     else if (!loading) Desk.theOne().open(result.game(result.recordings.getFirst().url()), started(result));
@@ -565,8 +584,10 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     }
     if (result.files.size() > 1) {
       JMenu versions = new JMenu("Load Version");
-      for (String each : result.files) {
-        String shown = DownloadAndUnzip.nameOf(each) + (ZxInfoApiHandler.fromTosec(each) ? "  (found)" : "") + besides(each);
+      List<String> names = com.fpetrola.oozx.games.Shelf.create().namesTellingApart(result.files);
+      for (int i = 0; i < result.files.size(); i++) {
+        String each = result.files.get(i);
+        String shown = names.get(i) + (ZxInfoApiHandler.fromTosec(each) ? "  (found)" : "") + besides(each);
         JMenu item = machineMenu(DownloadAndUnzip.available(each) ? shown : shown + "  (not available)", result, each);
         item.setEnabled(DownloadAndUnzip.available(each));
         refills.add(() -> fill(item, result, each));

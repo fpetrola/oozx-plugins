@@ -98,8 +98,6 @@ public class Tape extends AbstractPeripheral {
     private int callsMade;
     private int callFrom;
     private final Speed speed;
-    /** The speed the machine had before a fast load took it flat out, or -1 when none is going on. */
-    private int speedBeforeLoading = -1;
 
     @Inject
     public Tape(TapeSettings settings, SpectrumZ80Clock clock, Scheduler scheduler, Speed speed) {
@@ -189,18 +187,14 @@ public class Tape extends AbstractPeripheral {
         playing = now;
         if (now) {
             hurry();
-        } else if (speedBeforeLoading >= 0) {
-            speed.setEmulation(speedBeforeLoading);
-            speedBeforeLoading = -1;
+        } else {
+            speed.hurried(false);
         }
     }
 
     /** Flat out from now until the tape stops, when fast loading is on: for whatever leads up to playing it. */
     public void hurry() {
-        if (speed.fastLoading && speedBeforeLoading < 0) {
-            speedBeforeLoading = speed.emulation();
-            speed.setEmulation(Speed.UNLIMITED);
-        }
+        speed.hurried(true);
     }
 
     public boolean isTapePlaying() {

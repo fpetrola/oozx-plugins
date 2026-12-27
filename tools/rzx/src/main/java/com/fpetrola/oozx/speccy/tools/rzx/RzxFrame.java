@@ -85,6 +85,8 @@ public class RzxFrame extends MachineFrame implements Opens {
   private String pendingEntry;
   private TheGame pendingGame;
   private RzxSession session;
+  /** The picture of its recording; what it is clipped onto may be somebody's emulator. */
+  private JInternalFrame own;
   private volatile Mode mode = Mode.EMPTY;
   private Thread thread;
   private volatile boolean alive;
@@ -173,10 +175,7 @@ public class RzxFrame extends MachineFrame implements Opens {
         numbersInUse.remove(number);
         // Closing the controls closes the picture they were driving. Leaving the machine behind
         // would leave a window nobody can stop, still running and still making sound.
-        JInternalFrame machine = getMachineWindow();
-        if (machine != null && !machine.isClosed()) {
-          machine.dispose();
-        }
+        if (own != null && !own.isClosed()) own.dispose();
       }
 
       /**
@@ -377,15 +376,15 @@ public class RzxFrame extends MachineFrame implements Opens {
     model.fireTableDataChanged();
     // The window the previous recording was on is let go of before it is closed: closed while
     // still held, it reads as the person closing the machine, which drops the recording just opened.
-    JInternalFrame previous = getMachineWindow();
     setMachineWindow(null);
-    if (previous != null && !previous.isClosed()) previous.dispose();
+    if (own != null && !own.isClosed()) own.dispose();
     // The recording brings its own machine; all it wants is a picture, and being clipped to it
     // is what makes taking over mean something.
     // The same number the controls carry, so it is possible to tell across a crowded desktop
     // which picture belongs to which set of buttons.
     Desk.theOne().show(session.getSpeccy(),
         "Spectrum #" + number + (file == null ? "" : ": " + file.getName()), this);
+    own = getMachineWindow();
     // Playing is set after the hand-over, not before it: letting go of the old window is an
     // unclipping like any other, and an unclipped recording holds where it is.
     mode = Mode.PLAYING;
