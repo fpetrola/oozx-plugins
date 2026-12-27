@@ -78,7 +78,7 @@ class PlanesCoreTest {
     }
     Alignment alignment = new Alignment();
     alignment.says(letters);
-    core = new ComparedCore(planes, alignment, new Rules(), eight -> ComparedCore.together(eight, alignment));
+    core = new ComparedCore(planes, alignment, new Rules());
     Memory memory = new Memory() {
       public int read(int address, int fetching) {
         return ram[address] & 0xff;
@@ -319,10 +319,10 @@ class PlanesCoreTest {
     ran();
     int sp = state.getRegister(RegisterName.SP).read(), memptr = state.getRegister(RegisterName.MEMPTR).read();
 
-    for (RegisterName name : new RegisterName[]{RegisterName.SP, RegisterName.MEMPTR}) core.tellSecond(3, name, 0xffff);
+    for (RegisterName name : new RegisterName[]{RegisterName.SP, RegisterName.MEMPTR}) core.tell(3, name, 0xffff);
 
-    assertEquals(sp, core.secondRegister(3, RegisterName.SP));
-    assertEquals(memptr, core.secondRegister(3, RegisterName.MEMPTR));
+    assertEquals(sp, core.register(3, RegisterName.SP));
+    assertEquals(memptr, core.register(3, RegisterName.MEMPTR));
   }
 
   @Timeout(value = 5, unit = TimeUnit.MINUTES)

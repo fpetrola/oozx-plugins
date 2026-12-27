@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.speccy.devices.spec256;
 
+import com.fpetrola.oozx.speccy.devices.spec256.LockstepZ80.Followers;
 import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.memory.Memory;
 import com.fpetrola.z80.registers.Register;
@@ -30,7 +31,7 @@ import static com.fpetrola.oozx.speccy.devices.spec256.Lanes.*;
  * the machine, one instruction at a time, from the machine's program counter, stack pointer and flags but the carry, and
  * keeps of its own only what moves colours. The instructions themselves are written by the generator.
  */
-abstract class PlanesCore {
+abstract class PlanesCore implements Followers {
   long a, b, c, d, e, h, l, ixh, ixl, iyh, iyl;
   long ax, bx, cx, dx, ex, hx, lx;
   /** The carry of F and of F', the one flag each plane has of its own, as the low bit of each byte. */
@@ -63,15 +64,27 @@ abstract class PlanesCore {
 
   abstract void run(int pc);
 
-  /** The instruction the machine is about to run. */
-  final void execute() {
+  /** Nothing to do: whatever a follower keeps it is given again as it starts. */
+  public final void reset() {
+  }
+
+  public final void startFrom(State machine) {
+    for (RegisterName name : LockstepZ80.ITS_OWN)
+      for (int plane = 0; plane < Planes.PLANES; plane++) tell(plane, name, machine.getRegister(name).read());
+  }
+
+  public final void execute() {
     run(pc.read());
   }
 
   /** An interrupt or an NMI about to be answered by the machine, out of its HALT if it is there: the return address is pushed. */
-  final void interrupted() {
+  public final void interruption() {
     int back = pc.read() + (machine.isHalted() ? 1 : 0);
     push(inEveryPlane(back >> 8), inEveryPlane(back), -1L);
+  }
+
+  public final void nmi() {
+    interruption();
   }
 
   /** What was written over an address, in the planes the mask names. Nobody but a test asks. */
@@ -182,7 +195,7 @@ abstract class PlanesCore {
   }
 
   /** A plane's register: its own bytes, a pair from its two halves, and whatever it has none of from the machine. */
-  final int register(int plane, RegisterName name) {
+  public final int register(int plane, RegisterName name) {
     return switch (name) {
       case A -> byteOf(a, plane);
       case F -> byteOf(flags(), plane);
@@ -197,7 +210,7 @@ abstract class PlanesCore {
       case IYH -> byteOf(iyh, plane);
       case IYL -> byteOf(iyl, plane);
       case Ax -> byteOf(ax, plane);
-      case Fx -> byteOf(carryx, plane);
+      case Fx -> byteOf(inEveryPlane(machine.getRegister(name).read() & ~1) | carryx, plane);
       case Bx -> byteOf(bx, plane);
       case Cx -> byteOf(cx, plane);
       case Dx -> byteOf(dx, plane);
@@ -211,7 +224,7 @@ abstract class PlanesCore {
   }
 
   /** What one plane is given: what the machine read from a port, or where it starts from. What is the machine's stays so. */
-  final void tell(int plane, RegisterName name, int value) {
+  public final void tell(int plane, RegisterName name, int value) {
     switch (name) {
       case A -> a = with(a, plane, value);
       case F -> carry = with(carry, plane, value & 1);

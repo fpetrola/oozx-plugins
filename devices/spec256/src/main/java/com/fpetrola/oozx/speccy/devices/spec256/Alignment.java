@@ -124,6 +124,15 @@ public final class Alignment {
     return new Addressing(machines, mine);
   }
 
+  /**
+   * {@code 1PSs}, however it is written: the order and a letter said twice change nothing, {@code P} is taken anyway and
+   * either of {@code S s} is the stack pointer. {@code T} is how addresses are read and {@code 0} only the alternate
+   * flags but the carry, which F is given over before anything reads it.
+   */
+  boolean takesOnlyTheStackAndTheFlags() {
+    return flags && named.length == 2 && named[1] == RegisterName.SP;
+  }
+
   /** Whether a follower goes where the machine goes whatever its own pointer says: told to, or the machine is on a picture. */
   boolean takesTheMachines(int machines) {
     return machinesPointers || aPictureIsThere.test(machines);

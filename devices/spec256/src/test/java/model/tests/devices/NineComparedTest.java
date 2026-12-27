@@ -3,11 +3,13 @@ package model.tests.devices;
 import com.fpetrola.oozx.speccy.devices.spec256.Alignment;
 import com.fpetrola.oozx.speccy.devices.spec256.ComparedCore;
 import com.fpetrola.oozx.speccy.devices.spec256.ComparedCore.Counts;
-import com.fpetrola.oozx.speccy.devices.spec256.ComparedCore.Followers;
+import com.fpetrola.oozx.speccy.devices.spec256.ComparedCore.Recorded;
 import com.fpetrola.oozx.speccy.devices.spec256.ComparedCore.Write;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.speccy.devices.spec256.Rules;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Core;
+import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
+import model.harness.MachineTest;
 import com.fpetrola.z80.cpu.OOZ80;
 import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.registers.RegisterName;
@@ -32,19 +34,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Every fact of {@link NineInStepTest} again with a second set of eight followers compared instruction by
- * instruction, errors put into the second set on purpose, and whole games against the eight as one processor.
+ * Every fact of {@link NineInStepTest} again with the followers the rules choose compared instruction by instruction
+ * with eight ordinary ones, errors put into the chosen ones on purpose, and whole games.
  */
 @ExtendWith(AHomeOfItsOwn.class)
 class NineComparedTest extends NineInStepTest {
   private static final int FROM = 0x9000, TO = 0xa000;
-  private UnaryOperator<Followers> second = followers -> followers;
+  private UnaryOperator<Recorded> tampered = followers -> followers;
   private final List<ComparedCore> cores = new ArrayList<>();
   private ComparedCore core;
 
   @Override
   Spec256Core core() {
-    core = new ComparedCore(planes, alignment, rules, second);
+    core = new ComparedCore(planes, alignment, rules, tampered);
     cores.add(core);
     return core;
   }
@@ -89,6 +91,39 @@ class NineComparedTest extends NineInStepTest {
     assertTrue(seen.covers(game.atLeast()), "covers " + seen + ", and was to cover " + game.atLeast());
   }
 
+  @ParameterizedTest(name = "{0} {1}")
+  @CsvSource({"1PSs, '', together", "T1PSs, '', together", "1PS, '', together", "1s, '', together", "S1ss1PP, '', together",
+      "01PSs, '', together",
+      "PSs, '', apart", "1P, '', apart", "0PSs, '', apart", "T, '', apart", "1PSsF, '', apart", "1PSsA, '', apart",
+      "1PSsX, '', apart", "1PSsa, '', apart", "1PSsf, '', apart", "1PSsd, '', apart",
+      "1PSs, OR, apart", "1PSs, AND, apart", "T1PSs, XOR, apart"})
+  void theRulesSayWhichFollowersRun(String letters, String levelled, String chosen) {
+    alignment.says(letters);
+    rules.levelledOr = levelled.equals("OR");
+    rules.levelledAnd = levelled.equals("AND");
+    rules.levelledXor = levelled.equals("XOR");
+    code(CODE, 0x00);
+
+    run(nine(), 1);
+
+    assertEquals(List.of(chosen), core.chosen());
+  }
+
+  @Timeout(value = 5, unit = TimeUnit.MINUTES)
+  @Test
+  void theRulesChangedInTheMiddleOfAGame() {
+    Compared played = played("Atic Atac/AticAtac.sna", KEYS);
+    Spec256Peripheral game = (Spec256Peripheral) played.game().speccy.peripheralRegistry.find(Spec256Peripheral.class);
+
+    game.registersTaken("1DEPSs");
+    MachineTest.runFrames(played.game().speccy, 60);
+    game.registersTaken("1PSs");
+    MachineTest.runFrames(played.game().speccy, 100);
+
+    assertEquals(List.of("together", "apart", "together"), played.core().chosen());
+    played.core().assertCompared(played.game().cpu());
+  }
+
   @Test
   void aMachineMovedOffTheComparedProcessorIsNotPassedOver() {
     Compared played = played("Jetpac/JETPAC.SNA", "5,plain,5");
@@ -105,7 +140,7 @@ class NineComparedTest extends NineInStepTest {
     Planes todays = new Planes();
     Alignment alignment = new Alignment();
     Rules rules = new Rules();
-    ComparedCore machine = new ComparedCore(todays, alignment, rules, followers -> ComparedCore.together(followers, alignment));
+    ComparedCore machine = new ComparedCore(todays, alignment, rules);
     machine.checkingPlanesEvery(200_000);
     return new Compared(machine, AGameAsItLooks.played(snapshot, script, binder -> {
       binder.bind(Planes.class).toInstance(todays);
@@ -131,7 +166,7 @@ class NineComparedTest extends NineInStepTest {
 
   @Test
   void aWrongWriteInOnePlaneIsToldAtItsInstruction() {
-    second = followers -> new Tampered(followers) {
+    tampered = followers -> new Tampered(followers) {
       @Override
       public List<Write> written() {
         List<Write> written = new ArrayList<>(super.written());
@@ -162,7 +197,7 @@ class NineComparedTest extends NineInStepTest {
 
   @Test
   void aDifferenceAfterAnInterruptSaysSo() {
-    second = followers -> new Tampered(followers) {
+    tampered = followers -> new Tampered(followers) {
       @Override
       public void interruption() {
         super.interruption();
@@ -177,7 +212,7 @@ class NineComparedTest extends NineInStepTest {
 
   @Test
   void aDifferenceInANonMaskableInterruptSaysSo() {
-    second = followers -> new Tampered(followers) {
+    tampered = followers -> new Tampered(followers) {
       @Override
       public void nmi() {
         super.nmi();
@@ -221,32 +256,6 @@ class NineComparedTest extends NineInStepTest {
     cores.clear();
   }
 
-  @Test
-  void theSecondSetStartsFromTheRegistersASessionKeptAsTodaysDoes() {
-    code(CODE, 0x12, 0x13, 0x12);                    // LD (DE),A ; INC DE ; LD (DE),A
-    OOZ80 cpu = nine();
-    state.getRegister(RegisterName.DE).write(TO);
-
-    core.followersStartFrom(session(90, TO));
-    run(cpu, 1);
-    eachPlaneHas(TO, 90, "each follower had what the session kept");
-
-    core.followersStartFrom(session(33, TO + 1));
-    run(cpu, 2);
-    eachPlaneHas(TO + 1, 33, "and again, with the game running");
-  }
-
-  /** As {@code LockstepZ80.registers()} keeps them: twelve pairs a follower, AF the first and DE the third. */
-  private byte[] session(int a, int de) {
-    byte[] said = new byte[8 * 12 * 2];
-    for (int at = 0; at < said.length; at += 24) {
-      said[at + 1] = (byte) a;
-      said[at + 4] = (byte) de;
-      said[at + 5] = (byte) (de >> 8);
-    }
-    return said;
-  }
-
   /** LD C,0xfe ; IN r,(C), with 0x12 in B and D and the carry set. */
   private Supplier<OOZ80> readingThroughC(int in) {
     return () -> {
@@ -284,8 +293,8 @@ class NineComparedTest extends NineInStepTest {
     return cpu;
   }
 
-  private void atInstruction(int which, BiConsumer<Followers, State> wrong) {
-    second = followers -> new Tampered(followers) {
+  private void atInstruction(int which, BiConsumer<Recorded, State> wrong) {
+    tampered = followers -> new Tampered(followers) {
       private int instruction;
 
       @Override
@@ -296,47 +305,9 @@ class NineComparedTest extends NineInStepTest {
     };
   }
 
-  private static class Tampered implements Followers {
-    private final Followers followers;
-
-    Tampered(Followers followers) {
-      this.followers = followers;
-    }
-
-    public void reset() {
-      followers.reset();
-    }
-
-    public void startFrom(State machine) {
-      followers.startFrom(machine);
-    }
-
-    public void execute() {
-      followers.execute();
-    }
-
-    public void interruption() {
-      followers.interruption();
-    }
-
-    public void nmi() {
-      followers.nmi();
-    }
-
-    public int register(int plane, RegisterName name) {
-      return followers.register(plane, name);
-    }
-
-    public void tell(int plane, RegisterName name, int value) {
-      followers.tell(plane, name, value);
-    }
-
-    public List<Write> written() {
-      return followers.written();
-    }
-
-    public Planes planes() {
-      return followers.planes();
+  private static class Tampered extends Recorded {
+    Tampered(Recorded followers) {
+      super(followers);
     }
   }
 }

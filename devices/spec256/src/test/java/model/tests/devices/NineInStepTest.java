@@ -29,6 +29,10 @@ import com.fpetrola.z80.memory.Memory;
 import com.fpetrola.z80.registers.DefaultRegisterBankFactory;
 import com.fpetrola.z80.registers.RegisterName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.Arrays;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -49,6 +53,7 @@ class NineInStepTest {
   final Rules rules = new Rules();
   private int portsRead, portsWritten, lastPortWritten = -1;
   int portSays = 0x5a;
+  private Spec256Core running;
   Planes planes;
   State state;
   private Memory memory;
@@ -96,7 +101,7 @@ class NineInStepTest {
       public void reset() {
       }
     };
-    Spec256Core core = core();
+    Spec256Core core = running = core();
     state = new State(new IO() {
       public int in(int port) {
         portsRead++;
@@ -566,5 +571,186 @@ class NineInStepTest {
     run(cpu, 2);
 
     assertEquals(66, colourOf(0x9000, 0), "they read bank 6, not the bank 0 they had before");
+  }
+
+  /** LD A,(HL) ; ADD A,A ; EX AF,AF' ; LD A,(HL) ; ADD A,A | RRA ; LD (DE),A ; INC E | EX AF,AF' ; RRA ; LD (DE),A */
+  @Test
+  void coloursAndCarriesGoWithTheRulesFromOneKindOfFollowersToTheOtherAndBack() {
+    code(CODE, 0x7e, 0x87, 0x08, 0x7e, 0x87, 0x1f, 0x12, 0x1c, 0x08, 0x1f, 0x12);
+    colours(FROM, 200, 1, 0, 130, 0, 0, 7, 255);
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.HL).write(FROM);
+    state.getRegister(RegisterName.DE).write(TO);
+    run(cpu, 5);
+
+    alignment.says("1PSsd");                           // D' is taken too, which only eight of their own do
+    run(cpu, 3);
+    theColoursAreAt(TO, 200, 1, 0, 130, 0, 0, 7, 255);
+
+    alignment.says("1PSs");
+    run(cpu, 3);
+    theColoursAreAt(TO + 1, 200, 1, 0, 130, 0, 0, 7, 255);
+  }
+
+  /** LD A,(HL) ; ADD A,A | RRA ; LD (DE),A, kept after the first two and opened on a processor built again. */
+  @ParameterizedTest(name = "kept with {0}, opened with {1}")
+  @CsvSource({"1PSs, 1PSsd", "1PSsd, 1PSs"})
+  void aSessionKeptByOneKindOfFollowersOpensInTheOther(String keeping, String opening) {
+    code(CODE, 0x7e, 0x87, 0x1f, 0x12);
+    colours(FROM, 200, 1, 0, 130, 0, 0, 7, 255);
+    alignment.says(keeping);
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.HL).write(FROM);
+    run(cpu, 2);
+    byte[] kept = running.followers();
+    int carried = state.getRegister(RegisterName.AF).read();
+
+    alignment.says(opening);
+    OOZ80 again = nine();
+    state.getRegister(RegisterName.PC).write(CODE + 2);
+    state.getRegister(RegisterName.DE).write(TO);
+    state.getRegister(RegisterName.AF).write(carried);
+    running.followersStartFrom(kept);
+    run(again, 2);
+
+    theColoursAreAt(TO, 200, 1, 0, 130, 0, 0, 7, 255);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1PSs", "1PSsd"})
+  void followersStartFromTheRegistersASessionKept(String letters) {
+    code(CODE, 0x12, 0x13, 0x12);                    // LD (DE),A ; INC DE ; LD (DE),A
+    alignment.says(letters);
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.DE).write(TO);
+
+    running.followersStartFrom(session(90, TO));
+    run(cpu, 1);
+    eachPlaneHas(TO, 90, "each follower had what the session kept");
+
+    running.followersStartFrom(session(33, TO + 1));
+    run(cpu, 2);
+    eachPlaneHas(TO + 1, 33, "and again, with the game running");
+  }
+
+  /**
+   * LD (nn),IX ; LD (nn),IY ; EXX ; LD (nn),BC ; LD (nn),DE ; LD (nn),HL ; EX AF,AF' ; LD (nn),A ; RLA ; LD (nn),A:
+   * what the machine had in IX, IY and the alternate registers, stored by every plane.
+   */
+  @Test
+  void theFollowersStartWithTheIndexAndAlternateRegistersOfTheMachine() {
+    code(CODE, 0xdd, 0x22, 0x00, 0xa0, 0xfd, 0x22, 0x02, 0xa0, 0xd9, 0xed, 0x43, 0x04, 0xa0, 0xed, 0x53, 0x06, 0xa0,
+        0x22, 0x08, 0xa0, 0x08, 0x32, 0x0a, 0xa0, 0x17, 0x32, 0x0b, 0xa0);
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.IX).write(0x1122);
+    state.getRegister(RegisterName.IY).write(0x3344);
+    state.getRegister(RegisterName.BCx).write(0x5566);
+    state.getRegister(RegisterName.DEx).write(0x7788);
+    state.getRegister(RegisterName.HLx).write(0x99aa);
+    state.getRegister(RegisterName.AFx).write(0xbb01);
+
+    run(cpu, 10);
+
+    int[] stored = {0x22, 0x11, 0x44, 0x33, 0x66, 0x55, 0x88, 0x77, 0xaa, 0x99, 0xbb, 0x77};
+    for (int at = 0; at < stored.length; at++) eachPlaneHas(TO + at, stored[at], "byte " + at);
+  }
+
+  /** LD (DE),A, with a session given and the rules changed before the followers have started. */
+  @ParameterizedTest(name = "built for {0}, run by {1}")
+  @CsvSource({"1PSs, 1PSsd", "1PSsd, 1PSs"})
+  void aSessionGivenBeforeTheRulesChangedIsStillWhatTheFollowersStartFrom(String built, String run) {
+    code(CODE, 0x12);
+    alignment.says(built);
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.DE).write(TO);
+    running.followersStartFrom(session(90, TO));
+
+    alignment.says(run);
+    run(cpu, 1);
+
+    eachPlaneHas(TO, 90, "each follower had what the session kept");
+  }
+
+  /** As {@code LockstepZ80.registers()} keeps them: twelve pairs a follower, AF the first and DE the third. */
+  private byte[] session(int a, int de) {
+    byte[] said = new byte[8 * 12 * 2];
+    for (int at = 0; at < said.length; at += 24) {
+      said[at + 1] = (byte) a;
+      said[at + 4] = (byte) de;
+      said[at + 5] = (byte) (de >> 8);
+    }
+    return said;
+  }
+
+  /** LD A,(HL) ; LD (DE),A, with the colour in A lost to a reset or to being told to start again. */
+  @Test
+  void afterAResetAndWhenToldToStartAgainTheFollowersAreCopiesOfTheMachine() {
+    code(CODE, 0x7e, 0x12);
+    colours(FROM, 200, 200, 200, 200, 200, 200, 200, 200);
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.HL).write(FROM);
+    run(cpu, 1);
+
+    cpu.reset();
+    state.getRegister(RegisterName.PC).write(CODE + 1);
+    state.getRegister(RegisterName.A).write(5);
+    state.getRegister(RegisterName.DE).write(TO);
+    run(cpu, 1);
+    eachPlaneHas(TO, 5, "after a reset each follower has what the machine has");
+
+    state.getRegister(RegisterName.PC).write(CODE);
+    run(cpu, 1);
+    state.getRegister(RegisterName.A).write(9);
+    running.followersStartFrom(null);
+    run(cpu, 1);
+    eachPlaneHas(TO, 9, "and when told to start again");
+  }
+
+  /** LD A,(HL) ; ADD A,A ; IN r,(C) ; RRA ; LD (DE),A: each plane's carry comes back out as it was. */
+  @ParameterizedTest(name = "ed {0}")
+  @CsvSource({"40", "70"})
+  void whatIsReadThroughCSetsTheFlagsOfAllButTheCarry(String in) {
+    code(CODE, 0x7e, 0x87, 0xed, Integer.parseInt(in, 16), 0x1f, 0x12);
+    colours(FROM, 200, 1, 0, 130, 0, 0, 7, 255);
+    OOZ80 cpu = nine();
+    state.getRegister(RegisterName.HL).write(FROM);
+    state.getRegister(RegisterName.DE).write(TO);
+    state.getRegister(RegisterName.BC).write(0x00fe);
+
+    run(cpu, 5);
+
+    theColoursAreAt(TO, 200, 1, 0, 130, 0, 0, 7, 255);
+  }
+
+  /**
+   * LD A,(DE) ; LD L,A ; LD A,(HL) | LD A,(HL) ; LD (TO),A: a table that moves bits is at the top, where each follower
+   * looks up its own, until another bank is paged there, which is no table and is read where the machine reads it.
+   */
+  @Test
+  void whatWasKnownOfATableAtTheTopIsForgottenWhenAnotherBankIsPagedThere() {
+    code(CODE, 0x1a, 0x6f, 0x7e, 0x7e, 0x32, TO & 0xff, TO >> 8);
+    mirroring(0xc000);
+    code(FROM, 1);
+    colours(FROM, 0, 0, 0, 0, 0, 0, 0, 5);           // L is 1 in the planes of colour 5 and 0 in the others
+    OOZ80 cpu = nine();
+    byte[] six = new byte[Planes.BANK_LENGTH];
+    Arrays.fill(six, 0, 8, (byte) 10);
+    Arrays.fill(six, 8, 16, (byte) 20);
+    planes.takeTheBank(6, six);
+    int[] paged = {0};
+    planes.pagedBy(() -> paged[0]);
+    state.getRegister(RegisterName.HL).write(0xc000);
+    state.getRegister(RegisterName.DE).write(FROM);
+    run(cpu, 3);
+
+    Arrays.fill(ram, 0xc000, 0xc100, (byte) 0x33);
+    paged[0] = 6;
+    run(cpu, 2);
+
+    theColoursAreAt(TO, 20, 20, 20, 20, 20, 20, 20, 20);
+  }
+
+  private void theColoursAreAt(int address, int... fromTheLeft) {
+    for (int pixel = 0; pixel < 8; pixel++) assertEquals(fromTheLeft[pixel], colourOf(address, pixel), "pixel " + pixel);
   }
 }

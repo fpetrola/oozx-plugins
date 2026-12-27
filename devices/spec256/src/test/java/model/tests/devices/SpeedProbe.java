@@ -2,8 +2,8 @@ package model.tests.devices;
 
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.spec256.Alignment;
+import com.fpetrola.oozx.speccy.devices.spec256.ComparedCore;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
-import com.fpetrola.oozx.speccy.devices.spec256.PlanesOnAMachine;
 import com.fpetrola.oozx.speccy.devices.spec256.Rules;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Core;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
@@ -26,12 +26,12 @@ class SpeedProbe extends MachineTest {
     return speccy;
   }
 
-  /** The eight as one processor in place of the eight. */
-  private static Module together() {
+  /** The eight as eight whatever the rules say, to time them against the eight as one. */
+  private static Module apart() {
     Planes planes = new Planes();
     Alignment alignment = new Alignment();
     Rules rules = new Rules();
-    PlanesOnAMachine core = new PlanesOnAMachine(planes, alignment, rules);
+    Spec256Core core = ComparedCore.eightApart(planes, alignment, rules);
     return binder -> {
       binder.bind(Planes.class).toInstance(planes);
       binder.bind(Alignment.class).toInstance(alignment);
@@ -61,15 +61,15 @@ class SpeedProbe extends MachineTest {
     Files.copy(Path.of(game), alone);
     String only = System.getProperty("only", "");
     if (only.isEmpty() || only.equals("one")) measure("one core, picture", started(alone.toString(), true));
-    if (only.isEmpty() || only.equals("nine-off")) measure("nine, picture off", started(game, false));
+    if (only.isEmpty() || only.equals("nine-off")) measure("nine, picture off", started(game, false, apart()));
     if (only.isEmpty() || only.equals("nine-sinclair")) {
-      Speccy speccy = started(game, true);
+      Speccy speccy = started(game, true, apart());
       ((Spec256Peripheral) speccy.peripheralRegistry.find(Spec256Peripheral.class)).inItsColours(false);
       measure("nine, sinclair picture", speccy);
     }
-    if (only.isEmpty() || only.equals("nine-colours")) measure("nine, 256 colours", started(game, true));
+    if (only.isEmpty() || only.equals("nine-colours")) measure("nine, 256 colours", started(game, true, apart()));
     if (only.isEmpty() || only.equals("planes-colours")) {
-      Speccy speccy = started(game, true, together());
+      Speccy speccy = started(game, true);
       assertEquals("Spec256", speccy.processors.current(), "on the processor that carries the colours");
       measure("planes, 256 colours", speccy);
     }

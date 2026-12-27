@@ -19,6 +19,7 @@
 package com.fpetrola.oozx.speccy.devices.spec256;
 
 import com.fpetrola.z80.cpu.OOZ80;
+import com.fpetrola.z80.cpu.State;
 import com.fpetrola.z80.registers.RegisterName;
 
 import java.util.function.Supplier;
@@ -36,26 +37,44 @@ import java.util.function.Supplier;
  * The eight go first and the machine last.
  */
 public final class LockstepZ80 extends OOZ80 {
+  public interface Followers {
+    void reset();
+
+    /** Each of the eight a copy of the machine's processor, with its lines down. */
+    void startFrom(State machine);
+
+    void execute();
+
+    void interruption();
+
+    void nmi();
+
+    int register(int plane, RegisterName name);
+
+    void tell(int plane, RegisterName name, int value);
+  }
+
   /** What a follower has of its own, in this order and two bytes each in what {@link #registers} says. */
-  private static final RegisterName[] ITS_OWN = {RegisterName.AF, RegisterName.BC, RegisterName.DE, RegisterName.HL,
+  static final RegisterName[] ITS_OWN = {RegisterName.AF, RegisterName.BC, RegisterName.DE, RegisterName.HL,
       RegisterName.IX, RegisterName.IY, RegisterName.SP, RegisterName.AFx, RegisterName.BCx, RegisterName.DEx,
       RegisterName.HLx, RegisterName.MEMPTR};
+  private static final int KEPT = Planes.PLANES * ITS_OWN.length * 2;
 
-  private final OOZ80[] followers;
-  private final Alignment.Aligned[] aligned;
+  /** Which followers run what the rules ask for now: the same ones until the rules ask for others. */
+  private final Supplier<Followers> choice;
+  private Followers followers;
   /** What the followers start from over the copy of the machine, asked each time they start. */
   private final Supplier<byte[]> startingFrom;
   /** What the eight read their memories through is brought up to the machine's paging, once before each instruction. */
   private final Runnable paging;
   private boolean following;
 
-  public LockstepZ80(OOZ80 one, OOZ80[] followers, Alignment alignment, Supplier<byte[]> startingFrom, Runnable paging) {
+  public LockstepZ80(OOZ80 one, Supplier<Followers> choice, Supplier<byte[]> startingFrom, Runnable paging) {
     super(one);
     this.paging = paging;
-    this.followers = followers;
+    this.choice = choice;
     this.startingFrom = startingFrom;
-    aligned = new Alignment.Aligned[followers.length];
-    for (int i = 0; i < followers.length; i++) aligned[i] = alignment.between(state, followers[i].getState());
+    followers = choice.get();
   }
 
   /**
@@ -66,6 +85,8 @@ public final class LockstepZ80 extends OOZ80 {
    */
   @Override
   public void execute() {
+    Followers chosen = choice.get();
+    if (chosen != followers) handOverTo(chosen);
     if (!following) startFollowing();
     paging.run();
     if (state.takeNMI()) {
@@ -75,7 +96,7 @@ public final class LockstepZ80 extends OOZ80 {
     if (state.isIntLine() && state.acceptsInterrupt()) interruption();
     RegisterName reading = readingAPortInto();
     boolean throughC = readingThroughC();
-    takenByAll(OOZ80::execute);
+    followers.execute();
     super.execute();
     if (reading != null) toldToAll(reading);
     if (throughC) flagsToldToAll();
@@ -111,33 +132,31 @@ public final class LockstepZ80 extends OOZ80 {
    */
   private void flagsToldToAll() {
     int machines = state.getRegister(RegisterName.F).read();
-    for (OOZ80 follower : followers) {
-      var f = follower.getState().getRegister(RegisterName.F);
-      f.write(machines & ~1 | f.read() & 1);
-    }
+    for (int plane = 0; plane < Planes.PLANES; plane++)
+      followers.tell(plane, RegisterName.F, machines & ~1 | followers.register(plane, RegisterName.F) & 1);
   }
 
   private void toldToAll(RegisterName register) {
     int value = state.getRegister(register).read();
-    for (OOZ80 follower : followers) follower.getState().getRegister(register).write(value);
+    for (int plane = 0; plane < Planes.PLANES; plane++) followers.tell(plane, register, value);
   }
 
   @Override
   public void interruption() {
-    takenByAll(OOZ80::interruption);
+    followers.interruption();
     super.interruption();
   }
 
   @Override
   public void nmi() {
-    takenByAll(OOZ80::nmi);
+    followers.nmi();
     super.nmi();
   }
 
   @Override
   public void reset() {
     super.reset();
-    for (OOZ80 follower : followers) follower.reset();
+    followers.reset();
     following = false;
   }
 
@@ -149,11 +168,11 @@ public final class LockstepZ80 extends OOZ80 {
   /** What the eight have in their registers, as they start from it; nothing before they start, when they are the machine's. */
   public byte[] registers() {
     if (!following) return null;
-    byte[] all = new byte[followers.length * ITS_OWN.length * 2];
+    byte[] all = new byte[KEPT];
     int at = 0;
-    for (OOZ80 follower : followers) {
+    for (int plane = 0; plane < Planes.PLANES; plane++) {
       for (RegisterName name : ITS_OWN) {
-        int value = follower.getState().getRegister(name).read();
+        int value = followers.register(plane, name);
         all[at++] = (byte) value;
         all[at++] = (byte) (value >> 8);
       }
@@ -164,31 +183,28 @@ public final class LockstepZ80 extends OOZ80 {
   /**
    * Followers start out as copies of the processor they follow, and do it here rather than when
    * they were built: a machine moved onto this processor is given the registers it had afterwards.
-   * What a snapshot said each had of its own goes over the copy. The lines are not copied: only
-   * the machine's are ever looked at.
+   * What a snapshot said each had of its own goes over the copy.
    */
   private void startFollowing() {
     following = true;
-    for (OOZ80 follower : followers) {
-      follower.getState().takeFrom(state);
-      follower.getState().setActiveNMI(false);
-      follower.getState().setINTLine(false);
-    }
-    byte[] said = startingFrom.get();
-    if (said == null || said.length != followers.length * ITS_OWN.length * 2) return;
-    int at = 0;
-    for (OOZ80 follower : followers) {
-      for (RegisterName name : ITS_OWN) {
-        follower.getState().getRegister(name).write(said[at] & 0xff | (said[at + 1] & 0xff) << 8);
-        at += 2;
-      }
-    }
+    startWith(startingFrom.get());
   }
 
-  private void takenByAll(java.util.function.Consumer<OOZ80> what) {
-    for (int i = 0; i < followers.length; i++) {
-      aligned[i].now();
-      what.accept(followers[i]);
+  private void handOverTo(Followers chosen) {
+    byte[] had = registers();
+    followers = chosen;
+    if (had != null) startWith(had);
+  }
+
+  private void startWith(byte[] said) {
+    followers.startFrom(state);
+    if (said == null || said.length != KEPT) return;
+    int at = 0;
+    for (int plane = 0; plane < Planes.PLANES; plane++) {
+      for (RegisterName name : ITS_OWN) {
+        followers.tell(plane, name, said[at] & 0xff | (said[at + 1] & 0xff) << 8);
+        at += 2;
+      }
     }
   }
 }
