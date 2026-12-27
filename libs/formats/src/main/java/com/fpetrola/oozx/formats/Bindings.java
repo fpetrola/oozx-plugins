@@ -17,6 +17,7 @@
 
 package com.fpetrola.oozx.formats;
 
+import java.util.stream.Stream;
 import com.fpetrola.oozx.speccy.parts.Visitable;
 import com.fpetrola.oozx.speccy.peripherals.Peripheral;
 
@@ -33,6 +34,10 @@ public final class Bindings {
   private record Binding<P>(Class<P> type, Layout<P> layout) {
     boolean takes(Visitable part) {
       return type.isInstance(part);
+    }
+
+    Stream<Object> keptMedia(Object part) {
+      return type.isInstance(part) ? layout.keptMedia(type.cast(part)) : Stream.empty();
     }
 
     void apply(Visitable part, Direction way) {
@@ -77,6 +82,11 @@ public final class Bindings {
   /** What the file says a field is, understood without a machine. */
   public java.util.OptionalInt said(SnapshotFile file, Field<?, Integer> field) {
     return bindings.stream().map(binding -> binding.layout().said(file, field)).filter(java.util.OptionalInt::isPresent).findFirst().orElse(java.util.OptionalInt.empty());
+  }
+
+  /** Of what is in that part's drives, what its tables can put in a file: each is asked of what writes it. */
+  public Stream<Object> keptMedia(Object part) {
+    return bindings.stream().flatMap(binding -> binding.keptMedia(part));
   }
 
   public void apply(Visitable part, Direction way) {

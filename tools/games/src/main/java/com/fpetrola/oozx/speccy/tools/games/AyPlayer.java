@@ -19,7 +19,7 @@
 package com.fpetrola.oozx.speccy.tools.games;
 
 import com.fpetrola.oozx.speccy.devices.Desk;
-import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
+import com.fpetrola.oozx.speccy.windows.MachineWindow;
 import com.fpetrola.oozx.speccy.peripherals.EmulatorCore;
 
 import javax.swing.BorderFactory;
@@ -130,7 +130,7 @@ class AyPlayer extends JInternalFrame {
       // Beside what was brought and not inside it: a snapshot left among a zip's files would be taken for one of them.
       Path snapshot = file.getParent().resolveSibling(file.getFileName() + "-" + (song + 1) + ".sna");
       Files.write(snapshot, music.snapshot(song));
-      EmulatorWindow window = Desk.theOne().machineFrom(snapshot.toFile());
+      MachineWindow window = Desk.theOne().machineFrom(snapshot.toFile()).orElseThrow();
       machine = (JInternalFrame) window;
       machine.setVisible(false);
       core = Desk.theOne().coreOf(machine);

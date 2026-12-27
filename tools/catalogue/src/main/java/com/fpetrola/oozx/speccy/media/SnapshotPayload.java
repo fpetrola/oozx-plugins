@@ -17,8 +17,7 @@
 
 package com.fpetrola.oozx.speccy.media;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotFactory;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import dev.plugdesk.app.Plugins;
 
 import java.io.File;
@@ -30,7 +29,7 @@ import java.util.function.BiFunction;
 
 /**
  * The game's own bytes inside a file: the RAM of a snapshot, bank after bank, and anything else as
- * it came. A format says the RAM it reads without a machine; a file only the old readers know goes to them.
+ * it came. A format says the RAM it reads without a machine.
  */
 public final class SnapshotPayload {
 
@@ -47,15 +46,11 @@ public final class SnapshotPayload {
   }
 
   private static byte[] of(File file, BiFunction<SnapshotFormat, byte[], Optional<byte[]>> ram) throws IOException {
-    for (SnapshotFormat format : Plugins.found(SnapshotFormat.class)) {
-      if (format.reads(file)) {
-        byte[] bytes = Files.readAllBytes(file.toPath());
-        // A snapshot that cannot be opened is still a file somebody has, and its bytes are a worse
-        // fingerprint than its RAM but a better one than nothing.
-        return ram.apply(format, bytes).orElse(bytes);
-      }
-    }
-    return SnapshotFactory.payloadOf(file);
+    byte[] bytes = Files.readAllBytes(file.toPath());
+    // A snapshot that cannot be opened is still a file somebody has, and its bytes are a worse
+    // fingerprint than its RAM but a better one than nothing.
+    return Plugins.found(SnapshotFormat.class).stream().filter(format -> format.reads(file)).findFirst()
+        .flatMap(format -> ram.apply(format, bytes)).orElse(bytes);
   }
 
   /** Whether a file a snapshot format answers to by its name is one it can open; any other file is not its business. */

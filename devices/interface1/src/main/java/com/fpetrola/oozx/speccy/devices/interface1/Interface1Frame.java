@@ -41,6 +41,7 @@ import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import com.fpetrola.oozx.speccy.devices.Desk;
 import java.io.File;
 import java.io.IOException;
 import java.util.function.Consumer;
@@ -77,9 +78,10 @@ public class Interface1Frame extends DeviceFrame<Interface1Peripheral> {
     bays.setOpaque(false);
     for (int i = 0; i < slots.length; i++) {
       int which = i;
-      slots[i] = new MediaSlot("cartridge", "cartridge.svg", CARTRIDGES, file -> insert(which, file), () -> eject(which))
+      slots[i] = new MediaSlot("cartridge", "cartridge.svg", CARTRIDGES, file -> unlessKept(which, () -> insert(which, file)),
+          () -> unlessKept(which, () -> eject(which)))
           .withLed("Lit while Microdrive " + (i + 1) + "'s motor is running")
-          .withNew(() -> onEmulator(d -> d.insertBlank(which)))
+          .withNew(() -> unlessKept(which, () -> onEmulator(d -> d.insertBlank(which))))
           .withSave(file -> save(which, file))
           .withWriteProtect(on -> onEmulator(d -> d.writeProtect(which, on)));
       bays.add(slots[i]);
@@ -250,9 +252,7 @@ public class Interface1Frame extends DeviceFrame<Interface1Peripheral> {
   }
 
   private static String nameOf(Interface1Peripheral plugged, int which) {
-    String name = plugged.cartridgeName(which) == null ? "blank cartridge"
-        : new File(plugged.cartridgeName(which)).getName();
-    return name + " (" + plugged.sectors(which) + " sectors" + (plugged.modified(which) ? ", changed" : "") + ")";
+    return plugged.name(which) + " (" + plugged.sectors(which) + " sectors" + (plugged.modified(which) ? ", changed" : "") + ")";
   }
 
   @Override
@@ -263,5 +263,10 @@ public class Interface1Frame extends DeviceFrame<Interface1Peripheral> {
   @Override
   protected String attachTip() {
     return "Clip this onto the machine's window, which is what plugs the Interface 1 in";
+  }
+
+  private void unlessKept(int which, Runnable replacing) {
+    Interface1Peripheral plugged = device();
+    if (plugged == null || Desk.theOne().discards(this, plugged.unsaved(which).values())) replacing.run();
   }
 }

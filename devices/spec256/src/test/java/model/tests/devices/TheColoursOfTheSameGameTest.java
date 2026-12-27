@@ -16,6 +16,7 @@
  */
 package model.tests.devices;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
@@ -106,7 +107,7 @@ class TheColoursOfTheSameGameTest extends MachineTest {
   private String plainColours(String file, int colour) {
     byte[] gfx = new byte[Planes.LENGTH];
     Arrays.fill(gfx, (byte) colour);
-    return write(file, gfx);
+    return write(file, TheChosenColoursTest.saying(gfx, memory()[0xc000 - 1]));
   }
 
   private List<String> load(String url) {
@@ -250,7 +251,7 @@ class TheColoursOfTheSameGameTest extends MachineTest {
 
     load(exolon.toString());
 
-    assertArrayEquals(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), gfx());
+    assertArrayEquals(Shelf.create().partsOf(exolon).get("gfx"), gfx());
     assertEquals(List.of(), OtherCopiesAsATestSays.asked(), "nobody asked");
     assertEquals("colours inside: exolon.gfx", session().coloursSaid());
   }

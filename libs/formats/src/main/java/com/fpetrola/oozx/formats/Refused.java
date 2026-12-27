@@ -19,7 +19,7 @@ package com.fpetrola.oozx.formats;
 
 /**
  * Why a file could not be read or a machine written, thrown from wherever that was found - deep
- * inside a table, a rule, a page - and turned into the emulator's SnapshotException once, by the
+ * inside a table, a rule, a page - and turned into an IOException once, by the
  * format. Unchecked for that reason.
  */
 public class Refused extends RuntimeException {

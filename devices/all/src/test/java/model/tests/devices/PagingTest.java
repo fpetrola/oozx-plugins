@@ -17,21 +17,19 @@
 
 package model.tests.devices;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
-import com.fpetrola.emulation.helpers.snapshots.MemoryState;
-import com.fpetrola.emulation.helpers.snapshots.SpectrumState;
-import com.fpetrola.emulation.helpers.snapshots.Z80State;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.machine.Spectrum;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import model.harness.MachineTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static model.harness.MachineTest.select;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.nio.file.Path;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -44,6 +42,17 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  */
 class PagingTest extends MachineTest {
   private final Speccy speccy = silentMachine();
+  @TempDir
+  Path folder;
+
+  /** Saved as it is, taken back to how it starts, and loaded again. */
+  private void savedResetAndLoaded() {
+    String file = folder.resolve("paged.z80").toString();
+    Snapshots.of(speccy).save(file);
+    speccy.machine.reset(true);
+    assertRomAndTop(0, 0);
+    Snapshots.of(speccy).load(file);
+  }
 
   private static Stream<String> machines(Predicate<Spectrum> which) {
     return silentMachine().machine.getMachineTypes().stream().filter(which).map(Spectrum::getName);
@@ -253,12 +262,9 @@ class PagingTest extends MachineTest {
   /** Loading a snapshot restores the exact port byte last written, lock state included. */
   @Test
   void whatASnapshotKeepsIsTheLastByteWrittenAndLoadingItRestoresTheMapLockIncluded() {
-    SpectrumState state = new SpectrumState();
-    state.setSpectrumModel(MachineTypes.SPECTRUM128K);
-    state.setZ80State(new Z80State());
-    state.setMemoryState(new MemoryState());
-    state.setPort7ffd(0x20 | 0x13);
-    Snapshots.of(speccy).load(state);
+    on("Spectrum 128K");
+    out(0x7ffd, 0x20 | 0x13);
+    savedResetAndLoaded();
     assertRomAndTop(1, 3);
     out(0x7ffd, 0x00);
     assertRomAndTop(1, 3);
@@ -328,13 +334,9 @@ class PagingTest extends MachineTest {
     speccy.machine.reset(true);
     assertRomAndTop(0, 0);
 
-    SpectrumState state = new SpectrumState();
-    state.setSpectrumModel(MachineTypes.SPECTRUMPLUS3);
-    state.setZ80State(new Z80State());
-    state.setMemoryState(new MemoryState());
-    state.setPort7ffd(0x20);
-    state.setPort1ffd(0x05);
-    Snapshots.of(speccy).load(state);
+    out(0x1ffd, 0x05);
+    out(0x7ffd, 0x20);
+    savedResetAndLoaded();
     assertAllRam(4, 5, 6, 3);
   }
 

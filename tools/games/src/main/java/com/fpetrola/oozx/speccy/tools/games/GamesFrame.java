@@ -32,7 +32,9 @@ import com.fpetrola.oozx.rzx.RzxOption;
 import com.fpetrola.oozx.rzx.RzxRecording;
 import dev.plugdesk.desk.KnowsAbout;
 import dev.plugdesk.desk.Shelves;
+import com.fpetrola.oozx.speccy.devices.DraggedGame;
 
+import java.util.stream.Stream;
 import javax.swing.*;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
@@ -40,6 +42,7 @@ import java.awt.GridLayout;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -48,6 +51,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -203,69 +209,151 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
    * the server; what it cannot filter on, having a recording, a map or anything to load, is asked of what comes back.
    */
   public Supplier<List<GameSearchResult>> on(String shelf, String words) {
+    Supplier<List<GameSearchResult>> finding = finding(shelf, words);
+    GoingOn asked = goingOn;
+    return () -> stillAsked(asked) ? finding.get() : List.of();
+  }
+
+  /**
+   * Whether that is still looked for once the window is done with what it was doing: a browser brought back has its
+   * shelf, its words and its filters chosen one after another, and only the last is worth a search.
+   */
+  private boolean stillAsked(GoingOn asked) {
+    try {
+      SwingUtilities.invokeAndWait(() -> { });
+    } catch (InterruptedException | InvocationTargetException cancelled) {
+      return false;
+    }
+    return goingOn == asked;
+  }
+
+  private Supplier<List<GameSearchResult>> finding(String shelf, String words) {
+    goingOn = new GoingOn(from -> List.of());
     Search now = search();
     if (PLAYED.equals(shelf)) return () -> narrowed(played(), words);
     if (FAVOURITES.equals(shelf)) return () -> narrowed(config.getFavorites().stream()
         .map(one -> asResult(one, one.getSource(), one.getTitle(), one.isRecording())).toList(), words);
     String folder = config.getGameFolders().contains(shelf) ? shelf : null;
-    String where = folder != null ? ON_THIS_MACHINE : shelf;
-    KnowsTheGames.Slice slice = now.slice();
-    String year = slice.year() == null ? null : String.valueOf(slice.year());
-    return () -> {
-      List<GameSearchResult> found = new ArrayList<>();
-      if (!ON_THE_NET.equals(where)) found.addAll(gamesOnThisMachine(words, now.unknown(), year, folder));
-      if (!ON_THIS_MACHINE.equals(where)) {
-        // In an order that is not the catalogue's own: the web service answers with its first hundred and fifty titles
-        // alphabetically, none of which anybody knows, so the most voted that match are asked for too, from all of it.
-        List<Hit> hits = new ArrayList<>();
-        List<Hit> voted = AS_FOUND.equals(now.order()) ? List.of() : Catalogues.mostVoted(words, slice);
-        boolean searched = !words.isEmpty() || AS_FOUND.equals(now.order());
-        List<Hit> asked = searched ? Catalogues.search(words, slice) : List.of();
-        hits.addAll(voted);
-        hits.addAll(asked);
-        // Where to go on from when the cards run out: the catalogue's own search, or else the most voted.
-        goingOn = searched ? new GoingOn(from -> Catalogues.search(words, slice, from), asked.size())
-            : new GoingOn(from -> Catalogues.mostVoted(words, slice, from), voted.size());
-        Set<String> seen = new java.util.HashSet<>();
-        hits.removeIf(hit -> hit._id != null && !seen.add(hit._id));
-        found.addAll(fromTheCatalogue(hits));
-      }
-      List<GameSearchResult> results = oneTilePerGame(found);
-      if (MOST_KNOWN.equals(now.order())) results.sort(BY_VOTES);
-      else if (BEST_RATED.equals(now.order())) results.sort(BY_RATING);
+    Supplier<List<GameSearchResult>> here = () -> oneTilePerGame(gamesOnThisMachine(words, now.unknown(), folder));
+    if (folder != null || ON_THIS_MACHINE.equals(shelf)) return () -> shown(now, here.get());
+    // Where to go on from when the cards run out: the catalogue's own search, or else the most voted.
+    boolean searched = !words.isEmpty() || AS_FOUND.equals(now.order());
+    GoingOn going = goingOn = new GoingOn(searched ? from -> onTheNet(words, now.slice(), from)
+        : from -> Catalogues.mostVoted(words, now.slice(), from));
+    Supplier<List<GameSearchResult>> far = () -> {
+      // In an order that is not the catalogue's own the web service's first page may be none anybody
+      // knows, so the most voted that match are asked for too, from all of it.
+      List<Hit> hits = new ArrayList<>(searched && !AS_FOUND.equals(now.order())
+          ? Catalogues.mostVoted(words, now.slice()) : List.of());
+      hits.addAll(going.next());
       SwingUtilities.invokeLater(this::offerTheWholeZxdb);
-      results.removeIf(result -> !wanted(now, result));
-      return results;
+      Set<String> seen = new java.util.HashSet<>();
+      hits.removeIf(hit -> hit._id != null && !seen.add(hit._id));
+      return fromTheCatalogue(hits);
     };
+    return ON_THE_NET.equals(shelf) ? () -> joined(now, going, List.of(), far.get()) : () -> everywhere(now, going, here, far);
+  }
+
+  /**
+   * What the disk has, without waiting for the net, which is asked meanwhile: its games join them when they arrive,
+   * unless something else is looked for by then. With nothing of the disk to show there is only the net to wait for.
+   */
+  private List<GameSearchResult> everywhere(Search now, GoingOn going, Supplier<List<GameSearchResult>> here,
+                                            Supplier<List<GameSearchResult>> far) {
+    CompletableFuture<List<GameSearchResult>> net = CompletableFuture.supplyAsync(far, Thread::startVirtualThread);
+    List<GameSearchResult> tiles = here.get(), shown = shown(now, tiles);
+    if (shown.isEmpty() || net.isDone() && !net.isCompletedExceptionally()) return joined(now, going, tiles, answerOf(net));
+    net.thenAcceptAsync(found -> {
+      if (goingOn != going) return;
+      List<GameSearchResult> all = joined(now, going, tiles, found);
+      if (!found.isEmpty()) shelves.now(all);
+    }, SwingUtilities::invokeLater).exceptionally(failed -> {
+      System.err.println("the net could not be asked: " + failed);
+      return null;
+    });
+    return shown;
+  }
+
+  /** Waited for so that cancelling the search frees its thread, which join() would keep until the net answered. */
+  private static <T> T answerOf(CompletableFuture<T> net) {
+    try {
+      return net.get();
+    } catch (InterruptedException | ExecutionException noAnswer) {
+      throw new CompletionException(noAnswer);
+    }
+  }
+
+  private List<GameSearchResult> joined(Search now, GoingOn going, List<GameSearchResult> tiles, List<GameSearchResult> found) {
+    going.shown = true;
+    return shown(now, oneTilePerGame(java.util.stream.Stream.concat(tiles.stream(), found.stream()).toList()));
+  }
+
+  private static List<GameSearchResult> shown(Search now, List<GameSearchResult> tiles) {
+    if (now.map() || now.slice().year() != null) tellOf(tiles);
+    java.util.stream.Stream<GameSearchResult> wanted = tiles.stream().filter(result -> wanted(now, result));
+    return (MOST_KNOWN.equals(now.order()) ? wanted.sorted(BY_VOTES)
+        : BEST_RATED.equals(now.order()) ? wanted.sorted(BY_RATING) : wanted).toList();
   }
 
   /** Not merely "has a file": one the archive will not hand over cannot be loaded either. */
   private static boolean wanted(Search now, GameSearchResult result) {
-    return !((now.colour() && !result.inColour) || (now.rzx() && !result.hasRzx)
-        || (now.map() && !result.hasMap) || (now.loadable() && (result.filename == null || !result.available)));
+    return !((now.rzx() && !result.hasRzx) || (now.map() && !result.hasMap)
+        || (now.loadable() && (result.filename == null || !result.available))
+        || (now.slice().year() != null && result.onThisMachine() && !now.slice().year().equals(result.year))
+        || (now.colour() && !(result.accompanied && result.inColour())));
   }
 
-  /** How the search shown goes on, and how many of its answers have been taken. */
-  private record GoingOn(java.util.function.IntFunction<List<Hit>> from, int taken) {
+  /** How a search of the net goes on, and how many of its answers have been taken. */
+  private static final class GoingOn {
+    private final java.util.function.IntFunction<List<Hit>> from;
+    private int taken;
+    /** Whether its first answers are on the shelves, for the next to go under them. */
+    private volatile boolean shown;
+
+    GoingOn(java.util.function.IntFunction<List<Hit>> from) {
+      this.from = from;
+    }
+
+    List<Hit> next() {
+      List<Hit> next = from.apply(taken);
+      taken += next.size();
+      return next;
+    }
   }
 
+  /** The search on the shelves now; whichever answers for another is late. */
   private volatile GoingOn goingOn;
 
-  /** The next of what the net search found, past the ones shown: a shelf of this machine has no more than it shows. */
+  /** So many in a row that the filters leave out are taken for the end: the catalogue has forty thousand to ask for. */
+  private static final int LOOKED_THROUGH = 600;
+
+  /**
+   * The next of what the net search found, past the ones shown: a shelf of this machine has no more than it shows, and
+   * colours are only beside what is here.
+   */
   public Supplier<List<GameSearchResult>> more(String shelf, String words, List<GameSearchResult> shown) {
     GoingOn going = goingOn;
-    if (going == null || going.taken() == 0 || PLAYED.equals(shelf) || FAVOURITES.equals(shelf)
-        || ON_THIS_MACHINE.equals(shelf) || config.getGameFolders().contains(shelf)) return null;
     Search now = search();
+    if (!going.shown || now.colour()) return null;
     Set<String> there = shown.stream().map(GamesFrame::keyOf).collect(Collectors.toSet());
     return () -> {
-      List<Hit> next = going.from().apply(going.taken());
-      goingOn = new GoingOn(going.from(), going.taken() + next.size());
-      List<GameSearchResult> results = fromTheCatalogue(next);
-      results.forEach(this::sayWhereItIs);
-      results.removeIf(result -> there.contains(keyOf(result)) || !wanted(now, result));
-      return next.isEmpty() || !results.isEmpty() ? results : more(shelf, words, shown).get();
+      List<Hit> next;
+      List<GameSearchResult> results;
+      int leftOut = 0;
+      do {
+        next = going.next();
+        results = fromTheCatalogue(next);
+        results.forEach(this::sayWhereItIs);
+        results.removeIf(result -> there.contains(keyOf(result)));
+        leftOut += results.size();
+        results.removeIf(result -> !wanted(now, result));
+      } while (!next.isEmpty() && results.isEmpty() && goingOn == going && leftOut < LOOKED_THROUGH);
+      return results;
     };
+  }
+
+  protected List<Hit> onTheNet(String words, KnowsTheGames.Slice slice, int from) {
+    return Catalogues.search(words, slice, from);
   }
 
   private static List<GameSearchResult> narrowed(List<GameSearchResult> results, String words) {
@@ -283,12 +371,12 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
   /** A file of this machine, as the library knows it when it does. */
   private GameSearchResult onThisMachine(String path, String title) {
     return LocalGames.library().games().stream().filter(copy -> copy.path().equals(path)).findFirst()
-        .map(copy -> asResult(copy, copy.identified() ? inZxdb(List.of(copy.game().id)).get(copy.game().id) : null))
+        .map(this::asResult)
         .orElseGet(() -> {
           GameSearchResult result = new GameSearchResult(null, title, null, null, null, path);
           result.available = true;
           result.files = List.of(path);
-          result.onThisMachine = true;
+          result.here = result.files;
           return result;
         });
   }
@@ -308,8 +396,8 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     game.inTheCatalogue().ifPresent(known -> card.id = known.id());
     card.machine = game.machine().orElse(card.machine);
     card.available = game.isHere() || DownloadAndUnzip.available(source);
+    if (card.onThisMachine()) tellOf(List.of(card));
     card.subtitle = card.subtitle == null ? DownloadAndUnzip.nameOf(source) : card.subtitle;
-    if (card.screenshot1 == null && card.id != null) inZxdb(List.of(card.id)).values().forEach(said -> saidOf(said, card));
     return card;
   }
 
@@ -333,12 +421,12 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
 
   public Shelves.Card card(GameSearchResult result) {
     List<String> chips = new ArrayList<>();
-    if (result.onThisMachine) chips.add(result.copies > 1 ? result.copies + " here" : "Here");
+    if (result.onThisMachine()) chips.add(result.here.size() > 1 ? result.here.size() + " here" : "Here");
     if (result.hasRzx) chips.add("RZX");
-    if (result.inColour) chips.add("256 colours");
+    if (result.inColour()) chips.add("256 colours");
     if (result.filename == null && result.recordings.isEmpty()) chips.add("Nothing to open");
     else if (result.filename != null && !result.available) chips.add("Not available");
-    return new Shelves.Card(result.title, result.subtitle,
+    return new Shelves.Card(result.title, result.line(),
         result.score == null ? null : "★ " + result.score + "  ", chips);
   }
 
@@ -354,9 +442,9 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     Map<String, String> facts = new LinkedHashMap<>();
     if (result.files.size() > 1) facts.put("Versions", String.valueOf(result.files.size()));
     if (!result.recordings.isEmpty()) facts.put("Recordings", String.valueOf(result.recordings.size()));
-    if (result.onThisMachine) facts.put("Here", result.filename);
+    if (result.onThisMachine()) facts.put("Here", result.filename);
     boolean kept = !starred(result).isEmpty();
-    return new Shelves.Detail(about == null ? result.subtitle : about.then(), null,
+    return new Shelves.Detail(about == null ? result.line() : about.then(), null,
         List.of(new Shelves.Doing(result.filename == null && !result.recordings.isEmpty() ? "Play the recording" : "Play",
                 () -> open(result)),
             new Shelves.Doing(kept ? "★ Kept" : "☆ Keep", () -> keep(result))),
@@ -366,6 +454,23 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
 
   public String known(GameSearchResult result) {
     return result.id == null || idOf(result.id) < 0 ? null : "zxdb:" + result.id;
+  }
+
+  public DraggedGame carried(GameSearchResult result) {
+    List<TheGame> files = (result.files.isEmpty() ? Stream.ofNullable(result.filename) : result.files.stream())
+        .filter(DownloadAndUnzip::available).map(result::game).toList();
+    List<TheGame> recordings = result.recordings.stream().map(option -> result.game(option.url())).toList();
+    return files.isEmpty() && recordings.isEmpty() ? null : new DraggedGame() {
+      @Override
+      public void offer(Starts to) {
+        to.offered(result.title, files, recordings);
+      }
+
+      @Override
+      public void doubleClicked() {
+        open(result);
+      }
+    };
   }
 
   public void open(GameSearchResult result) {
@@ -414,7 +519,7 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     JButton clear = new JButton("Clear filters");
     clear.setBorderPainted(false);
     clear.setContentAreaFilled(false);
-    clear.addActionListener(e -> search(new Search(shelves.words(), String.valueOf(where()), AS_FOUND,
+    clear.addActionListener(e -> search(new Search(null, null, AS_FOUND,
         new KnowsTheGames.Slice(null, null, null), false, false, true, false, false)));
     strip.add(clear);
     return strip;
@@ -479,8 +584,10 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     }
     if (result.files.size() > 1) {
       JMenu versions = new JMenu("Load Version");
-      for (String each : result.files) {
-        String shown = DownloadAndUnzip.nameOf(each) + (ZxInfoApiHandler.fromTosec(each) ? "  (found)" : "") + besides(each);
+      List<String> names = com.fpetrola.oozx.games.Shelf.create().namesTellingApart(result.files);
+      for (int i = 0; i < result.files.size(); i++) {
+        String each = result.files.get(i);
+        String shown = names.get(i) + (ZxInfoApiHandler.fromTosec(each) ? "  (found)" : "") + besides(each);
         JMenu item = machineMenu(DownloadAndUnzip.available(each) ? shown : shown + "  (not available)", result, each);
         item.setEnabled(DownloadAndUnzip.available(each));
         refills.add(() -> fill(item, result, each));
@@ -654,19 +761,14 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
    * A game of this machine said in the same terms as one from the catalogue, so that the cards,
    * the menu and the loading path do not have to know where it came from.
    */
-  private GameSearchResult asResult(GameLibrary.Copy copy, GameEntry known) {
+  private GameSearchResult asResult(GameLibrary.Copy copy) {
     GameSearchResult result = new GameSearchResult(copy.identified() ? copy.game().id : null,
         copy.title(), null, null, null, copy.path());
     result.available = true;
-    result.files = List.of(copy.path());
-    result.onThisMachine = true;
+    result.here = result.files = List.of(copy.path());
+    result.accompanied = copy.beside() == null || !copy.beside().isEmpty();
     result.subtitle = copy.identified() ? null : "unknown";
-    // What ZXDB says of the game beyond its name, so that the filters and the pictures work the same for a game on the
-    // disk as for one on the net, and with no network.
-    if (known != null) saidOf(known, result);
     result.hasRzx = copy.identified() && archive.hasRecordings(idOf(copy.game().id));
-    // Preguntado ahora y no guardado: depende de que plugins estan puestos, y eso cambia.
-    result.inColour = com.fpetrola.oozx.plugins.BesideTheGame.whatIsBeside(copy.path()) != null;
     return result;
   }
 
@@ -685,21 +787,13 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
    * What this machine has, one result per file; putting the copies of one game together is done
    * afterwards, by the same merge that joins them to what the net has.
    */
-  private List<GameSearchResult> gamesOnThisMachine(String query, boolean onlyUnknown, String year, String inFolder) {
-    List<GameLibrary.Copy> copies = LocalGames.library().games().stream()
+  private List<GameSearchResult> gamesOnThisMachine(String query, boolean onlyUnknown, String inFolder) {
+    return LocalGames.library().games().stream()
         .filter(copy -> inFolder == null || copy.path().startsWith(inFolder))
         .filter(this::takenIntoAccount)
         .filter(copy -> !onlyUnknown || !copy.identified())
         .filter(copy -> query.isEmpty() || copy.title().toLowerCase().contains(query.toLowerCase()))
-        .toList();
-    // What ZXDB says of all of them, asked of the one on this machine at once: thousands of games, one question.
-    Map<String, GameEntry> known = inZxdb(copies.stream().filter(GameLibrary.Copy::identified)
-        .map(copy -> copy.game().id).distinct().toList());
-    return copies.stream()
-        .map(copy -> asResult(copy, copy.identified() ? known.get(copy.game().id) : null))
-        .filter(result -> year == null || result.id != null && known.containsKey(result.id)
-            && year.equals(String.valueOf(known.get(result.id).originalYearOfRelease)))
-        .collect(Collectors.toList());
+        .map(this::asResult).toList();
   }
 
   /**
@@ -756,11 +850,11 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
   private void join(GameSearchResult kept, GameSearchResult other) {
     // The best kind of file wins wherever it is, a TZX that says its machine over a TAP that cannot;
     // between two as good, the copy already on the disk, which is why those go first into a stable sort.
-    kept.files = DownloadAndUnzip.byPreference(kept.onThisMachine
+    kept.files = DownloadAndUnzip.byPreference(kept.onThisMachine()
         ? concat(kept.files, other.files) : concat(other.files, kept.files), file -> file);
     kept.filename = kept.files.isEmpty() ? kept.filename : kept.files.get(0);
-    kept.copies = kept.copies + other.copies;
-    kept.onThisMachine |= other.onThisMachine;
+    kept.here = concat(kept.here, other.here);
+    kept.accompanied |= other.accompanied;
     kept.available |= other.available;
     kept.hasRzx |= other.hasRzx;
     if (kept.score == null) {
@@ -770,7 +864,9 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     kept.hasMap |= other.hasMap;
     kept.machine = kept.machine != null ? kept.machine : other.machine;
     kept.genreType = kept.genreType != null ? kept.genreType : other.genreType;
-    kept.inColour |= other.inColour;
+    kept.year = kept.year != null ? kept.year : other.year;
+    kept.subtitle = kept.subtitle != null ? kept.subtitle : other.subtitle;
+    kept.told |= other.told;
     kept.screenshot1 = kept.screenshot1 != null ? kept.screenshot1 : other.screenshot1;
     kept.screenshot2 = kept.screenshot2 != null ? kept.screenshot2 : other.screenshot2;
     kept.title = kept.title.length() >= other.title.length() ? kept.title : other.title;
@@ -787,9 +883,8 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
   }
 
   private void sayWhereItIs(GameSearchResult result) {
-    String where = result.onThisMachine
-        ? (result.copies > 1 ? result.copies + " on disk" : "on disk") : "on the net";
-    result.subtitle = result.subtitle == null ? where : result.subtitle + "  -  " + where;
+    result.where = result.onThisMachine()
+        ? (result.here.size() > 1 ? result.here.size() + " on disk" : "on disk") : "on the net";
   }
 
   /** Fills the combos from /metadata/, off the event thread, leaving them usable if it fails. */
@@ -912,6 +1007,26 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     if (!loading) result.open(started(result));
   }
 
+  public void aboutToShow(List<GameSearchResult> results) {
+    tellOf(results);
+    results.forEach(GameSearchResult::inColour);
+  }
+
+  /**
+   * What ZXDB on this machine says of those beyond their names, so that the filters and the pictures work the same for
+   * a game on the disk as for one on the net, and with no network. One question for them all, and once for each.
+   */
+  private static void tellOf(List<GameSearchResult> results) {
+    List<GameSearchResult> untold = results.stream().filter(result -> !result.told && result.id != null).toList();
+    if (untold.isEmpty()) return;
+    Map<String, GameEntry> known = new java.util.HashMap<>();
+    new Zxdb().games(untold.stream().map(result -> result.id).distinct().toList()).forEach(hit -> known.put(hit._id, hit._source));
+    untold.forEach(result -> {
+      result.told = true;
+      if (known.containsKey(result.id)) saidOf(known.get(result.id), result);
+    });
+  }
+
   /** What an entry says of a game that a card shows and the filters ask: its screens, its year and publisher, its map. */
   private static void saidOf(GameEntry game, GameSearchResult result) {
     List<String> screenshots = new ArrayList<>();
@@ -927,15 +1042,9 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     if (result.subtitle == null && !said.isEmpty()) result.subtitle = said;
     if (result.machine == null) result.machine = game.machineType;
     result.genreType = game.genreType;
+    result.year = game.originalYearOfRelease;
     result.hasMap |= game.additionalDownloads != null && game.additionalDownloads.stream()
         .anyMatch(download -> ZxInfoApiHandler.GAME_MAP_TYPE.equalsIgnoreCase(download.type));
-  }
-
-  /** What ZXDB on this machine says of those games, by id; nothing of one it does not have. */
-  private static Map<String, GameEntry> inZxdb(java.util.Collection<String> ids) {
-    Map<String, GameEntry> known = new java.util.HashMap<>();
-    if (!ids.isEmpty()) new Zxdb().games(ids).forEach(hit -> known.put(hit._id, hit._source));
-    return known;
   }
 
   List<GameSearchResult> fromTheCatalogue(List<Hit> search) {
@@ -974,6 +1083,7 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
       String file = files.isEmpty() ? null : DownloadAndUnzip.preferred(files, url -> url);
       GameSearchResult result = new GameSearchResult(hit._id, game.title, null, null, null, file);
       saidOf(game, result);
+      result.told = true;
       result.offers = String.join(", ", offered);
       result.available = DownloadAndUnzip.available(file);
       // Kept, not thrown away: an entry often has a 48K release and a 128K one, and the choice
@@ -992,7 +1102,8 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
 
   /**
    * What it is looking for, as its controls say it: the words, where, in what order, the slice the
-   * catalogue is asked for, and what narrows what comes back.
+   * catalogue is asked for, and what narrows what comes back. To look for it with no words or no place said is to
+   * leave those as they are.
    */
   public record Search(String words, String where, String order, KnowsTheGames.Slice slice,
                        boolean rzx, boolean map, boolean loadable, boolean unknown, boolean colour) {
@@ -1025,8 +1136,8 @@ public class GamesFrame extends JInternalFrame implements Shelves.Of<GameSearchR
     unknownFilter.setSelected(search.unknown());
     colourFilter.setSelected(search.colour());
     choosingAll = false;
-    shelves.type(search.words());
-    shelves.shelf(search.where());
+    if (search.words() != null) shelves.type(search.words());
+    shelves.shelf(search.where() == null ? shelves.shelf() : search.where());
   }
 
   /** That one chosen, or the first, which narrows nothing: one the catalogue's lists have not brought yet goes in. */

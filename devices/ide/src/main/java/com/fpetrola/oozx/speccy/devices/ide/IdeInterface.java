@@ -16,6 +16,11 @@
  */
 package com.fpetrola.oozx.speccy.devices.ide;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import com.fpetrola.oozx.config.Settings;
+import com.fpetrola.oozx.speccy.peripherals.HoldsUnsaved;
+
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -27,7 +32,7 @@ import java.util.Objects;
  * the rest of its state - which memory it has paged where - for the window to show. The IDE
  * boards and the MMC ones differ in what is in the slot, and that is the slot's business.
  */
-public interface IdeInterface {
+public interface IdeInterface extends HoldsUnsaved {
   int units();
 
   MassStorage drive(int unit);
@@ -36,7 +41,20 @@ public interface IdeInterface {
 
   void eject(int unit);
 
+  default Map<Object, String> unsaved(int unit) {
+    MassStorage drive = drive(unit);
+    return drive.present() && drive.dirty() ? Map.of(drive, drive.name()) : Map.of();
+  }
+
+  @Override
+  default Map<Object, String> unsaved() {
+    Map<Object, String> unsaved = new LinkedHashMap<>();
+    for (int unit = 0; unit < units(); unit++) unsaved.putAll(unsaved(unit));
+    return unsaved;
+  }
+
   /** The file of the image in each unit, null where there is none. */
+  @Settings.Media
   default List<String> getDisks() {
     List<String> disks = new ArrayList<>();
     for (int unit = 0; unit < units(); unit++) disks.add(drive(unit).present() ? drive(unit).filename() : null);

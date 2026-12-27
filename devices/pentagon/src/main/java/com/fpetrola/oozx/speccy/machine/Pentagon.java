@@ -35,7 +35,6 @@ import com.google.inject.Singleton;
 
 import java.util.Set;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.fasterxml.jackson.annotation.JsonMerge;
 
 /**
@@ -87,8 +86,8 @@ public class Pentagon extends Spec128 {
   }
 
   @Override
-  public MachineTypes snapshotModel() {
-    return MachineTypes.PENTAGON128;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.PENTAGON_128;
   }
 
   @Override

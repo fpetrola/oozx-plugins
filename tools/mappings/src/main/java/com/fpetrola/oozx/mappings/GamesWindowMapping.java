@@ -26,7 +26,10 @@ import dev.plugdesk.desk.WindowInside;
 import javax.swing.JComponent;
 import java.util.Map;
 
-/** The game browser: what it is looking for, which comes back as a single search. */
+/**
+ * The game browser: in what order it looks and what narrows it, which come back as a single search. The shelf and the
+ * words are its gallery's, which keeps them itself.
+ */
 @OnlyWith({"tool-games", "tool-catalogue"})
 public final class GamesWindowMapping implements WindowInside {
 
@@ -36,8 +39,6 @@ public final class GamesWindowMapping implements WindowInside {
   public void keep(JComponent window, Map<String, String> kept) {
     if (!(window instanceof GamesFrame games)) return;
     GamesFrame.Search search = games.search();
-    kept.put(SEARCH + "words", search.words());
-    kept.put(SEARCH + "where", search.where());
     kept.put(SEARCH + "order", search.order());
     KnowsTheGames.Slice slice = search.slice();
     if (slice.machine() != null) kept.put(SEARCH + "machine", slice.machine());
@@ -52,9 +53,9 @@ public final class GamesWindowMapping implements WindowInside {
 
   @Override
   public void bringBack(JComponent window, Map<String, String> kept) {
-    if (!(window instanceof GamesFrame games) || !kept.containsKey(SEARCH + "words")) return;
+    if (!(window instanceof GamesFrame games) || !kept.containsKey(SEARCH + "order")) return;
     String year = kept.get(SEARCH + "year");
-    games.search(new GamesFrame.Search(kept.get(SEARCH + "words"), kept.get(SEARCH + "where"), kept.get(SEARCH + "order"),
+    games.search(new GamesFrame.Search(null, null, kept.get(SEARCH + "order"),
         new KnowsTheGames.Slice(year == null ? null : Integer.valueOf(year), kept.get(SEARCH + "genre"), kept.get(SEARCH + "machine")),
         on(kept, "rzx"), on(kept, "map"), on(kept, "loadable"), on(kept, "unknown"), on(kept, "colour")));
   }

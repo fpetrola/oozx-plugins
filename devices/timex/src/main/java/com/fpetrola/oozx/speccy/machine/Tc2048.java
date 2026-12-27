@@ -29,7 +29,6 @@ import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
 import com.fpetrola.oozx.speccy.peripherals.Peripheral;
 import com.fpetrola.oozx.speccy.peripherals.PeripheralRegistry;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 
@@ -66,8 +65,8 @@ public class Tc2048 extends Spec48 {
   }
 
   @Override
-  public MachineTypes snapshotModel() {
-    return MachineTypes.TC2048;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.TC_2048;
   }
 
   @Override

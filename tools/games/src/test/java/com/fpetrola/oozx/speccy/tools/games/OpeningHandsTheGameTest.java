@@ -33,12 +33,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.fpetrola.oozx.speccy.devices.DraggedGame;
 import javax.swing.*;
 import java.awt.*;
 import java.io.IOException;
 import java.net.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
@@ -244,7 +246,7 @@ class OpeningHandsTheGameTest {
 
     GameSearchResult card = only(frame.on(GamesFrame.PLAYED, "").get());
 
-    assertFalse(card.onThisMachine);
+    assertFalse(card.onThisMachine());
     assertEquals("9999999", card.id);
     frame.open(card);
     assertEquals(List.of(), saved);
@@ -464,6 +466,27 @@ class OpeningHandsTheGameTest {
     frame.open(result);
 
     assertEquals(1, opened.size());
+  }
+
+  @Test
+  void aCardDraggedCarriesWhatItCanStartWithAndBringsNothing() throws Exception {
+    GameSearchResult result = result("9999999", "game.z80");
+    result.files = List.of(at + "game.z80", at + "denied/game.tap");
+    result.recordings = List.of(new RzxOption("a recording", at + "played.rzx"));
+    GamesFrame frame = new GamesFrame();
+
+    DraggedGame card = frame.carried(result);
+
+    List<String> offered = new ArrayList<>();
+    card.offer((title, files, recordings) -> {
+      offered.add(title);
+      Stream.concat(files.stream(), recordings.stream()).map(TheGame::origin).forEach(offered::add);
+    });
+    assertEquals(List.of("A game", at + "game.z80", at + "played.rzx"), offered);
+    assertNull(requested.poll(1, TimeUnit.SECONDS));
+    card.doubleClicked();
+    assertEquals(1, opened.size());
+    assertNull(frame.carried(result("9999999", null)));
   }
 
   @Test

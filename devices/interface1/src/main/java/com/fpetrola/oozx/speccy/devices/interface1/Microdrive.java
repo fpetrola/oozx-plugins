@@ -44,6 +44,8 @@ public final class Microdrive {
   boolean writeProtected;
   public boolean inserted;
   public boolean modified;
+  /** Whether what is on the tape is nowhere else; moving the write-protect tab alone leaves it as it was. */
+  boolean written;
   public boolean motorOn;
   public String filename;
   private int head;
@@ -56,7 +58,7 @@ public final class Microdrive {
   public void insert(File file) throws IOException {
     insert(file.getName(), Files.readAllBytes(file.toPath()));
     filename = file.getPath();
-    modified = false;
+    modified = written = false;
   }
 
   /** A cartridge as an .mdr has it, with no file of its own: one to be saved, as a blank one is. */
@@ -69,7 +71,9 @@ public final class Microdrive {
     Arrays.fill(preamble, SYNC_OK);
     filename = null;
     inserted = true;
-    modified = true;
+    written = false;
+    for (byte kept : tape) written |= kept != (byte) 0xff;
+    modified = written || writeProtected;
   }
 
   /** A freshly blanked cartridge: all 0xff, no sync marks, ready for FORMAT to lay down. */
@@ -80,7 +84,7 @@ public final class Microdrive {
     writeProtected = false;
     filename = null;
     inserted = true;
-    modified = true;
+    modified = written = false;
   }
 
   /** Sector count range matching real cartridge manufacturing variance (171-247). */
@@ -98,7 +102,7 @@ public final class Microdrive {
   void save(File file) throws IOException {
     Files.write(file.toPath(), image());
     filename = file.getPath();
-    modified = false;
+    modified = written = false;
   }
 
   /** The cartridge as an .mdr has it: its sectors, then whether it is write-protected. */
@@ -168,7 +172,7 @@ public final class Microdrive {
     if (transferred > 11 && transferred < maxBytes + 12) {
       tape[head] = (byte) value;
       step();
-      modified = true;
+      modified = written = true;
     }
     transferred++;
   }

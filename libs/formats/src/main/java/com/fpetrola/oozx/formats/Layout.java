@@ -17,6 +17,8 @@
 
 package com.fpetrola.oozx.formats;
 
+import java.util.stream.Stream;
+import java.util.stream.IntStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +44,10 @@ public final class Layout<P> {
     void write(P part, SnapshotFile file);
 
     List<Object> fields();
+
+    default Stream<Object> keptMedia(P part) {
+      return Stream.empty();
+    }
 
     /** What the file itself says that field is, for a line that holds it plain. */
     default java.util.OptionalInt said(SnapshotFile file, Object field) {
@@ -330,6 +336,10 @@ public final class Layout<P> {
       public List<Object> fields() {
         return table.fields();
       }
+
+      public Stream<Object> keptMedia(P part) {
+        return IntStream.range(0, count.applyAsInt(part)).mapToObj(which -> one.apply(part, which)).flatMap(table::keptMedia);
+      }
     });
   }
 
@@ -396,6 +406,10 @@ public final class Layout<P> {
         file.wrote(block);
       }
 
+      public Stream<Object> keptMedia(P part) {
+        return field.get(part) == null ? Stream.empty() : Stream.of(part);
+      }
+
       public List<Object> fields() {
         return List.of(field);
       }
@@ -460,6 +474,10 @@ public final class Layout<P> {
 
   public void write(P part, SnapshotFile file) {
     if (written.test(part)) places.forEach(place -> place.write(part, file));
+  }
+
+  Stream<Object> keptMedia(P part) {
+    return written.test(part) ? places.stream().flatMap(place -> place.keptMedia(part)) : Stream.empty();
   }
 
   /** The fields it places, in order: for the tests that hold a table to what it says. */

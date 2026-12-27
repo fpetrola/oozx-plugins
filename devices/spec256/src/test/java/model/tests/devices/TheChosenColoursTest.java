@@ -54,20 +54,36 @@ class TheChosenColoursTest extends MachineTest {
     select(speccy, speccy.machine.model(Spec48.class));
   }
 
+  /** The byte at the top of every snapshot's memory, which colours that fit it say. */
+  private static final int ITS_BYTE = 0xa5;
+
   private String snapshot(String name) throws IOException {
     byte[] sna = new byte[27 + 0xc000];
     sna[24] = 0x40;
+    sna[sna.length - 1] = (byte) ITS_BYTE;
     Path file = where.resolve(name + ".sna");
     Files.write(file, sna);
     return file.toString();
   }
 
   private File colours(String file, int colour) throws IOException {
+    return colours(file, colour, ITS_BYTE);
+  }
+
+  /** All of one colour but the eight pixels at the top, which say a byte: the memory's own where they fit it. */
+  private File colours(String file, int colour, int says) throws IOException {
     byte[] gfx = new byte[Planes.LENGTH];
     java.util.Arrays.fill(gfx, (byte) colour);
+    saying(gfx, says);
     Path path = where.resolve(file);
     Files.write(path, gfx);
     return path.toFile();
+  }
+
+  /** Makes the eight pixels at the top of some colours say a byte. */
+  static byte[] saying(byte[] gfx, int says) {
+    for (int pixel = 0; pixel < 8; pixel++) gfx[gfx.length - 8 + pixel] = (byte) ((says >> pixel & 1) * 0xff);
+    return gfx;
   }
 
   private void load(String url) {
@@ -249,7 +265,9 @@ class TheChosenColoursTest extends MachineTest {
     Path exolon = where.resolve("exolon.ezx");
     Files.copy(Path.of("../snapshots/src/test/resources/ezx/exolon.ezx"), exolon);
     load(exolon.toString());
-    session().colouredBy(colours("other.gfx", 0x22));
+    byte[] its = Shelf.create().partsOf(exolon).get("gfx").clone();
+    its[Planes.BANK_LENGTH] = 0x22; // the game's own, so that they fit it, but for the byte looked at
+    session().colouredBy(Files.write(where.resolve("other.gfx"), its).toFile());
 
     load(exolon.toString());
 
@@ -291,6 +309,7 @@ class TheChosenColoursTest extends MachineTest {
     machine();
     colours("rec.gfx", 0x11);
     String recording = Files.write(where.resolve("rec.rzx"), new byte[1]).toString();
+    load(snapshot("before")); // leaves in memory what the colours say
     session().beside(Shelf.create().of(recording));
 
     List<String> said = saying(() -> session().colouredBy(new File(where.resolve("other.gfx").toString())));
@@ -301,6 +320,16 @@ class TheChosenColoursTest extends MachineTest {
     assertEquals("other.gfx", session().playing(), "halfway, as turning them on is: the machine goes on as it would");
     session().beside(Shelf.create().of(recording));
     assertEquals(0x22, firstByte(), "and from where the recording starts");
+  }
+
+  /** A snapshot with nothing beside it that has the memory of another file of the same game. */
+  private String theMemoryOf(Path game, String name) throws IOException {
+    load(game.toString());
+    byte[] sna = Files.readAllBytes(Path.of(snapshot(name)));
+    int[] order = {5, 2, 0};
+    for (int third = 0; third < order.length; third++)
+      System.arraycopy(speccy.banks.ram(order[third]).bytes, 0, sna, 27 + third * 0x4000, 0x4000);
+    return Files.write(where.resolve(name + ".sna"), sna).toString();
   }
 
   private Path exolonEzx() throws IOException {
@@ -321,7 +350,7 @@ class TheChosenColoursTest extends MachineTest {
     assertEquals(List.of(), said);
     assertEquals("Spec256", speccy.processors.current());
     assertEquals("chosen before: exolon.ezx", String.valueOf(session().colouredBy()));
-    assertTakenWhereTheyHaveAPicture(com.fpetrola.oozx.formats.SnapshotFormat.carriedBy(exolon.toFile()).get("gfx"), session().files().get("gfx"));
+    assertTakenWhereTheyHaveAPicture(Shelf.create().partsOf(exolon).get("gfx"), session().files().get("gfx"));
   }
 
   @Test
@@ -363,7 +392,7 @@ class TheChosenColoursTest extends MachineTest {
   void aChosenEzxStillColoursTheNextLoad() throws IOException {
     machine();
     Path exolon = exolonEzx();
-    String plain = snapshot("plain");
+    String plain = theMemoryOf(exolon, "plain");
     load(plain);
     session().colouredBy(exolon.toFile());
 
@@ -374,4 +403,62 @@ class TheChosenColoursTest extends MachineTest {
     assertEquals("exolon.ezx", session().playing());
   }
 
+  @Test
+  void aChosenSetThatDoesNotFitIsNotPutOnIsToldOnceAndIsKept() throws IOException {
+    machine();
+    colours("game.gfx", 0x11);
+    String game = snapshot("game");
+    load(game);
+    saying(() -> session().colouredBy(where.resolve("missing.gfx").toFile()));
+    File other = colours("other.gfx", 0x22, ~ITS_BYTE);
+    session().colouredBy(other);
+    session().setColourless(true);
+
+    List<String> said = saying(() -> {
+      load(game);
+      session().setColourless(false);
+      load(game);
+    });
+
+    assertEquals(1, said.size(), "told once: " + said);
+    assertTrue(said.get(0).contains("other.gfx") && said.get(0).contains("fit only 0%"), said.get(0));
+    assertEquals(0x11, firstByte(), "the game's own");
+    assertNull(session().colouredBy());
+    assertTrue(session().coloursAvailable().stream().anyMatch(set -> set.toString().equals("chosen before: other.gfx")),
+        "kept: " + session().coloursAvailable());
+  }
+
+  @Test
+  void theChoiceNotPutOnOneCopyIsPutOnTheOneItFits() throws IOException {
+    machine();
+    String game = snapshot("game");
+    load(game);
+    session().colouredBy(colours("other.gfx", 0x22));
+    Path file = Path.of(game);
+    byte[] its = Files.readAllBytes(file);
+    byte[] another = its.clone();
+    another[another.length - 1] = 0;
+    Files.write(file, another);
+
+    load(game);
+    assertNull(session().playing(), "not the memory they were made for");
+    Files.write(file, its);
+    load(game);
+
+    assertEquals(0x22, firstByte());
+  }
+
+  @Test
+  void anExplicitPickIsLaidEvenIfItDoesNotFitAndStaysThroughOffAndOn() throws IOException {
+    machine();
+    load(snapshot("plain"));
+
+    session().colouredBy(colours("other.gfx", 0x22, ~ITS_BYTE));
+    assertEquals(0x22, firstByte());
+    session().setColourless(true);
+    session().setColourless(false);
+
+    assertEquals(0x22, firstByte());
+    assertEquals("chosen before: other.gfx", String.valueOf(session().colouredBy()));
+  }
 }

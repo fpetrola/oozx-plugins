@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.snapshots;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.formats.Bindings;
 import com.fpetrola.oozx.formats.Codes;
 import com.fpetrola.oozx.formats.Cursor;
@@ -29,7 +29,7 @@ import com.fpetrola.oozx.formats.Refused;
 import com.fpetrola.oozx.formats.Rule;
 import com.fpetrola.oozx.formats.Shape;
 import com.fpetrola.oozx.formats.SnapshotFile;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
 import com.fpetrola.oozx.speccy.modules.display.Border;
 import com.fpetrola.oozx.speccy.modules.memory.SpectrumMemory;
@@ -81,8 +81,8 @@ public final class SpFormat extends DeclaredFormat implements SnapshotFormat {
     }
   };
 
-  static final Shape SIXTEEN = Shape.of(MachineTypes.SPECTRUM16K, HEADER, Pages.of(5)).with(SIGNED);
-  static final Shape FORTY_EIGHT = Shape.of(MachineTypes.SPECTRUM48K, HEADER, Pages.of(5, 2, 0)).with(SIGNED);
+  static final Shape SIXTEEN = Shape.of(SnapshotModel.SPECTRUM_16K, HEADER, Pages.of(5)).with(SIGNED);
+  static final Shape FORTY_EIGHT = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER, Pages.of(5, 2, 0)).with(SIGNED);
 
   @Override
   protected List<String> extensions() {

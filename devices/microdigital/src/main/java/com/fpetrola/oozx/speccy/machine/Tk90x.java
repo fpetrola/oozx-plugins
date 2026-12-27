@@ -17,7 +17,6 @@
 
 package com.fpetrola.oozx.speccy.machine;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.fpetrola.oozx.speccy.modules.display.Display;
 import com.fpetrola.oozx.speccy.modules.machine.Machine;
 import com.fpetrola.oozx.speccy.modules.memory.MemoryBus;
@@ -51,13 +50,13 @@ public class Tk90x extends Spec48 {
 
   /** A snapshot says 48K and no more, so one of these loads into whatever 48K is in. */
   @Override
-  public MachineTypes snapshotModel() {
+  public SnapshotModel snapshotModel() {
     return null;
   }
 
   @Override
-  public MachineTypes nearestModel() {
-    return MachineTypes.SPECTRUM48K;
+  public SnapshotModel nearestModel() {
+    return SnapshotModel.SPECTRUM_48K;
   }
 
   @Override

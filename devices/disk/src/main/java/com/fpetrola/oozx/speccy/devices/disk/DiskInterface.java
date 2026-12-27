@@ -16,9 +16,14 @@
  */
 package com.fpetrola.oozx.speccy.devices.disk;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import com.fpetrola.oozx.speccy.peripherals.HoldsUnsaved;
+
+
 /** Common surface a disk interface presents to the UI: drives, ROM availability, and a
  * board-specific button (NMI on the +D, boot on the Beta), regardless of which board it is. */
-public interface DiskInterface {
+public interface DiskInterface extends HoldsUnsaved {
   int drives();
 
   Fdd drive(int which);
@@ -29,6 +34,18 @@ public interface DiskInterface {
   void insertBlank(int which) throws DiskException;
 
   void eject(int which);
+
+  default Map<Object, String> unsaved(int which) {
+    Fdd drive = drive(which);
+    return drive.loaded && drive.disk.dirty ? Map.of(drive, "disk " + (which + 1) + ": " + drive.disk.name()) : Map.of();
+  }
+
+  @Override
+  default Map<Object, String> unsaved() {
+    Map<Object, String> unsaved = new LinkedHashMap<>();
+    for (int which = 0; which < drives(); which++) unsaved.putAll(unsaved(which));
+    return unsaved;
+  }
 
   boolean isAvailable();
 

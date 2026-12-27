@@ -84,8 +84,9 @@ public final class Beta128Mapping implements Mapping {
 
   private static Medium keptAs(Disk disk, Codes<Disk.Type> kinds) {
     if (!disk.dirty && disk.filename != null) return Medium.inFile(disk.filename, kinds.encode(disk.type));
+    Disk.Type whole = disk.type == Disk.Type.SCL ? Disk.Type.TRD : disk.type;
     try {
-      return Medium.inside(disk.toImage(), kinds.encode(disk.type));
+      return Medium.inside(disk.toImage(whole), kinds.encode(whole));
     } catch (IOException noImageHoldsIt) {
       return null;
     }

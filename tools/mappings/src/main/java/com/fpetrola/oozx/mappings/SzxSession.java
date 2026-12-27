@@ -17,10 +17,13 @@
 
 package com.fpetrola.oozx.mappings;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotException;
+import com.fpetrola.oozx.speccy.devices.MachineDesk;
 import com.fpetrola.oozx.EmulatorControl;
 import com.fpetrola.oozx.Speccy;
 import dev.plugdesk.app.Configuration;
+import dev.plugdesk.app.Plugins;
+import com.fpetrola.oozx.formats.Mapping;
+import com.fpetrola.oozx.speccy.peripherals.Peripheral;
 import com.fpetrola.oozx.config.Settings;
 import com.fpetrola.oozx.formats.SnapshotFile;
 import com.fpetrola.oozx.snapshots.SzxFormat;
@@ -39,6 +42,7 @@ import com.fpetrola.oozx.speccy.screen.SpeccyScreen;
 import com.fpetrola.oozx.speccy.windows.AttachedFrame;
 import com.google.inject.Inject;
 
+import java.io.IOException;
 import javax.swing.JInternalFrame;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -88,8 +92,19 @@ public final class SzxSession implements Session {
     return "szx";
   }
 
+  /** A disk or a cartridge goes inside the file, if its board is on the machine to be walked and an image can hold it. */
   @Override
-  public byte[] write(EmulatorWindow window) throws SnapshotException {
+  public List<String> loses(Speccy machine) {
+    Map<Object, String> lost = machine.unsaved();
+    List<Peripheral> walked = machine.peripheralRegistry.allThatAre(Peripheral.class).stream()
+        .filter(device -> machine.peripheralRegistry.isActive(device.getClass())).toList();
+    Plugins.found(Mapping.class).stream().filter(mapping -> mapping.format() == SzxFormat.class)
+        .forEach(mapping -> walked.stream().flatMap(mapping.bindings()::keptMedia).forEach(lost::remove));
+    return List.copyOf(lost.values());
+  }
+
+  @Override
+  public byte[] write(EmulatorWindow window) throws IOException {
     Map<String, String> around = new TreeMap<>();
     Speccy speccy = window.machine();
     if (window.picture() instanceof SpeccyScreen screen) {
@@ -116,7 +131,7 @@ public final class SzxSession implements Session {
     for (int at = 0; at < plugged.size(); at++) around.put("plugged." + at, plugged.get(at).getClass().getName());
     PokesTool pokes = pokes();
     if (pokes != null) keep(pokes.applied(window), around);
-    keep(Desk.theOne().equipmentOn(window), around);
+    keep(window.desk().equipmentOn(window), around);
     String text = around.entrySet().stream().map(line -> line.getKey() + "=" + line.getValue()).collect(Collectors.joining("\n"));
     return szx.write(window.machine(), Map.of(BLOCK, text.getBytes(StandardCharsets.UTF_8)), note -> { });
   }
@@ -213,7 +228,7 @@ public final class SzxSession implements Session {
     }
     PokesTool pokes = pokes();
     if (pokes != null) pokes.applied(window, appliedIn(around));
-    if (window instanceof JInternalFrame onto) clip(around, onto);
+    if (window instanceof JInternalFrame onto) clip(around, window.desk(), onto);
   }
 
   private PokesTool pokes() {
@@ -267,10 +282,10 @@ public final class SzxSession implements Session {
   }
 
   /** The same back, each kind this build still offers, in the same order so that a shared side is shared the same way. */
-  private static void clip(Map<String, String> around, JInternalFrame onto) {
+  private static void clip(Map<String, String> around, MachineDesk desk, JInternalFrame onto) {
     for (int at = 0; around.containsKey("equipment." + at + ".kind"); at++) {
       String key = "equipment." + at + ".";
-      MachineFrame window = Desk.theOne().equipment(around.get(key + "kind"));
+      MachineFrame window = desk.another(around.get(key + "kind")).orElse(null);
       if (window == null) continue;
       fold(window, key, around);
       window.setSize(Integer.parseInt(around.get(key + "width")), Integer.parseInt(around.get(key + "height")));
@@ -291,10 +306,10 @@ public final class SzxSession implements Session {
   }
 
   @Override
-  public JInternalFrame bringBack(Map<String, String> kept) {
+  public java.util.Optional<JInternalFrame> bringBack(Map<String, String> kept) {
     javax.swing.JComponent window = Desk.theOne().bringBack(kept);
     if (window instanceof AttachedFrame folding) fold(folding, "", kept);
-    return window instanceof JInternalFrame frame ? frame : null;
+    return window instanceof JInternalFrame frame ? java.util.Optional.of(frame) : java.util.Optional.empty();
   }
 
   private static void keepFolding(AttachedFrame window, String key, Map<String, String> around) {

@@ -1,10 +1,10 @@
 package model.tests.devices;
 
+import com.fpetrola.oozx.speccy.devices.MachineDesk;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.rzx.RzxSession;
-import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.oozx.speccy.devices.spec256.Spec256Peripheral;
 import com.fpetrola.oozx.speccy.tools.rzx.RzxEquipment;
@@ -58,18 +58,18 @@ class TheColoursOfARecordingTest {
     Path chosen = zipped("pack.zip");
     TheGame game = Shelf.create().of(chosen.toString());
     AtomicReference<Speccy> shown = new AtomicReference<>();
-    Desk.isRunBy((Desk) Proxy.newProxyInstance(Desk.class.getClassLoader(), new Class<?>[]{Desk.class}, (desk, method, said) -> {
+    MachineDesk desk = (MachineDesk) Proxy.newProxyInstance(MachineDesk.class.getClassLoader(), new Class<?>[]{MachineDesk.class}, (proxy, method, said) -> {
       if (method.getName().equals("show")) shown.set((Speccy) said[0]);
-      return method.isDefault() ? InvocationHandler.invokeDefault(desk, method, said) : null;
-    }));
+      return method.isDefault() ? InvocationHandler.invokeDefault(proxy, method, said) : null;
+    });
     RzxFrame player = new RzxFrame();
+    player.openedBy(desk);
     try {
       SwingUtilities.invokeAndWait(() -> player.open(game, taken(game), null, null));
 
       assertEquals("colours beside: pack.gfx", spec256(shown.get()).coloursSaid());
     } finally {
       SwingUtilities.invokeAndWait(player::dispose);
-      Desk.isRunBy(null);
     }
   }
 

@@ -17,7 +17,6 @@
 
 package com.fpetrola.oozx.speccy.modules.tape;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
 import com.fpetrola.oozx.speccy.modules.scheduler.Scheduler;
@@ -74,7 +73,7 @@ public class Tape extends AbstractPeripheral {
 
     private File file;
     private Cassette cassette;
-    private MachineTypes model = MachineTypes.SPECTRUM48K;
+    private boolean pages;
     /** How fast the machine it is in runs, which is how many T-states a sample of tape lasts. */
     private long processorSpeed = 3500000;
     private int earBit = EAR_OFF;
@@ -99,8 +98,6 @@ public class Tape extends AbstractPeripheral {
     private int callsMade;
     private int callFrom;
     private final Speed speed;
-    /** The speed the machine had before a fast load took it flat out, or -1 when none is going on. */
-    private int speedBeforeLoading = -1;
 
     @Inject
     public Tape(TapeSettings settings, SpectrumZ80Clock clock, Scheduler scheduler, Speed speed) {
@@ -125,9 +122,7 @@ public class Tape extends AbstractPeripheral {
     /** A stop-if-48K block asks this. */
     @Override
     public void activate(SpectrumMachine machine) {
-        if (machine.nearestModel() != null) {
-            model = machine.nearestModel();
-        }
+        pages = machine.pagesThrough7ffd();
         processorSpeed = machine.getTimings().processorSpeed();
     }
 
@@ -192,18 +187,14 @@ public class Tape extends AbstractPeripheral {
         playing = now;
         if (now) {
             hurry();
-        } else if (speedBeforeLoading >= 0) {
-            speed.setEmulation(speedBeforeLoading);
-            speedBeforeLoading = -1;
+        } else {
+            speed.hurried(false);
         }
     }
 
     /** Flat out from now until the tape stops, when fast loading is on: for whatever leads up to playing it. */
     public void hurry() {
-        if (speed.fastLoading && speedBeforeLoading < 0) {
-            speedBeforeLoading = speed.emulation();
-            speed.setEmulation(Speed.UNLIMITED);
-        }
+        speed.hurried(true);
     }
 
     public boolean isTapePlaying() {
@@ -509,7 +500,7 @@ public class Tape extends AbstractPeripheral {
 
         public Boolean stopIf48K(StopIf48K b) {
             block++;
-            return model.codeModel != MachineTypes.CodeModel.SPECTRUM48K;
+            return pages;
         }
 
         public Boolean signalLevel(SignalLevel b) {

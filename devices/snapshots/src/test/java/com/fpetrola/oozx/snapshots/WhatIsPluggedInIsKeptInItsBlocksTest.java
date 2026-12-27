@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.snapshots;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.formats.Bindings;
 import com.fpetrola.oozx.formats.Direction;
 import com.fpetrola.oozx.formats.Field;
@@ -135,8 +135,8 @@ class WhatIsPluggedInIsKeptInItsBlocksTest {
           .u32(ROM, 2, Field.of("length", roms -> roms.rom.length, (roms, length) -> { }))
           .rest(ROM, 0, 0, 0x8000, Field.of("rom", roms -> roms.rom, (roms, rom) -> roms.rom = rom)));
 
-  static final Shape SHAPE = Shape.of(MachineTypes.SPECTRUM128K, SzxFormat.HEADER,
-      new SzxBlocks(List.of(ATRP, DIDE, DIRP, MFCE, IF2R, SIDE, ROM))).with(new SzxFormat.Signed(MachineTypes.SPECTRUM128K));
+  static final Shape SHAPE = Shape.of(SnapshotModel.SPECTRUM_128K, SzxFormat.HEADER,
+      new SzxBlocks(List.of(ATRP, DIDE, DIRP, MFCE, IF2R, SIDE, ROM))).with(new SzxFormat.Signed(SnapshotModel.SPECTRUM_128K));
 
   @Test
   void eachBlockIsReadAsLibspectrumsOwnTestsReadIt() throws IOException {

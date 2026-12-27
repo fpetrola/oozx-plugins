@@ -17,8 +17,6 @@
 
 package com.fpetrola.oozx.rzx;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotLoader;
-import com.fpetrola.emulation.helpers.snapshots.SpectrumState;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.games.Shelf;
@@ -262,11 +260,7 @@ public class RzxSession {
   /** The recording's starting state, and then the game's own files from where they are. */
   private void loadTheStart() {
     if (withoutItsFiles) {
-      // Read by the machine's own loader only: the formats plugged in (an .szx, for one) are not asked here, since
-      // loading through them tells whoever keeps files beside a snapshot where it came from, which is what this avoids.
-      SpectrumState state = SnapshotLoader.readSnapshot(snapshot.toAbsolutePath().toString());
-      if (state == null) throw new IllegalArgumentException("snapshot not readable without its files: " + snapshot.getFileName());
-      Snapshots.of(speccy).load(state);
+      Snapshots.of(speccy).loadAlone(snapshot.toFile());
       return;
     }
     Snapshots.of(speccy).load(snapshot.toAbsolutePath().toString());

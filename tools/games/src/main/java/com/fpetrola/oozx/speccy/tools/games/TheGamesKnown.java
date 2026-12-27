@@ -30,6 +30,7 @@ import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.WhatGameThisIs;
 import com.fpetrola.oozx.speccy.media.DownloadAndUnzip;
 import com.fpetrola.oozx.speccy.media.LocalGames;
+import dev.crystal.plugins.api.Needs;
 
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -46,7 +47,10 @@ import java.util.Optional;
  * <p>
  * Antes esto vivia en el escritorio, que para mostrar una caratula tenia que hablarle al
  * catalogo de ZXInfo. Un emulador sin este jar ahora no muestra detalles, y lo dice.
+ * <p>
+ * Un snapshot se reconoce por su RAM, que dice su formato: sin formatos quedaria anotado como desconocido.
  */
+@Needs("device-snapshots")
 public class TheGamesKnown implements WhatGameThisIs, WhoTheGameIs {
 
   @Override

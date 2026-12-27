@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.speccy.devices.spec256;
 
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.games.GameData;
 import com.fpetrola.oozx.games.Shelf;
 import com.fpetrola.oozx.games.TheGame;
@@ -239,6 +239,14 @@ public class ColoursOfAGame {
         .stream().toList()).stream().findFirst();
   }
 
+  /** The set chosen before, where it goes on the game: one of its own, the one just picked, or one that fits; or null. */
+  ColoursSet toPutOn(TheGame game, List<ColoursSet> own, ColoursSet picked, ToDoubleFunction<ColoursSet> fit) {
+    return chosenBefore(game).map(before -> own.contains(before) ? own.get(own.indexOf(before)) : before)
+        .filter(chosen -> own.contains(chosen) || chosen.equals(picked)
+            || fits(fit.applyAsDouble(chosen), "The colours of " + chosen.name(), ": they are not put on " + path(game), this::tellOnce))
+        .orElse(null);
+  }
+
   /** Keeps a set as the one chosen for this game, its name being what the set is kept under. */
   public void choose(TheGame game, ColoursSet set) {
     Map<String, byte[]> files = new HashMap<>(set.files());
@@ -272,10 +280,14 @@ public class ColoursOfAGame {
       }
     }
     if (best == null) return null;
-    if (fits >= FITS) return theirs;
-    tellOnce("%s is the same game, but its colours fit only %d%% of this one's memory - another edition, perhaps: %s plays without them"
-        .formatted(best, Math.round(fits * 100), path));
-    return null;
+    return fits(fits, best + " is the same game, but its colours", ": " + path + " plays without them", this::tellOnce) ? theirs : null;
+  }
+
+  /** Whether colours fit that well; where they do not, whose they are and what becomes of them is said. */
+  static boolean fits(double fits, String whose, String then, Consumer<String> tells) {
+    if (fits >= FITS) return true;
+    tells.accept("%s fit only %d%% of this game's memory - another edition, perhaps%s".formatted(whose, Math.round(fits * 100), then));
+    return false;
   }
 
   private Optional<ColoursSet> ofCopy(String copy) {

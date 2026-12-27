@@ -17,10 +17,6 @@
 
 package model.tests.formats;
 
-import com.fpetrola.emulation.helpers.snapshots.AY8912State;
-import com.fpetrola.emulation.helpers.snapshots.MemoryState;
-import com.fpetrola.emulation.helpers.snapshots.SpectrumState;
-import com.fpetrola.emulation.helpers.snapshots.Z80State;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -30,14 +26,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * A snapshot said field by field, one line each: what a golden holds, and what two readers are
  * compared in.
  * <p>
- * The names are the ones the property catalog is going to have - a, bc, iff1, border, port7ffd,
- * page.5 - and not those of the state the readers fill today, so that the goldens written now
- * are still the goldens when the readers are replaced.
+ * The names are a, bc, iff1, border, port7ffd, page.5: those of no reader, so that goldens
+ * written by one hold another.
  */
 final class Fields {
 
@@ -71,68 +68,12 @@ final class Fields {
   private Fields() {
   }
 
-  /**
-   * Everything today's readers leave in the state, including what only they know about. A file can
-   * leave parts of it empty - an SZX made of one block says nothing of the processor - and that is
-   * said as absent, not taken for a crash of the reader.
-   */
-  static Fields of(SpectrumState state) {
-    Fields fields = new Fields();
-    fields.put("machine", state.getSpectrumModel() == null ? "none" : state.getSpectrumModel().name());
-    Z80State z80 = state.getZ80State();
-    if (z80 == null) {
-      fields.put("processor", "absent");
-    } else {
-      processor(fields, z80);
-    }
-    return rest(fields, state);
-  }
-
-  private static void processor(Fields fields, Z80State z80) {
-    fields.put("a", hex8(z80.getRegA())).put("f", hex8(z80.getRegF()))
-        .put("bc", hex16(z80.getRegBC())).put("de", hex16(z80.getRegDE())).put("hl", hex16(z80.getRegHL()))
-        .put("a'", hex8(z80.getRegAx())).put("f'", hex8(z80.getRegFx()))
-        .put("bc'", hex16(z80.getRegBCx())).put("de'", hex16(z80.getRegDEx())).put("hl'", hex16(z80.getRegHLx()))
-        .put("ix", hex16(z80.getRegIX())).put("iy", hex16(z80.getRegIY()))
-        .put("sp", hex16(z80.getRegSP())).put("pc", hex16(z80.getRegPC()))
-        .put("i", hex8(z80.getRegI())).put("r", hex8(z80.getRegR())).put("memptr", hex16(z80.getMemPtr()))
-        .put("iff1", z80.isIFF1()).put("iff2", z80.isIFF2()).put("im", z80.getIM())
-        .put("halted", z80.isHalted()).put("eiPending", z80.isPendingEI()).put("flagQ", z80.isFlagQ());
-  }
-
-  private static Fields rest(Fields fields, SpectrumState state) {
-    fields.put("tstates", state.getTstates()).put("border", state.getBorder())
-        .put("issue2", state.isIssue2()).put("joystick", state.getJoystick() == null ? "none" : state.getJoystick().name())
-        .put("port7ffd", hex8(state.getPort7ffd())).put("port1ffd", hex8(state.getPort1ffd()));
-    AY8912State ay = state.getAY8912State();
-    fields.put("ay", state.isEnabledAY() && ay != null ? "fitted" : "absent")
-        .put("ay.enabled", state.isEnabledAY()).put("ay.on48k", state.isEnabledAYon48k())
-        .put("ay.selected", ay == null ? "absent" : hex8(ay.getAddressLatch()))
-        .put("ay.registers", ay == null || ay.getRegAY() == null ? "absent" : registers(ay.getRegAY()));
-    fields.put("ulaplus.enabled", state.isULAPlusEnabled()).put("ulaplus.active", state.isULAPlusActive())
-        .put("ulaplus.group", hex8(state.getPaletteGroup()))
-        .put("ulaplus.palette", state.getULAPlusPalette() == null ? "absent" : registers(state.getULAPlusPalette()));
-    MemoryState memory = state.getMemoryState();
-    fields.put("multiface", state.isMultiface());
-    fields.put("if1", state.isConnectedIF1()).put("if1.microdrives", state.getNumMicrodrives());
-    fields.put("lec", state.isConnectedLec());
-    if (memory == null) {
-      fields.put("memory", "absent");
-      return fields;
-    }
-    fields.put("multiface.128on48k", memory.isMf128on48k()).put("multiface.paged", memory.isMultifacePaged())
-        .put("multiface.locked", memory.isMultifaceLocked()).put("multiface.ram", pageOf(memory.getMultifaceRam()))
-        .put("if1.paged", memory.isIF1RomPaged())
-        .put("if2.paged", memory.isIF2RomPaged()).put("if2.rom", pageOf(memory.getIF2Rom()))
-        .put("lec.port", hex8(memory.getPortFD()));
-    for (int page = 0; page < 16; page++) {
-      if (memory.getLecPageRam(page) != null) {
-        fields.put("lec.page." + page, pageOf(memory.getLecPageRam(page)));
-      }
-    }
-    for (int page = 0; page < 8; page++) {
-      fields.put("page." + page, pageOf(memory.getPageRam(page)));
-    }
+  /** A machine as {@link MachineDescription} says it, with what it does not have said absent, as libspectrum says it. */
+  static Fields ofMachine(String description) {
+    Fields fields = parse(description);
+    fields.values.putIfAbsent("ay", fields.values.containsKey("ay.registers") ? "fitted" : "absent");
+    Stream.concat(Stream.of("port7ffd", "port1ffd", "ay.selected", "ay.registers"),
+        IntStream.range(0, 8).mapToObj(page -> "page." + page)).forEach(name -> fields.values.putIfAbsent(name, "absent"));
     return fields;
   }
 
@@ -188,20 +129,6 @@ final class Fields {
 
   boolean isRefused() {
     return values.containsKey("refused");
-  }
-
-  /** The parts of the state the reader left empty: "processor", "memory". */
-  List<String> absentParts() {
-    return java.util.stream.Stream.of("processor", "memory").filter(part -> "absent".equals(values.get(part))).toList();
-  }
-
-  /** Why it was refused, or null: "FILE_SIZE_ERROR", or "crashed: ArrayIndexOutOfBoundsException". */
-  String refusal() {
-    return values.get("refused");
-  }
-
-  boolean crashed() {
-    return isRefused() && refusal().startsWith("crashed: ");
   }
 
   /**
@@ -319,7 +246,7 @@ final class Fields {
         || machine.equals("SPECTRUMPLUS3E") || machine.equals("SCORPION"));
   }
 
-  /** libspectrum's machines in the names of MachineTypes. */
+  /** libspectrum's machines in the goldens' names. */
   private static String machineName(int machine) {
     return switch (machine) {
       case Libspectrum.MACHINE_16 -> "SPECTRUM16K";
@@ -343,7 +270,7 @@ final class Fields {
     };
   }
 
-  /** libspectrum's joysticks in the names of today's JoystickModel. */
+  /** libspectrum's joysticks in the goldens' names. */
   private static String joystickName(int joystick) {
     return switch (joystick) {
       case Libspectrum.JOYSTICK_CURSOR -> "CURSOR";

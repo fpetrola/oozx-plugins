@@ -27,7 +27,6 @@ import com.fpetrola.oozx.speccy.modules.sound.Sound;
 import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
 import com.fpetrola.oozx.speccy.peripherals.PeripheralRegistry;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 
@@ -49,8 +48,8 @@ public class Spec16 extends Spec48 {
   }
 
   @Override
-  public MachineTypes snapshotModel() {
-    return MachineTypes.SPECTRUM16K;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.SPECTRUM_16K;
   }
 
   @Override

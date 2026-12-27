@@ -17,9 +17,8 @@
 
 package model.tests.formats;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotException;
 import com.fpetrola.oozx.Speccy;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import dev.plugdesk.app.Plugins;
 import com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice;
 import com.fpetrola.oozx.speccy.modules.sound.SoundCard;
@@ -27,6 +26,7 @@ import com.fpetrola.oozx.speccy.modules.z80.SpectrumZ80Clock;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.stream.IntStream;
@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * What every format that walks the machine owes: a file cut anywhere never makes it fall over. It
  * is read, when what is left is still a file of the format (a .z80 cut between two pages is one
- * with fewer), or refused with a SnapshotException and nothing else - and then the machine is as it
+ * with fewer), or refused with a IOException and nothing else - and then the machine is as it
  * was, because the file is understood whole before the machine is touched. Cut at every byte of the
  * first 128, and then every 997.
  */
@@ -63,7 +63,7 @@ class EveryFormatRefusesACutFileTest {
             try {
               format.read(cut, speccy, note -> { });
               before[0] = MachineDescription.of(speccy);
-            } catch (SnapshotException refused) {
+            } catch (IOException refused) {
               assertEquals(before[0], MachineDescription.of(speccy), "the machine was touched by a file cut at " + length);
             }
           });

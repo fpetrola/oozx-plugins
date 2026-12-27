@@ -17,6 +17,8 @@
 
 package com.fpetrola.oozx.speccy.devices.interface1;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import com.fpetrola.oozx.speccy.ports.Wired;
 import com.fpetrola.oozx.speccy.machine.Roms;
 import com.fpetrola.oozx.speccy.ports.BusAnswer;
@@ -34,6 +36,7 @@ import com.google.inject.Singleton;
 
 import java.io.File;
 import java.io.IOException;
+import com.fpetrola.oozx.speccy.peripherals.HoldsUnsaved;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,7 +47,7 @@ import java.util.List;
  * RS232/ZX-Net bit-serial). Entirely port-driven, with no clock of its own.
  */
 @Singleton
-public class Interface1Peripheral extends PluggablePeripheral {
+public class Interface1Peripheral extends PluggablePeripheral implements HoldsUnsaved {
   private final Roms roms;
 
   public static final int ROM_SIZE = 0x2000;
@@ -287,6 +290,21 @@ public class Interface1Peripheral extends PluggablePeripheral {
 
   public String cartridgeName(int which) {
     return drives[which].filename;
+  }
+
+  public String name(int which) {
+    return drives[which].filename == null ? "blank cartridge" : new File(drives[which].filename).getName();
+  }
+
+  public Map<Object, String> unsaved(int which) {
+    return inserted(which) && drives[which].written ? Map.of(drives[which], "microdrive " + (which + 1) + ": " + name(which)) : Map.of();
+  }
+
+  @Override
+  public Map<Object, String> unsaved() {
+    Map<Object, String> unsaved = new LinkedHashMap<>();
+    for (int which = 0; which < DRIVES; which++) unsaved.putAll(unsaved(which));
+    return unsaved;
   }
 
   public int sectors(int which) {

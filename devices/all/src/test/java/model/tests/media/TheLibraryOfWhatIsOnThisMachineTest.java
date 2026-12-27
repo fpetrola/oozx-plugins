@@ -16,13 +16,14 @@
  */
 package model.tests.media;
 
-import com.fpetrola.emulation.helpers.snapshots.SnapshotFactory;
 import com.fpetrola.oozx.api.GameFingerprint;
 import com.fpetrola.oozx.api.GameLibrary;
 import com.fpetrola.oozx.speccy.media.LocalGames;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -194,6 +195,20 @@ class TheLibraryOfWhatIsOnThisMachineTest {
     GameLibrary reopened = libraryOf();
     reopened.load(directory.resolve("library.json"));
     assertEquals(copy.beside(), reopened.of(directory.resolve("game.z80")).beside());
+  }
+
+  /**
+   * How many pieces each has and their hash, as the reader of before the formats gave them: the catalogue that ships was
+   * made with those, and said otherwise no game on it would be recognised.
+   */
+  @ParameterizedTest
+  @CsvSource({"banks, 36, 666365414", "banks-5-on-top, 36, 666365414", "manicminer, 68, 1044283906",
+      "manicminer-v1, 68, 1044283906", "manicminer-v1-packed, 68, 1044283906", "manicminer-v2, 68, 1044283906",
+      "plus3-1ffd, 36, 666365414", "sixteen, 5, -1791481009", "libspectrum/empty, 0, 0", "libspectrum/plus3, 0, 0"})
+  void theFingerprintOfASnapshotIsTheOneTheCatalogueWasMadeWith(String snapshot, int pieces, int hash) throws IOException {
+    Path file = Path.of("../snapshots/src/test/resources/snapshots", snapshot + ".z80");
+    java.util.Set<Integer> chunks = GameFingerprint.of(com.fpetrola.oozx.speccy.media.SnapshotPayload.of(file.toFile())).chunks();
+    assertEquals(java.util.List.of(pieces, hash), java.util.List.of(chunks.size(), chunks.hashCode()));
   }
 
   @Test

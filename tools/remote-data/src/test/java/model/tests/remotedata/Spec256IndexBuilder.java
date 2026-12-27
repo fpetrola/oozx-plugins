@@ -1,8 +1,8 @@
 package model.tests.remotedata;
 
+import com.fpetrola.oozx.games.Shelf;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fpetrola.oozx.api.GameFingerprint;
-import com.fpetrola.oozx.formats.SnapshotFormat;
 import com.fpetrola.oozx.speccy.media.SnapshotPayload;
 import com.fpetrola.oozx.speccy.tools.remotedata.RemoteRepository;
 import com.fpetrola.oozx.speccy.tools.remotedata.RemoteRepository.Entry;
@@ -45,7 +45,7 @@ public class Spec256IndexBuilder {
       Path gfx = one(folder, "(?i)(?!rom0\\.).*\\.gfx");
       Map<String, Filed> files = gfx == null ? Map.of("ezx", filed(packed)) : beside(folder, gfx);
       List<String> carries = gfx != null ? null
-          : SnapshotFormat.carriedBy(packed.toFile()).keySet().stream().sorted().toList();
+          : Shelf.create().partsOf(packed).keySet().stream().sorted().toList();
       Path snapshot = gfx == null ? packed : one(folder, "(?i)" + Pattern.quote(stem(gfx)) + "\\.sna");
       GameFingerprint.Match match = catalogue.identify(GameFingerprint.of(SnapshotPayload.of(snapshot.toFile())),
           GameFingerprint.of(SnapshotPayload.inSight(snapshot.toFile())));

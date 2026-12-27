@@ -70,7 +70,8 @@ public class IdeBayFrame<P extends Peripheral & Pluggable & IdeInterface> extend
     bays.setOpaque(false);
     for (int i = 0; i < slots.length; i++) {
       int which = i;
-      slots[i] = new MediaSlot(units[i] + " " + slotKind, "floppy.svg", images, file -> insert(which, file), () -> eject(which))
+      slots[i] = new MediaSlot(units[i] + " " + slotKind, "floppy.svg", images, file -> unlessKept(which, () -> insert(which, file)),
+          () -> unlessKept(which, () -> eject(which)))
           .withSave(file -> commit(which, file));
       bays.add(slots[i]);
     }
@@ -156,7 +157,7 @@ public class IdeBayFrame<P extends Peripheral & Pluggable & IdeInterface> extend
     status.setText(plugged.status());
     for (int i = 0; i < slots.length; i++) {
       MassStorage drive = plugged.drive(i);
-      slots[i].show(drive.present() ? new File(drive.filename()).getName() + (drive.dirty() ? " (changed)" : "") : null);
+      slots[i].show(drive.present() ? drive.name() + (drive.dirty() ? " (changed)" : "") : null);
       sizes[i].setText(units[i] + ": " + (drive.present()
           ? drive.sectors() + " sectors, " + drive.sectors() * IdeChannel.SECTOR / 1024 / 1024 + " MB" : "empty"));
     }
@@ -171,5 +172,10 @@ public class IdeBayFrame<P extends Peripheral & Pluggable & IdeInterface> extend
   @Override
   protected String attachTip() {
     return "Clip this onto the machine's window, which is what plugs the " + name + " in";
+  }
+
+  private void unlessKept(int which, Runnable replacing) {
+    P plugged = device();
+    if (plugged == null || Desk.theOne().discards(this, plugged.unsaved(which).values())) replacing.run();
   }
 }

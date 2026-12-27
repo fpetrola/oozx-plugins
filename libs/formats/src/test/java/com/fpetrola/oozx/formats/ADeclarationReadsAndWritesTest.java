@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.formats;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.speccy.parts.Visitable;
 import com.fpetrola.oozx.speccy.parts.PartVisitor;
 import org.junit.jupiter.api.Test;
@@ -86,7 +86,7 @@ class ADeclarationReadsAndWritesTest {
 
   @Test
   void eachFieldIsReadFromItsPlace() {
-    Shape shape = Shape.of(MachineTypes.SPECTRUM48K, HEADER, Pages.of(5, 2, 0));
+    Shape shape = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER, Pages.of(5, 2, 0));
     SnapshotFile file = shape.parse(concat(new byte[]{0x11, 0x34, 0x12, 0x04}, page(5), page(2), page(0)));
     Chip chip = new Chip();
     Ram ram = new Ram();
@@ -100,7 +100,7 @@ class ADeclarationReadsAndWritesTest {
 
   @Test
   void whatIsWrittenIsWhatIsRead() {
-    Shape shape = Shape.of(MachineTypes.SPECTRUM48K, HEADER, Pages.of(5, 2, 0));
+    Shape shape = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER, Pages.of(5, 2, 0));
     Chip chip = new Chip();
     chip.a = 0x22;
     chip.bc = 0xbeef;
@@ -123,7 +123,7 @@ class ADeclarationReadsAndWritesTest {
 
   @Test
   void thePageAtTheTopIsKnownOnlyOnceItsPortIsRead() {
-    Shape shape = Shape.of(MachineTypes.SPECTRUM128K, Pages.of(5, 2), Pages.bankAtTop(TAIL, 0), TAIL, Pages.remaining());
+    Shape shape = Shape.of(SnapshotModel.SPECTRUM_128K, Pages.of(5, 2), Pages.bankAtTop(TAIL, 0), TAIL, Pages.remaining());
     SnapshotFile file = shape.parse(concat(page(5), page(2), page(3), new byte[]{3}, page(0), page(1), page(4), page(6), page(7)));
     for (int bank = 0; bank < 8; bank++) {
       assertArrayEquals(page(bank), file.pageOrZeros(bank), "bank " + bank);
@@ -142,7 +142,7 @@ class ADeclarationReadsAndWritesTest {
   @Test
   void aStretchTheShapeDoesNotHaveIsNotRead() {
     Layout<Chip> inTheTail = Layout.<Chip>of().u8(TAIL, 0, A);
-    SnapshotFile file = Shape.of(MachineTypes.SPECTRUM48K, HEADER).parse(new byte[]{9, 0, 0, 0});
+    SnapshotFile file = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER).parse(new byte[]{9, 0, 0, 0});
     Chip chip = new Chip();
     chip.a = 7;
     inTheTail.read(file, chip);
@@ -156,7 +156,7 @@ class ADeclarationReadsAndWritesTest {
       public void afterParsing(SnapshotFile file) { file.u16(stacked, 0, file.u16(HEADER, 1) + 1); }
       public void beforeAssembling(SnapshotFile file) { file.u16(HEADER, 1, file.u16(stacked, 0) - 1); }
     };
-    Shape shape = Shape.of(MachineTypes.SPECTRUM48K, HEADER, stacked).with(rule);
+    Shape shape = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER, stacked).with(rule);
     SnapshotFile file = shape.parse(new byte[]{0, 0x10, 0, 0});
     assertEquals(0x11, file.u16(stacked, 0));
     assertArrayEquals(new byte[]{0, 0x10, 0, 0}, shape.assemble(file));
@@ -164,7 +164,7 @@ class ADeclarationReadsAndWritesTest {
 
   @Test
   void leftoverBytesAreNoted() {
-    SnapshotFile file = Shape.of(MachineTypes.SPECTRUM48K, HEADER).parse(new byte[]{0, 0, 0, 0, 1, 2});
+    SnapshotFile file = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER).parse(new byte[]{0, 0, 0, 0, 1, 2});
     assertEquals(List.of("skipped: 2 bytes at the end"), file.notes());
   }
 
@@ -173,7 +173,7 @@ class ADeclarationReadsAndWritesTest {
     class Gadget extends com.fpetrola.oozx.speccy.peripherals.AbstractPeripheral {
       Gadget() { super(List.of()); }
     }
-    SnapshotFile out = Shape.of(MachineTypes.SPECTRUM48K, HEADER).empty();
+    SnapshotFile out = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER).empty();
     walk(new ArrayList<>(List.of(new Chip(), new Gadget())), out, false);
     assertEquals(List.of("not carried: Gadget"), out.notes());
   }
@@ -182,7 +182,7 @@ class ADeclarationReadsAndWritesTest {
   void aStretchCutByAVersionHasOnlyThePlacesItReaches() {
     Fixed extended = Fixed.span("extended", 30, 36);
     Layout<Chip> table = Layout.<Chip>of().u8(extended, 32, A).u16(extended, 34, BC);
-    Shape shorter = Shape.of(MachineTypes.SPECTRUM48K, extended.upTo(34));
+    Shape shorter = Shape.of(SnapshotModel.SPECTRUM_48K, extended.upTo(34));
     Chip chip = new Chip();
     chip.bc = 7;
     table.read(shorter.parse(new byte[]{0, 0, 0x42, 0}), chip);
@@ -203,7 +203,7 @@ class ADeclarationReadsAndWritesTest {
       public List<Object> fields() { return List.of(A); }
     };
     Layout<Chip> table = Layout.<Chip>of().encoded(HEADER, 0, 2, split);
-    Shape shape = Shape.of(MachineTypes.SPECTRUM48K, HEADER);
+    Shape shape = Shape.of(SnapshotModel.SPECTRUM_48K, HEADER);
     Chip chip = new Chip();
     table.read(shape.parse(new byte[]{0x7f, 1, 0, 0}), chip);
     assertEquals(0xff, chip.a);

@@ -3,6 +3,10 @@
 
 const HEADERS = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=3600' };
 const MOST = 1000;
+/** What a compact answer leaves out, as only the page of one game shows it. */
+const ONLY_IN_FULL = ['magazineReferences', 'relatedLinks'];
+/** How many each search finds, which costs reading them all; the base only changes by being loaded again. */
+const totals = new Map();
 
 export default {
   async fetch(request, env) {
@@ -23,7 +27,7 @@ export default {
   },
 };
 
-/** The entries with every word asked in a name they went by, narrowed as asked, the best known first. */
+/** The entries with every word asked in a name they went by, narrowed as asked, the best known first: an order the indexes already keep. */
 async function search(db, asked) {
   const words = (asked.get('query') || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
   const size = Math.min(MOST, Math.max(1, Number(asked.get('size')) || 10));
@@ -39,12 +43,21 @@ async function search(db, asked) {
       values.push(column === 'year' ? Number(asked.get(parameter)) : asked.get(parameter));
     }
   }
-  const sql = 'SELECT hit FROM hits' + (where.length ? ' WHERE ' + where.join(' AND ') : '')
-    + ' ORDER BY ' + (words.length ? 'lower(title) LIKE ? DESC, ' : '') + 'votes DESC, title LIMIT ' + size + ' OFFSET ' + from;
+  const among = ' FROM hits' + (where.length ? ' WHERE ' + where.join(' AND ') : ''), narrowed = [...values];
+  const sql = 'SELECT hit' + among + ' ORDER BY ' + (words.length ? 'lower(title) LIKE ? DESC, ' : '') + 'votes DESC, id LIMIT ' + size + ' OFFSET ' + from;
   if (words.length) values.push(words.join(' ') + '%');
   const { results } = await db.prepare(sql).bind(...values).all();
   const hits = results.map((row) => JSON.parse(row.hit));
-  return { took: 0, timed_out: false, hits: { total: { value: hits.length, relation: 'eq' }, hits } };
+  if (asked.get('mode') === 'compact') hits.forEach((hit) => ONLY_IN_FULL.forEach((part) => delete hit._source[part]));
+  const last = hits.length > 0 && hits.length < size;
+  const value = last || !hits.length && !from ? from + hits.length : await total(db, among, narrowed);
+  return { took: 0, timed_out: false, hits: { total: { value, relation: 'eq' }, hits } };
+}
+
+async function total(db, among, values) {
+  const asked = among + JSON.stringify(values);
+  if (!totals.has(asked)) totals.set(asked, (await db.prepare(values.length ? 'SELECT count(*) AS n' + among : 'SELECT n FROM counted').bind(...values).first()).n);
+  return totals.get(asked);
 }
 
 function answer(body, status = 200) {

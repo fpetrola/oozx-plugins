@@ -33,7 +33,6 @@ import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
 import com.fpetrola.oozx.speccy.peripherals.Peripheral;
 import com.fpetrola.oozx.speccy.peripherals.PeripheralRegistry;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 
@@ -127,8 +126,8 @@ public class SpecSe extends Spec128 {
   }
 
   @Override
-  public MachineTypes snapshotModel() {
-    return MachineTypes.SPECTRUMSE;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.SPECTRUM_SE;
   }
 
   @Override

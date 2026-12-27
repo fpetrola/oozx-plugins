@@ -38,7 +38,6 @@ import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
 import com.fpetrola.oozx.speccy.peripherals.*;
 import com.fpetrola.z80.helpers.Helper;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.fasterxml.jackson.annotation.JsonMerge;
 
 @Singleton
@@ -95,8 +94,8 @@ public class SpecPlus3 extends Spec128 implements PagingPlus3 {
     return "+3";
   }
 
-  public MachineTypes snapshotModel() {
-    return MachineTypes.SPECTRUMPLUS3;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.SPECTRUM_PLUS_3;
   }
 
   public int reset() {

@@ -43,7 +43,7 @@ class EveryFixtureLoadsAsTheReferenceReadsItTest {
   void theyPartCompanyOnlyWhereItIsWrittenDown() {
     List<String> found = new ArrayList<>();
     for (Path fixture : Fixtures.all()) {
-      String format = TodaysFormats.extensionOf(fixture);
+      String format = Fixtures.extensionOf(fixture);
       if (!Reference.asks(format)) {
         continue;
       }
@@ -57,23 +57,11 @@ class EveryFixtureLoadsAsTheReferenceReadsItTest {
         }
         continue;
       }
-      Fields machine = Fields.parse(saidAbsent(loaded) + loaded);
+      Fields machine = Fields.ofMachine(loaded);
       machine.carriedBy(format).differencesFrom(reference.carriedBy(format)).stream()
           .filter(difference -> !difference.startsWith("joystick:"))
           .forEach(difference -> found.add(name + ": " + difference));
     }
     Differences.areTheKnownOnes("machine-differences.txt", found);
-  }
-
-  /** What a machine does not have is not a line of its description; libspectrum says it absent. */
-  private static String saidAbsent(String loaded) {
-    StringBuilder absent = new StringBuilder(loaded.contains("ay.registers") ? "ay = fitted\n" : "ay = absent\n");
-    for (String name : List.of("port7ffd", "port1ffd", "ay.selected", "ay.registers")) {
-      if (!loaded.contains(name + " = ")) absent.append(name).append(" = absent\n");
-    }
-    for (int page = 0; page < 8; page++) {
-      if (!loaded.contains("page." + page + " = ")) absent.append("page.").append(page).append(" = absent\n");
-    }
-    return absent.toString();
   }
 }

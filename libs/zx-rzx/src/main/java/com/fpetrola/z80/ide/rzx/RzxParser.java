@@ -248,10 +248,6 @@ public class RzxParser {
     }
   }
 
-  // The embedded snapshot is parsed here as a SnapshotBlock, but converting it into jspeccy's
-  // SpectrumState is not this class's job: that lives in RzxSnapshots on the translator side,
-  // its only consumer. That conversion used to be the one thing tying the RZX reader to sync.
-
   public RzxFile parseFile(String name) {
     try {
       // Read fully into memory rather than streamed: the reader must know where the input

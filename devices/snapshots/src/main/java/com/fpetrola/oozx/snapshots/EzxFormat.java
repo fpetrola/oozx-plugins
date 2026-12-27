@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.snapshots;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.formats.Bindings;
 import com.fpetrola.oozx.formats.Bytes;
 import com.fpetrola.oozx.formats.Cursor;
@@ -29,7 +29,7 @@ import com.fpetrola.oozx.formats.Pages;
 import com.fpetrola.oozx.formats.Refused;
 import com.fpetrola.oozx.formats.Shape;
 import com.fpetrola.oozx.formats.SnapshotFile;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.speccy.machine.Paging128;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
 import com.fpetrola.oozx.speccy.modules.display.Border;
@@ -96,11 +96,11 @@ public final class EzxFormat extends DeclaredFormat implements SnapshotFormat {
       for (int bank = 0; bank < 8; bank++)
         regions.add(bank == 5 || bank == 2 ? Pages.of(bank) : bank == top ? Pages.of(0) : Fixed.of("bank " + bank, BANK));
       regions.add(STATE);
-      FORTY_EIGHT[top] = Shape.of(MachineTypes.SPECTRUM48K, regions.toArray(com.fpetrola.oozx.formats.Region[]::new));
+      FORTY_EIGHT[top] = Shape.of(SnapshotModel.SPECTRUM_48K, regions.toArray(com.fpetrola.oozx.formats.Region[]::new));
     }
   }
 
-  static final Shape ONE_TWENTY_EIGHT = Shape.of(MachineTypes.SPECTRUM128K, ROMS, Pages.of(0, 1, 2, 3, 4, 5, 6, 7), STATE);
+  static final Shape ONE_TWENTY_EIGHT = Shape.of(SnapshotModel.SPECTRUM_128K, ROMS, Pages.of(0, 1, 2, 3, 4, 5, 6, 7), STATE);
 
   @Override
   protected byte[] unwrapped(byte[] file) {

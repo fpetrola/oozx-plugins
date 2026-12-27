@@ -18,22 +18,12 @@
 package com.fpetrola.oozx.speccy.devices.ay;
 
 import com.fpetrola.oozx.speccy.peripherals.Peripheral;
-import com.fpetrola.z80.cpu.Z80Clock;
 import com.google.inject.AbstractModule;
-import com.google.inject.Provides;
-import com.google.inject.Singleton;
-import com.google.inject.multibindings.Multibinder;
 import com.fpetrola.oozx.Extension;
 
 /** The sound chip a machine has, the one a +3 wires differently, and the box for a machine with none. */
 @dev.crystal.plugins.api.Offers(value = "Inside the machine/AY sound chip", description = "The three-voice sound chip of the 128 and later, for every machine and box that has one", icon = "wave-sine")
 public class AyDevices extends AbstractModule implements Extension {
-  protected void configure() {
-    Multibinder.newSetBinder(binder(),
-        com.fpetrola.oozx.speccy.modules.snapshot.RestoredFromASnapshot.class)
-        .addBinding().to(AyFromASnapshot.class);
-  }
-
   @Override
   public java.util.List<Class<? extends Peripheral>> devices() {
     return java.util.List.of(AyPeripheral.class, AyPlus3Peripheral.class, AyTimexPeripheral.class);

@@ -46,7 +46,7 @@ final class Fixtures {
   static List<Path> all() {
     try (Stream<Path> files = Files.walk(HERE)) {
       return files.filter(Files::isRegularFile)
-          .filter(file -> Reference.TYPES.containsKey(TodaysFormats.extensionOf(file)))
+          .filter(file -> Reference.TYPES.containsKey(extensionOf(file)))
           .sorted()
           .toList();
     } catch (IOException cannotList) {
@@ -54,9 +54,9 @@ final class Fixtures {
     }
   }
 
-  /** The fixtures an old reader still reads: the net of step 0 holds only those; the machine net holds them all. */
-  static List<Path> ofTodaysFormats() {
-    return all().stream().filter(fixture -> TodaysFormats.has(TodaysFormats.extensionOf(fixture))).toList();
+  static String extensionOf(Path file) {
+    String name = file.getFileName().toString();
+    return name.substring(name.lastIndexOf('.') + 1).toLowerCase();
   }
 
   static String nameOf(Path fixture) {

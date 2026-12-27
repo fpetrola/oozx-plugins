@@ -106,7 +106,7 @@ class WhatAnEntryOffersToDownloadTest {
 
   @Test
   void onlyAnEntryWithSomethingWithheldCostsASecondCall() {
-    // The whole entry is a call to somebody else's server, and a search is 150 hits: asking for
+    // The whole entry is a call to somebody else's server, and a search is 60 hits: asking for
     // every one of them would trade a search for two and a half minutes of them. Both of these
     // answer from what the search already returned, without reaching for the network.
     GameEntry served = entry(List.of(), "/zxdb/sinclair/entries/0002259/HeadOverHeels.tzx.zip");

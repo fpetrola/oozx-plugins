@@ -183,7 +183,7 @@ public class CassetteFrame extends MachineFrame implements Opens {
       // start, which is what clicking a game in the game browser does. This window is clipped
       // onto that machine as it comes up, so it goes on showing the load.
       setTitle(title("Opening an emulator..."));
-      Desk.theOne().openMachineFor(tapeFile, this);
+      desk().openMachineFor(tapeFile, this);
       return;
     }
 

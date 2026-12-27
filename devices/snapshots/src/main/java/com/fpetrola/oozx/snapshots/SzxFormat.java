@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.snapshots;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
+import com.fpetrola.oozx.speccy.machine.SnapshotModel;
 import com.fpetrola.oozx.formats.Bindings;
 import com.fpetrola.oozx.formats.Bytes;
 import com.fpetrola.oozx.formats.Codes;
@@ -29,7 +29,7 @@ import com.fpetrola.oozx.formats.Refused;
 import com.fpetrola.oozx.formats.Rule;
 import com.fpetrola.oozx.formats.Shape;
 import com.fpetrola.oozx.formats.SnapshotFile;
-import com.fpetrola.oozx.formats.SnapshotFormat;
+import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
 import com.fpetrola.oozx.speccy.machine.Paging128;
 import com.fpetrola.oozx.speccy.machine.PagingPlus3;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
@@ -59,13 +59,13 @@ public final class SzxFormat extends DeclaredFormat implements SnapshotFormat {
   static final Fixed SPCR = Fixed.of("SPCR", 8);
   static final Fixed KEYB = Fixed.of("KEYB", 5);
 
-  static final Codes<MachineTypes> MACHINES = Codes.<MachineTypes>of("machine")
-      .is(0, MachineTypes.SPECTRUM16K).is(1, MachineTypes.SPECTRUM48K).is(2, MachineTypes.SPECTRUM128K)
-      .is(3, MachineTypes.SPECTRUMPLUS2).is(4, MachineTypes.SPECTRUMPLUS2A).is(5, MachineTypes.SPECTRUMPLUS3)
-      .is(6, MachineTypes.SPECTRUMPLUS3E).is(7, MachineTypes.PENTAGON128).is(8, MachineTypes.TC2048)
-      .is(9, MachineTypes.TC2068).is(10, MachineTypes.SCORPION).is(11, MachineTypes.SPECTRUMSE)
-      .is(12, MachineTypes.TS2068).is(13, MachineTypes.PENTAGON512).is(14, MachineTypes.PENTAGON1024)
-      .is(15, MachineTypes.SPECTRUM48KNTSC).is(16, MachineTypes.SPECTRUM128KE);
+  static final Codes<SnapshotModel> MACHINES = Codes.<SnapshotModel>of("machine")
+      .is(0, SnapshotModel.SPECTRUM_16K).is(1, SnapshotModel.SPECTRUM_48K).is(2, SnapshotModel.SPECTRUM_128K)
+      .is(3, SnapshotModel.SPECTRUM_PLUS_2).is(4, SnapshotModel.SPECTRUM_PLUS_2A).is(5, SnapshotModel.SPECTRUM_PLUS_3)
+      .is(6, SnapshotModel.SPECTRUM_PLUS_3E).is(7, SnapshotModel.PENTAGON_128).is(8, SnapshotModel.TC_2048)
+      .is(9, SnapshotModel.TC_2068).is(10, SnapshotModel.SCORPION).is(11, SnapshotModel.SPECTRUM_SE)
+      .is(12, SnapshotModel.TS_2068).is(13, SnapshotModel.PENTAGON_512).is(14, SnapshotModel.PENTAGON_1024)
+      .is(15, SnapshotModel.SPECTRUM_48K_NTSC).is(16, SnapshotModel.SPECTRUM_128KE);
 
   /** Without a Z80R the processor is left as libspectrum leaves it (decision 8); a Z80R says the rest over it. */
   static final Layout<Cpu> CPU = Layout.<Cpu>of()
@@ -115,7 +115,7 @@ public final class SzxFormat extends DeclaredFormat implements SnapshotFormat {
     return shapeOf(machine.nearestModel());
   }
 
-  private Shape shapeOf(MachineTypes machine) {
+  private Shape shapeOf(SnapshotModel machine) {
     List<Fixed> blocks = Stream.concat(Stream.of(Z80R, SPCR, KEYB), mappings().stream().flatMap(mapping -> mapping.blocks().stream())).toList();
     return Shape.of(machine, HEADER, new SzxBlocks(blocks)).with(new Signed(machine));
   }
@@ -126,7 +126,7 @@ public final class SzxFormat extends DeclaredFormat implements SnapshotFormat {
   }
 
   /** The header: ZXST, version 1.4, the machine, and no flags. */
-  record Signed(MachineTypes machine) implements Rule {
+  record Signed(SnapshotModel machine) implements Rule {
     public void afterParsing(SnapshotFile file) {
     }
 

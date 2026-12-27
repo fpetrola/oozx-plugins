@@ -29,7 +29,6 @@ import com.fpetrola.oozx.speccy.modules.display.Display;
 import com.fpetrola.oozx.speccy.modules.scheduler.Scheduler;
 import com.fpetrola.oozx.speccy.modules.timer.Timer;
 import com.fpetrola.oozx.speccy.modules.z80.Cpu;
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 
 @Singleton
 @dev.crystal.plugins.api.Offers(value = "Machines/Amstrad Spectrum +3e", description = "The +3 with ROMs rewritten for hard disks and memory cards", icon = "device-desktop")
@@ -44,8 +43,8 @@ public class SpecPlus3E extends SpecPlus3 {
   }
 
   /** A +3 snapshot loads into the +3: only an SZX can say +3e. */
-  public MachineTypes snapshotModel() {
-    return MachineTypes.SPECTRUMPLUS3E;
+  public SnapshotModel snapshotModel() {
+    return SnapshotModel.SPECTRUM_PLUS_3E;
   }
 
   public int reset() {

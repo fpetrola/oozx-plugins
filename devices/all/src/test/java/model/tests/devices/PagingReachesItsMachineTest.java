@@ -17,20 +17,18 @@
 
 package model.tests.devices;
 
-import com.fpetrola.emulation.helpers.machine.MachineTypes;
 import com.fpetrola.oozx.speccy.machine.SpecPlus2;
 import com.fpetrola.oozx.speccy.machine.Spec128;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
-import com.fpetrola.emulation.helpers.snapshots.MemoryState;
-import com.fpetrola.emulation.helpers.snapshots.SpectrumState;
-import com.fpetrola.emulation.helpers.snapshots.Z80State;
 import com.fpetrola.oozx.Speccy;
 import com.fpetrola.oozx.speccy.modules.z80.SpectrumZ80Clock;
 import com.fpetrola.oozx.speccy.machine.Spectrum;
 import com.fpetrola.oozx.speccy.modules.sound.SoundCard;
 import com.fpetrola.oozx.speccy.modules.sound.SilentSoundDevice;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -144,16 +142,15 @@ class PagingReachesItsMachineTest {
    * ignored, paging in the wrong ROM (syntax checker instead of 48K BASIC) and corrupting text.
    */
   @Test
-  void aSnapshotLockedIntoFortyEightModeComesBackWithThatRom() {
+  void aSnapshotLockedIntoFortyEightModeComesBackWithThatRom(@TempDir Path folder) {
     Speccy speccy = speccy();
-    SpectrumState state = new SpectrumState();
-    state.setSpectrumModel(MachineTypes.SPECTRUMPLUS2A);
-    state.setZ80State(new Z80State());
-    state.setMemoryState(new MemoryState());
-    state.setPort7ffd(0x30);
-    state.setPort1ffd(0x04);
-
-    Snapshots.of(speccy).load(state);
+    model.harness.MachineTest.select(speccy, speccy.machine.model(com.fpetrola.oozx.speccy.machine.SpecPlus2A.class));
+    speccy.ports.write(0x1ffd, (byte) 0x04);
+    speccy.ports.write(0x7ffd, (byte) 0x30);
+    String file = folder.resolve("locked.z80").toString();
+    Snapshots.of(speccy).save(file);
+    speccy.machine.reset(true);
+    Snapshots.of(speccy).load(file);
 
     byte[] glyphOfA = new byte[8];
     for (int i = 0; i < 8; i++) glyphOfA[i] = (byte) speccy.memory.peek(0x3E08 + i);
