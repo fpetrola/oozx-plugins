@@ -196,6 +196,15 @@ public final class PlayerByTrial {
     return withTheYOf(answer, CellTrials.of(recording, RecordingStart.of(recording), frames, cells, new int[0], MOMENTS, records, goOn, what -> doing.accept("the Y of its record, " + what)), likely);
   }
 
+  /** Whether the record is seen to be the player: its byte x, changed wherever the record is, takes across what the keys move. */
+  public static boolean isThePlayer(int x, int[] cells, RecordCells records, RzxFile recording, int frames, BooleanSupplier goOn, Consumer<String> doing) {
+    return passes(x, CellTrials.of(recording, RecordingStart.of(recording), frames, cells, new int[0], MOMENTS, records, goOn, what -> doing.accept("its record, " + what)));
+  }
+
+  static boolean passes(int x, CellTrials.Pass record) {
+    return record.cells().stream().anyMatch(cell -> cell.cell() == x && cell.role() == CellTrials.Role.X && PlayerChoice.passesAsX(cell));
+  }
+
   /** A Y there was is changed only for one that passes; with none, the likely one is told though it was not seen, unless what was seen is that it is no Y. */
   static Answer withTheYOf(Answer answer, CellTrials.Pass record, OptionalInt likely) {
     Map<Integer, CellTrials.Tried> tried = new TreeMap<>();

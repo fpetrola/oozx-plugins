@@ -60,6 +60,14 @@ final class PlacesInOrder {
     return ranked(copiesAsOne(followingRecords ? places.followingRecords(found) : found));
   }
 
+  /** The bytes of the records of the table there is that move as a person, more so than its cells or not. */
+  static List<HumanPlace.InRecord> records(Timeline timeline) {
+    PlacesInOrder places = new PlacesInOrder(timeline);
+    SwappedTable table = SwappedTable.in(timeline, cell -> places.cells[cell]);
+    return table == null ? List.of() : found(table, FollowedRecords.of(table, timeline, cell -> places.cells[cell])).stream()
+        .filter(each -> each.score() > HumanPlace.HUMAN).map(each -> (HumanPlace.InRecord) each.where()).toList();
+  }
+
   private List<Found> inCells() {
     List<Found> found = new ArrayList<>();
     for (int cell = Screen.END; cell < cells.length; cell++)

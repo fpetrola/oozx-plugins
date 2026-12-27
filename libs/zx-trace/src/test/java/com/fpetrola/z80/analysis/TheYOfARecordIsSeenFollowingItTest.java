@@ -31,7 +31,9 @@ import java.util.OptionalInt;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** An X that is a byte of a record gets its Y from the same record, by what changing those bytes did wherever it was. */
 class TheYOfARecordIsSeenFollowingItTest {
@@ -74,6 +76,15 @@ class TheYOfARecordIsSeenFollowingItTest {
     Answer weak = new Answer(OptionalInt.of(X), OptionalInt.of(Y), DrawnAt.UNKNOWN, DrawnAt.UNKNOWN, 1, "", List.of(X), Set.of(Doubt.PUT_BACK), Way.USUAL);
     assertSame(weak, PlayerByTrial.withTheYOf(weak, pass(x(1), copy()), OptionalInt.of(COPY)));
     assertEquals(Set.of(), PlayerByTrial.withTheYOf(weak, pass(x(1), new Tried(Y, Role.Y, 8, 1, .98, 54, .67, 11, 24)), OptionalInt.empty()).doubts());
+  }
+
+  @Test
+  void aRecordIsThePlayerOnlyWhenItsXPasses() {
+    assertTrue(PlayerByTrial.passes(X, pass(copy(), x(1))));
+    assertFalse(PlayerByTrial.passes(X, pass(copy(), x(.6))), "he is it part of the time: it is what a row of the table is");
+    assertFalse(PlayerByTrial.passes(X, pass(new Tried(X, Role.COPY, 8, 0, -1, 0, 0, 19, 24))));
+    assertFalse(PlayerByTrial.passes(X, pass(new Tried(X, Role.X, 8, 1, 1, 16, .67, 19, 24))), "too little seen");
+    assertFalse(PlayerByTrial.passes(X, pass(copy())), "not tried");
   }
 
   private static Tried x(double player) {

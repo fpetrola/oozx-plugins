@@ -118,6 +118,14 @@ public final class HumanMoves implements Technique {
   }
 
   /**
+   * The bytes that move as a person of the records of the table found, though some cell of it moves more so and {@link #places}
+   * tells the cells: whether the record is a thing of the game is not known by this. None without a timeline or a table.
+   */
+  public static List<HumanPlace.InRecord> records(Timeline timeline) {
+    return timeline == null ? List.of() : PlacesInOrder.records(timeline);
+  }
+
+  /**
    * The cells alone, those of the tables whose records change rows as they are, with how little their moves can be foretold, the
    * least first. Copies of one another are told as one is. None without a timeline.
    */

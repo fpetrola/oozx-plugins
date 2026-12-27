@@ -33,7 +33,7 @@ import java.util.stream.IntStream;
 final class CellsFollowed {
   /** cells around the record's that are to hold one value too: those beside a cell are looked at when it is read as a place. */
   private static final int AROUND = 8;
-  /** of the ticks in which two records are both found, those in which they have to be the same place to be one. */
+  /** of the ticks in which two records are both found, those in which they have to be the same place to be one; and a record in one row so much of the time is in it always. */
   private static final double SAME = 0.9;
   private final Timeline timeline;
   /** the record followed, null with none, and the number of each byte of it. */
@@ -127,6 +127,16 @@ final class CellsFollowed {
   static int ticksIn(Timeline played, Labelled record, int cell) {
     int its = cell - record.offsetOf(cell);
     return (int) Arrays.stream(rows(played, record)).filter(row -> row == its).count();
+  }
+
+  /**
+   * Whether the record was also, for a while, in other rows than that of the cell. If not there is nothing to follow: the cell
+   * tells the same, and goes on telling it while the label is nowhere, as in a table that is none -Dan Dare's-.
+   */
+  static boolean leavesTheRowOf(Timeline played, Labelled record, int cell) {
+    int its = cell - record.offsetOf(cell), rows[] = rows(played, record);
+    long found = Arrays.stream(rows).filter(row -> row >= 0).count(), elsewhere = Arrays.stream(rows).filter(row -> row >= 0 && row != its).count();
+    return elsewhere > (1 - SAME) * found;
   }
 
   /** Whether both were nearly always the same place, though the table is said to begin elsewhere or the label to be another byte. */

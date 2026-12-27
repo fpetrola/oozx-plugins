@@ -36,6 +36,7 @@ import com.fpetrola.z80.method.techniques.HumanPlace.InRecord;
 import com.fpetrola.z80.method.techniques.MovedByKeys;
 import com.fpetrola.z80.method.techniques.PlayerByKeys;
 
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -43,9 +44,11 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -114,6 +117,9 @@ final class KeysFollowed {
   private volatile DrawnAt across = DrawnAt.UNKNOWN, down = DrawnAt.UNKNOWN;
   private volatile PlaceInAMap place;
   private final RecordCells records = new RecordCells();
+  /** those a cell found turned out to be of, by the screen; and how many of those in one row are tried. */
+  private final List<Labelled> seen = new CopyOnWriteArrayList<>();
+  private static final int TRIED = 3;
   /** held while what was said is taken or told in another way. */
   private final Object saying = new Object();
   /** the frames there were when the tables of the game were last looked at, and whether it is being done. */
@@ -303,6 +309,50 @@ final class KeysFollowed {
     return now != null && !RecordCells.isOne(now.x()) && !inAMapOfItsOwn();
   }
 
+  /** Whether the record, told by its byte x and all that are to be tried, is seen on the screen to be the player. */
+  interface Seen {
+    boolean isThePlayer(int x, int[] cells);
+  }
+
+  /** Looks whether an X found, a cell, is of a record that {@link HumanMoves#places} leaves out: one seen to be the player is as good as those it tells. */
+  void lookForItsRecord(PlayerByTrial.Answer answer, Seen onTheScreen) {
+    if (answer.x().isEmpty() || RecordCells.isOne(answer.x().getAsInt()) || answer.doubts().contains(PlayerByTrial.Doubt.OWN_MAP)) return;
+    int x = answer.x().getAsInt();
+    synchronized (seen) {
+      try {
+        Timeline game = played.get();
+        List<InRecord> all = HumanMoves.records(game);
+        // the row was several things', and the player need not be the one that was there the most
+        List<Labelled> there = all.stream().filter(its -> isIn(LeastForetold.labelled(its), its.offset(), x)).map(LeastForetold::labelled).distinct()
+            .filter(record -> CellsFollowed.ticksIn(game, record, x) > 0 && CellsFollowed.leavesTheRowOf(game, record, x)).sorted(Comparator.comparingInt(record -> -CellsFollowed.ticksIn(game, record, x))).limit(TRIED).toList();
+        if (there.stream().anyMatch(record -> isSeen(game, record))) return;
+        for (Labelled record : there) {
+          int its = records.cellOf(record, record.offsetOf(x));
+          if (onTheScreen.isThePlayer(its, bytesOf(record, its, all))) {
+            seen.add(record);
+            return;
+          }
+        }
+      } catch (CancellationException | OutOfMemoryError tooLong) {
+        // not seen this time
+      }
+    }
+  }
+
+  private static boolean isIn(Labelled record, int offset, int cell) {
+    return record.goesOver(cell) && record.offsetOf(cell) == offset;
+  }
+
+  private boolean isSeen(Timeline game, Labelled record) {
+    return seen.stream().anyMatch(one -> one.equals(record) || CellsFollowed.isTheSame(game, one, record));
+  }
+
+  /** That one first, and what else of its record moves as a person or as the other coordinate. */
+  private int[] bytesOf(Labelled record, int first, List<InRecord> all) {
+    return IntStream.concat(IntStream.of(first), all.stream().filter(its -> LeastForetold.labelled(its).equals(record)).flatMapToInt(its -> its.y() < 0 ? IntStream.of(its.offset()) : IntStream.of(its.offset(), its.y()))
+        .map(offset -> records.cellOf(record, offset))).distinct().toArray();
+  }
+
   /** Whether the player, a cell till now, turns out to be a record that was there. */
   boolean toldByItsRecord() {
     tablesLookedAt = framesPlayed();
@@ -368,13 +418,17 @@ final class KeysFollowed {
         chosenAt = frames;
         Supplier<PlayerByTrial.Found> byTheKeys = () -> PlayerByTrial.of(recording, followed, () -> HumanMoves.cells(played.get()), this::goesOn, what -> doing = what);
         if (unpredictableFirst(lookedAt))
-          QuickAndSure.search(goOn -> byItsMoves(recording, goOn), byTheKeys, first -> {
+          QuickAndSure.search(goOn -> {
+            PlayerByTrial.Found first = byItsMoves(recording, goOn);
+            if (first != null) lookForItsRecord(first.answer(), onTheScreen(() -> goOn.getAsBoolean() && goesOn()));
+            return first;
+          }, byTheKeys, first -> {
             found(first, followed);
             over.run();
-          }, found -> found(found, followed));
+          }, this::foundByTheKeys);
         else
-          found(byTheKeys.get(), followed);
-        lookForTheYOfItsRecord(recording);
+          foundByTheKeys(byTheKeys.get());
+        lookForTheYOfItsRecord();
       } else
         answered(in(new KeyTrace(recording, this::goesOn)));
       failed = "";
@@ -387,6 +441,27 @@ final class KeysFollowed {
     } finally {
       doing = "";
     }
+  }
+
+  /** Through how many frames a record is followed on the screen: as many as were played by now, the most there are to look at. */
+  static int toSeeARecordIn(int played, int followed) {
+    return Math.max(followed, Math.min(played, MOST));
+  }
+
+  private void foundByTheKeys(PlayerByTrial.Found found) {
+    lookForItsRecord(found.answer(), onTheScreen(this::goesOn));
+    found(found, followed);
+  }
+
+  private Seen onTheScreen(BooleanSupplier goOn) {
+    return (x, cells) -> {
+      RzxFile recording = recorder.recordedSoFar();
+      return PlayerByTrial.isThePlayer(x, cells, records, recording, framesToSeeARecordIn(recording), goOn, what -> doing = what);
+    };
+  }
+
+  private int framesToSeeARecordIn(RzxFile recording) {
+    return toSeeARecordIn(recording.getInputRecordingBlock().frames.size(), followed);
   }
 
   /** Only in the first search: those after follow the keys, and say the same or something else. */
@@ -407,16 +482,17 @@ final class KeysFollowed {
   }
 
   /** The X found alone, or with a Y in doubt, by the row its record was in: its Y may be seen following the record. */
-  private void lookForTheYOfItsRecord(RzxFile recording) {
+  private void lookForTheYOfItsRecord() {
     Player now = player;
     if (now == null || !RecordCells.isOne(now.x()) || now.y().isPresent() && !isWeak(doubts)) return;
     try {
       Labelled record = records.record(now.x());
       List<InRecord> its = recordsIn(played.get()).stream().filter(each -> LeastForetold.labelled(each).equals(record)).toList();
       OptionalInt likely = its.stream().filter(each -> each.y() >= 0).mapToInt(each -> records.cellOf(record, each.y())).findFirst();
-      int[] cells = IntStream.concat(IntStream.of(now.x()), IntStream.concat(likely.stream(), its.stream().mapToInt(each -> records.cellOf(record, each.offset())))).distinct().toArray();
+      int[] cells = bytesOf(record, now.x(), its);
+      RzxFile recording = recorder.recordedSoFar();
       PlayerByTrial.Answer was = new PlayerByTrial.Answer(OptionalInt.of(now.x()), now.y(), across, down, 0, "", passed, doubts, way);
-      withItsY(now, was, PlayerByTrial.withTheYOfItsRecord(was, cells, likely, records, recording, followed, this::goesOn, what -> doing = what), followed);
+      withItsY(now, was, PlayerByTrial.withTheYOfItsRecord(was, cells, likely, records, recording, framesToSeeARecordIn(recording), this::goesOn, what -> doing = what), followed);
     } catch (CancellationException | OutOfMemoryError tooLong) {
       // what was found stays as it is
     }
@@ -513,8 +589,16 @@ final class KeysFollowed {
     answered(found);
   }
 
-  /** The records of the tables there are that go from row to row and move as a person does, by the game played so far. */
-  private static List<InRecord> recordsIn(Timeline game) {
+  /** The records that go from row to row and move as a person does, by the game played so far: those the order tells, or else those seen to be the player. */
+  private List<InRecord> recordsIn(Timeline game) {
+    List<InRecord> told = toldInOrder(game);
+    if (!told.isEmpty() || seen.isEmpty()) return told;
+    List<InRecord> all = HumanMoves.records(game);
+    Set<Labelled> his = all.stream().map(LeastForetold::labelled).distinct().filter(record -> isSeen(game, record)).collect(Collectors.toSet());
+    return all.stream().filter(its -> his.contains(LeastForetold.labelled(its))).toList();
+  }
+
+  private static List<InRecord> toldInOrder(Timeline game) {
     return HumanMoves.places(game).stream().filter(HumanPlace::human).map(HumanPlace::where).filter(InRecord.class::isInstance).map(InRecord.class::cast).toList();
   }
 
@@ -571,13 +655,14 @@ final class KeysFollowed {
     return record.goesOver(cell) ? records.cellOf(record, record.offsetOf(cell)) : cell;
   }
 
-  /** The one that was the most in the row of that X; null when there is none. */
-  private static Labelled recordOf(int x, Timeline game, List<InRecord> now) {
+  /** The one seen to be the player, or else that was the most in the row of that X; null when there is none. */
+  private Labelled recordOf(int x, Timeline game, List<InRecord> now) {
     Labelled best = null;
     int most = 0;
     for (InRecord its : now) {
       Labelled record = LeastForetold.labelled(its);
-      if (record.goesOver(x) && record.offsetOf(x) == its.offset()) {
+      if (isIn(record, its.offset(), x)) {
+        if (isSeen(game, record)) return record;
         int there = CellsFollowed.ticksIn(game, record, x);
         if (there > most) {
           best = record;
