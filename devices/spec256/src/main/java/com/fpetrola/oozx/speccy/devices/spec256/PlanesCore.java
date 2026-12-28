@@ -39,9 +39,10 @@ abstract class PlanesCore implements Followers {
 
   private final State machine;
   private final Planes planes;
-  private final Alignment alignment;
+  /** Says where a pointer taken from a register goes: the machine's address or each plane's. */
+  final Alignment alignment;
   private final Memory memory;
-  private final Register pc, sp, f, bc, de, hl, ix, iy, i, r;
+  private final Register pc, sp, f, fx, bc, de, hl, ix, iy, i, r;
   /** The addresses of the planes where they differ, a byte of each half for each. */
   private long apartHigh, apartLow;
 
@@ -53,6 +54,7 @@ abstract class PlanesCore implements Followers {
     pc = machine.getPc();
     sp = machine.getRegisterSP();
     f = machine.getRegister(RegisterName.F);
+    fx = machine.getRegister(RegisterName.Fx);
     bc = machine.getRegister(RegisterName.BC);
     de = machine.getRegister(RegisterName.DE);
     hl = machine.getRegister(RegisterName.HL);
@@ -119,27 +121,20 @@ abstract class PlanesCore implements Followers {
     return sp.read();
   }
 
-  final boolean machineFlag(int flag) {
-    return (f.read() & flag) != 0;
-  }
-
   final int machineF() {
     return f.read();
   }
 
-  /** F as each plane has it: the machine's but the carry. */
-  final long flags() {
-    return inEveryPlane(f.read() & ~1) | carry;
+  final int machineFx() {
+    return fx.read();
   }
 
-  final long interrupt() {
-    return inEveryPlane(i.read());
+  final int i() {
+    return i.read();
   }
 
-  /** R as LD A,R finds it: the machine's before, counted on by the two opcode bytes. */
-  final long refreshed() {
-    int before = r.read();
-    return inEveryPlane(before & 0x80 | before + 2 & 0x7f);
+  final int r() {
+    return r.read();
   }
 
   /** The one address all eight go to, or -1 where each has its own. */
@@ -150,34 +145,20 @@ abstract class PlanesCore implements Followers {
     return -1;
   }
 
-  /** Where a pointer taken from a register goes, which {@link Alignment} says: the machine's address or each plane's. */
-  final int walking(long high, long low, int machines) {
-    if (high == inEveryPlane(machines >> 8) && low == inEveryPlane(machines)) return machines;
-    return alignment.takesTheMachines(machines) ? machines : at(high, low);
-  }
-
-  /** An address with the displacement of an indexed instruction, which each plane reads for itself. */
-  final int displaced(int address, long by) {
-    if (address >= 0 && by == inEveryPlane((int) by)) return address + (byte) by & 0xffff;
-    long high = address >= 0 ? inEveryPlane(address >> 8) : apartHigh, low = address >= 0 ? inEveryPlane(address) : apartLow;
-    long moved = add(low, by, 0);
-    return at(add(high, whole(top(by)), carries(low, by, moved)), moved);
-  }
-
-  final long read(int address) {
+  private long read(int address) {
     return planes.read(address & 0xffff, memory);
   }
 
-  final long load(int address, int offset) {
-    if (address >= 0) return read(address + offset);
+  final long load(int address) {
+    if (address >= 0) return read(address);
     long value = 0;
-    for (int shift = 0; shift < 64; shift += 8) value |= read(addressOf(shift) + offset) & 0xffL << shift;
+    for (int shift = 0; shift < 64; shift += 8) value |= read(addressOf(shift)) & 0xffL << shift;
     return value;
   }
 
-  final void store(int address, int offset, long value, long mask) {
-    if (address >= 0) write(address + offset & 0xffff, value, mask);
-    else for (int shift = 0; shift < 64; shift += 8) write(addressOf(shift) + offset & 0xffff, value, mask & 0xffL << shift);
+  final void store(int address, long value, long mask) {
+    if (address >= 0) write(address & 0xffff, value, mask);
+    else for (int shift = 0; shift < 64; shift += 8) write(addressOf(shift), value, mask & 0xffL << shift);
   }
 
   private int addressOf(int shift) {
@@ -188,17 +169,17 @@ abstract class PlanesCore implements Followers {
     if (planes.write(address, value, mask)) stored(address, value, mask);
   }
 
-  final void push(long high, long low, long mask) {
+  private void push(long high, long low, long mask) {
     int top = sp.read() - 2 & 0xffff;
-    store(top, 1, high, mask);
-    store(top, 0, low, mask);
+    store(top + 1, high, mask);
+    store(top, low, mask);
   }
 
   /** A plane's register: its own bytes, a pair from its two halves, and whatever it has none of from the machine. */
   public final int register(int plane, RegisterName name) {
     return switch (name) {
       case A -> byteOf(a, plane);
-      case F -> byteOf(flags(), plane);
+      case F -> byteOf(inEveryPlane(machineF() & ~1) | carry, plane);
       case B -> byteOf(b, plane);
       case C -> byteOf(c, plane);
       case D -> byteOf(d, plane);
@@ -210,7 +191,7 @@ abstract class PlanesCore implements Followers {
       case IYH -> byteOf(iyh, plane);
       case IYL -> byteOf(iyl, plane);
       case Ax -> byteOf(ax, plane);
-      case Fx -> byteOf(inEveryPlane(machine.getRegister(name).read() & ~1) | carryx, plane);
+      case Fx -> byteOf(inEveryPlane(machineFx() & ~1) | carryx, plane);
       case Bx -> byteOf(bx, plane);
       case Cx -> byteOf(cx, plane);
       case Dx -> byteOf(dx, plane);

@@ -48,7 +48,7 @@ public class Spec256Core implements Core {
   public static final String NAME = "Spec256";
 
   /** A follower has no ports: what a port answers is never a colour, and what it would say is not its to say. */
-  private static final IO DEAF = new IO() {
+  static final IO DEAF = new IO() {
     public int in(int port) {
       return 0xff;
     }

@@ -55,6 +55,13 @@
             <artifactId>rzx</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- What the core's generator reads the model with: the one generated-core's specializer is built with. -->
+        <dependency>
+            <groupId>com.github.javaparser</groupId>
+            <artifactId>javaparser-core</artifactId>
+            <version>3.25.8</version>
+            <scope>test</scope>
+        </dependency>
         <!-- The core the machine's own processor runs on where it is offered; only the tests need it here. -->
         <dependency>
             <groupId>com.github.fpetrola.oozx</groupId>

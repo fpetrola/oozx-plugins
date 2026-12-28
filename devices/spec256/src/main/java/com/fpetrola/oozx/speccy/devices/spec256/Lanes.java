@@ -18,32 +18,22 @@
 package com.fpetrola.oozx.speccy.devices.spec256;
 
 /**
- * The arithmetic of a Z80 on eight values at once, byte <i>k</i> of a long being that of plane <i>k</i>. A carry, or a
- * borrow, is the low bit of each byte, where the flag register has it. Only the carry is kept for each plane: the other
- * flags of a follower are the machine's.
+ * The words the generator may put in place of the eight copies of a computation, byte <i>k</i> of a long being that of
+ * plane <i>k</i>: it takes one only where it gives the same as the model on every input. A carry, or a borrow, is the
+ * low bit of each byte.
  */
 final class Lanes {
   static final long EVERY_PLANE = 0x0101010101010101L;
   private static final long TOP = EVERY_PLANE * 0x80, BUT_TOP = ~TOP, LOW_NIBBLE = EVERY_PLANE * 0x0f,
       HIGH_NIBBLE = ~LOW_NIBBLE, ABOVE_99 = EVERY_PLANE * 0x99;
-  private static final int N = 0x02, H = 0x10;
 
   static long inEveryPlane(int value) {
     return (value & 0xff) * EVERY_PLANE;
   }
 
-  /** Each bit of a plane as the whole of its byte: 0 or 0xFF. */
-  static long whole(long bits) {
-    return bits * 0xff;
-  }
-
   /** The top bit of each byte is added apart, so that nothing crosses into the next one. */
   static long add(long a, long b, long carry) {
     return (a & BUT_TOP) + (b & BUT_TOP) + carry ^ (a ^ b) & TOP;
-  }
-
-  static long carries(long a, long b, long sum) {
-    return top(a & b | (a | b) & ~sum);
   }
 
   /** The top bit of each byte is lent beforehand, so that nothing is borrowed from the next one. */
@@ -63,19 +53,8 @@ final class Lanes {
     return a & EVERY_PLANE;
   }
 
-  static long shiftedLeft(long a, long in) {
-    return a << 1 & ~EVERY_PLANE | in;
-  }
-
   static long shiftedRight(long a, long in) {
     return a >>> 1 & BUT_TOP | in << 7;
-  }
-
-  /** N and H are the machine's, the carry is each plane's. */
-  static long daa(long a, long carry, int machineF) {
-    long halves = (machineF & H) != 0 ? EVERY_PLANE : ((a & LOW_NIBBLE) + EVERY_PLANE * 6 >>> 4) & EVERY_PLANE;
-    long adjustment = halves * 0x06 | daaCarries(a, carry) * 0x60;
-    return (machineF & N) != 0 ? sub(a, adjustment, 0) : add(a, adjustment, 0);
   }
 
   static long daaCarries(long a, long carry) {

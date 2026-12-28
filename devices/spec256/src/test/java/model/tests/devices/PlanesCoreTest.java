@@ -310,6 +310,25 @@ class PlanesCoreTest {
     assertTrue(difference.getMessage().endsWith(said), difference.getMessage());
   }
 
+  /** DAA has no word of {@code Lanes}: every A and carry in every plane, under every N and H of the machine's. */
+  @Test
+  void daaDoesToEveryValueUnderEveryFlagWhatEightOrdinaryProcessorsDo() {
+    machine("1PSs", false);
+    ram[CODE] = 0x27;
+    for (int flags : new int[]{0x00, 0x02, 0x10, 0x12})
+      for (int input = 0; input < 0x200; input++) {
+        for (int plane = 0; plane < 8; plane++) {
+          int its = input + plane * 0x40 & 0x1ff;
+          put(plane, 0, (its & 0xff) << 8 | its >> 8);
+        }
+        state.getRegister(RegisterName.F).write(flags);
+        state.getRegister(RegisterName.PC).write(CODE);
+        core.followersStartFrom(session);
+        ran();
+      }
+    assertEquals(4 * 0x200, core.counts().instructions());
+  }
+
   /** The stack pointer and MEMPTR are no plane's own, though a session asks each follower for them. */
   @Test
   void whatIsTheMachinesIsReadFromItAndNotTold() {

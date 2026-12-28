@@ -20,7 +20,6 @@ package com.fpetrola.oozx.speccy.devices.spec256;
 import com.fpetrola.z80.instructions.impl.*;
 import com.fpetrola.z80.instructions.types.Instruction;
 import com.fpetrola.z80.memory.Memory;
-import com.fpetrola.z80.opcodes.references.MemoryPlusRegister8BitReference;
 import com.fpetrola.z80.registers.Plain16BitRegister;
 import com.fpetrola.z80.registers.Plain8BitRegister;
 import com.fpetrola.z80.registers.Register;
@@ -47,11 +46,10 @@ class LanesTest {
   private static final class Model {
     final Register a = new Plain8BitRegister("a"), b = new Plain8BitRegister("b"), f = new Plain8BitRegister("f");
     final Register wide = new Plain16BitRegister("wide"), other = new Plain16BitRegister("other");
-    int displacement, memory, reached;
+    int memory;
     final Memory bytes = new Memory() {
       public int read(int address, int fetching) {
-        reached = address;
-        return address == 0 ? displacement : memory;
+        return memory;
       }
 
       public void write(int address, int value) {
@@ -136,38 +134,6 @@ class LanesTest {
     return EDGES[pair / EDGES.length] << 8 | EDGES[pair % EDGES.length];
   }
 
-  /** IX and a displacement: every low byte of IX against every displacement, over the edges of the high one. */
-  private static Operation indexed() {
-    Model m = new Model();
-    MemoryPlusRegister8BitReference reference = new MemoryPlusRegister8BitReference(m.wide, m.bytes, new Plain16BitRegister("pc"), 0);
-    return new Operation("IX+d", EDGES.length << 16,
-        i -> new In(EDGES[i >> 16] << 8 | i & 0xff, i >> 8 & 0xff, 0), in -> {
-      m.wide.write(in.a);
-      m.displacement = in.b;
-      reference.read();
-      return new Out(m.reached, 0);
-    }, (xl, xh, d, none, c) -> {
-      long low = add(xl, d, 0);
-      return new Outs(low, add(xh, whole(top(d)), carries(xl, d, low)), c);
-    });
-  }
-
-  private static Operation daaWith(int machineF) {
-    Model m = new Model();
-    return new Operation("DAA with the machine's F " + machineF, 512, i -> new In(i & 0xff, 0, i >> 8), in -> {
-      m.a.write(in.a);
-      m.f.write(machineF & ~1 | in.carry);
-      return after(m, new DAA(m.a, m.f), m.a);
-    }, (a, x, y, z, c) -> new Outs(daa(a, c, machineF), 0, daaCarries(a, c)));
-  }
-
-  private static InLanes added(boolean withCarry) {
-    return (a, x, b, y, c) -> {
-      long r = add(a, b, withCarry ? c : 0);
-      return new Outs(r, 0, carries(a, b, r));
-    };
-  }
-
   private static InLanes subtracted(boolean withCarry) {
     return (a, x, b, y, c) -> {
       long r = sub(a, b, withCarry ? c : 0);
@@ -175,26 +141,12 @@ class LanesTest {
     };
   }
 
-  private static InLanes wideAdded(boolean withCarry) {
-    return (al, ah, bl, bh, c) -> {
-      long low = add(al, bl, withCarry ? c : 0);
-      long high = add(ah, bh, carries(al, bl, low));
-      return new Outs(low, high, carries(ah, bh, high));
-    };
-  }
-
-  private static InLanes left(BiFunction<Long, Long, Long> in) {
-    return (a, x, b, y, c) -> new Outs(shiftedLeft(a, in.apply(a, c)), 0, top(a));
-  }
-
   private static InLanes right(BiFunction<Long, Long, Long> in) {
     return (a, x, b, y, c) -> new Outs(shiftedRight(a, in.apply(a, c)), 0, bottom(a));
   }
 
   static Stream<Operation> operations() {
-    return Stream.concat(Stream.of(
-        onA("ADD", m -> new Add(m.a, m.b, m.f), added(false)),
-        onA("ADC", m -> new Adc(m.a, m.b, m.f), added(true)),
+    return Stream.of(
         onA("SUB", m -> new Sub(m.a, m.b, m.f), subtracted(false)),
         onA("SBC", m -> new Sbc(m.a, m.b, m.f), subtracted(true)),
         onA("CP", m -> new Cp(m.a, m.b, m.f), (a, x, b, y, c) -> new Outs(a, 0, borrows(a, b, sub(a, b, 0)))),
@@ -204,39 +156,25 @@ class LanesTest {
         }),
         onA("INC", m -> new Inc(m.a, m.f), (a, x, b, y, c) -> new Outs(add(a, EVERY_PLANE, 0), 0, c)),
         onA("DEC", m -> new Dec(m.a, m.f), (a, x, b, y, c) -> new Outs(sub(a, EVERY_PLANE, 0), 0, c)),
-        onA("RLC", m -> new RLC(m.a, m.f), left((a, c) -> top(a))),
-        onA("RL", m -> new RL(m.a, m.f), left((a, c) -> c)),
-        onA("SLA", m -> new SLA(m.a, m.f), left((a, c) -> 0L)),
-        onA("SLL", m -> new SLL(m.a, m.f), left((a, c) -> EVERY_PLANE)),
         onA("RRC", m -> new RRC(m.a, m.f), right((a, c) -> bottom(a))),
         onA("RR", m -> new RR(m.a, m.f), right((a, c) -> c)),
         onA("SRA", m -> new SRA(m.a, m.f), right((a, c) -> top(a))),
         onA("SRL", m -> new SRL(m.a, m.f), right((a, c) -> 0L)),
-        onA("RLCA", m -> new RLCA(m.a, m.f), left((a, c) -> top(a))),
-        onA("RLA", m -> new RLA(m.a, m.f), left((a, c) -> c)),
         onA("RRCA", m -> new RRCA(m.a, m.f), right((a, c) -> bottom(a))),
         onA("RRA", m -> new RRA(m.a, m.f), right((a, c) -> c)),
         bytes("RLD", (m, in) -> nibbles(m, in, new RLD(m.a, m.wide, m.f, m.other, m.bytes)), (a, x, b, y, c) ->
             new Outs(rldA(a, b), rldByte(a, b), c)),
         bytes("RRD", (m, in) -> nibbles(m, in, new RRD(m.a, m.wide, m.other, m.f, m.bytes)), (a, x, b, y, c) ->
             new Outs(rrdA(a, b), rrdByte(a, b), c)),
-        words("ADD HL", (m, in) -> after(m, new Add16(m.wide, m.other, m.f), m.wide), wideAdded(false)),
-        words("ADC HL", (m, in) -> after(m, new Adc16(m.wide, m.other, m.f), m.wide), wideAdded(true)),
         words("SBC HL", (m, in) -> after(m, new Sbc16(m.wide, m.other, m.f), m.wide), (al, ah, bl, bh, c) -> {
           long low = sub(al, bl, c);
           long high = sub(ah, bh, borrows(al, bl, low));
           return new Outs(low, high, borrows(ah, bh, high));
         }),
-        words("INC HL", (m, in) -> after(m, new Inc16(m.wide), m.wide), (al, ah, bl, bh, c) -> {
-          long low = add(al, EVERY_PLANE, 0);
-          return new Outs(low, add(ah, 0, carries(al, EVERY_PLANE, low)), c);
-        }),
         words("DEC HL", (m, in) -> after(m, new Dec16(m.wide), m.wide), (al, ah, bl, bh, c) -> {
           long low = sub(al, EVERY_PLANE, 0);
           return new Outs(low, sub(ah, 0, borrows(al, EVERY_PLANE, low)), c);
-        }),
-        indexed()),
-        Stream.iterate(0, f -> f < 256, f -> f + 1).map(LanesTest::daaWith));
+        }));
   }
 
   /** RLD and RRD leave two bytes: A in the low half of the value, the byte of memory in the high one. */
