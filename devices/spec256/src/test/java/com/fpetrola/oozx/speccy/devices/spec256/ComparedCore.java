@@ -69,6 +69,10 @@ public class ComparedCore extends Spec256Core {
       followers.nmi();
     }
 
+    public boolean takePortRead() {
+      return followers.takePortRead();
+    }
+
     public int register(int plane, RegisterName name) {
       return followers.register(plane, name);
     }

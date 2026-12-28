@@ -45,6 +45,11 @@ public final class LockstepZ80 extends OOZ80 {
 
     void execute();
 
+    /** Whether what was just run may have read a port, so that the eight are to be told; asked once. */
+    default boolean takePortRead() {
+      return true;
+    }
+
     void interruption();
 
     void nmi();
@@ -96,37 +101,27 @@ public final class LockstepZ80 extends OOZ80 {
       return;
     }
     if (state.isIntLine() && state.acceptsInterrupt()) interruption();
-    RegisterName reading = readingAPortInto();
-    boolean throughC = readingThroughC();
     followers.execute();
+    if (!followers.takePortRead()) {
+      machines.execute();
+      return;
+    }
+    int pc = state.getPc().read();
+    int opcode = state.getMemory().peek(pc) & 0xff;
+    int next = opcode == 0xed ? state.getMemory().peek((pc + 1) & 0xffff) & 0xff : 0;
     machines.execute();
+    tellWhatWasRead(opcode, next);
+  }
+
+  private void tellWhatWasRead(int opcode, int next) {
+    boolean throughC = (next & 0xc7) == 0x40;
+    RegisterName reading = opcode == 0xdb ? RegisterName.A : throughC && next != 0x70 ? INTO[(next >> 3) & 7] : null;
     if (reading != null) toldToAll(reading);
     if (throughC) flagsToldToAll();
   }
 
-  /**
-   * The register an IN about to run puts what a port said into, or none: IN A,(n) and IN r,(C).
-   * A follower answers no port, so what the machine read is handed to the eight once it has read
-   * it, as every processor of ZX-Poly gets the byte the machine's port gave.
-   */
-  private RegisterName readingAPortInto() {
-    int pc = state.getPc().read();
-    int opcode = state.getMemory().peek(pc) & 0xff;
-    if (opcode == 0xdb) return RegisterName.A;
-    if (opcode != 0xed) return null;
-    int next = state.getMemory().peek((pc + 1) & 0xffff) & 0xff;
-    if ((next & 0xc7) != 0x40 || next == 0x70) return null;
-    return INTO[(next >> 3) & 7];
-  }
-
   private static final RegisterName[] INTO = {RegisterName.B, RegisterName.C, RegisterName.D, RegisterName.E,
       RegisterName.H, RegisterName.L, null, RegisterName.A};
-
-  /** Whether an IN r,(C) is about to run, IN F,(C) included: they all set the flags from what they read. */
-  private boolean readingThroughC() {
-    int pc = state.getPc().read();
-    return (state.getMemory().peek(pc) & 0xff) == 0xed && (state.getMemory().peek((pc + 1) & 0xffff) & 0xc7) == 0x40;
-  }
 
   /**
    * IN r,(C) sets the flags from what it read, which the eight did not read: they are handed the

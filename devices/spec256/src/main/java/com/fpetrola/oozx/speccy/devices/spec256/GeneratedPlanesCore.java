@@ -640,7 +640,7 @@ class GeneratedPlanesCore extends PlanesCore {
 
   private void tableED(int pc, int opcode) {
     switch (opcode) {
-      case 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x41, 0x45, 0x46, 0x47, 0x49, 0x4D, 0x4E, 0x4F, 0x51, 0x55, 0x56, 0x59, 0x5D, 0x5E, 0x61, 0x65, 0x66, 0x69, 0x6D, 0x6E, 0x70, 0x71, 0x75, 0x76, 0x77, 0x79, 0x7B, 0x7D, 0x7E, 0x7F, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F, 0xA4, 0xA5, 0xA6, 0xA7, 0xAC, 0xAD, 0xAE, 0xAF, 0xB4, 0xB5, 0xB6, 0xB7, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF -> {}
+      case 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x41, 0x45, 0x46, 0x47, 0x49, 0x4D, 0x4E, 0x4F, 0x51, 0x55, 0x56, 0x59, 0x5D, 0x5E, 0x61, 0x65, 0x66, 0x69, 0x6D, 0x6E, 0x71, 0x75, 0x76, 0x77, 0x79, 0x7B, 0x7D, 0x7E, 0x7F, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F, 0xA4, 0xA5, 0xA6, 0xA7, 0xAC, 0xAD, 0xAE, 0xAF, 0xB4, 0xB5, 0xB6, 0xB7, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF -> {}
       case 0x40 -> instruction686(pc);
       case 0x42 -> instruction687(pc);
       case 0x43 -> instruction688(pc);
@@ -664,216 +664,217 @@ class GeneratedPlanesCore extends PlanesCore {
       case 0x6A -> instruction706(pc);
       case 0x6B -> instruction707(pc);
       case 0x6F -> instruction708(pc);
-      case 0x72 -> instruction709(pc);
-      case 0x73 -> instruction710(pc);
+      case 0x70 -> instruction709(pc);
+      case 0x72 -> instruction710(pc);
+      case 0x73 -> instruction711(pc);
       case 0x78 -> instruction375(pc);
-      case 0x7A -> instruction711(pc);
-      case 0xA0, 0xB0 -> instruction712(pc);
-      case 0xA1, 0xB1 -> instruction713(pc);
-      case 0xA2, 0xB2 -> instruction714(pc);
-      case 0xA3, 0xB3 -> instruction715(pc);
-      case 0xA8, 0xB8 -> instruction716(pc);
-      case 0xA9, 0xB9 -> instruction717(pc);
-      case 0xAA, 0xBA -> instruction718(pc);
-      case 0xAB, 0xBB -> instruction719(pc);
+      case 0x7A -> instruction712(pc);
+      case 0xA0, 0xB0 -> instruction713(pc);
+      case 0xA1, 0xB1 -> instruction714(pc);
+      case 0xA2, 0xB2 -> instruction715(pc);
+      case 0xA3, 0xB3 -> instruction716(pc);
+      case 0xA8, 0xB8 -> instruction717(pc);
+      case 0xA9, 0xB9 -> instruction718(pc);
+      case 0xAA, 0xBA -> instruction719(pc);
+      case 0xAB, 0xBB -> instruction720(pc);
     }
   }
 
   private void tableFDCB(int pc, int opcode) {
     switch (opcode) {
-      case 0x00 -> instruction802(pc);
-      case 0x01 -> instruction803(pc);
-      case 0x02 -> instruction804(pc);
-      case 0x03 -> instruction805(pc);
-      case 0x04 -> instruction806(pc);
-      case 0x05 -> instruction807(pc);
-      case 0x06 -> instruction808(pc);
-      case 0x07 -> instruction809(pc);
-      case 0x08 -> instruction810(pc);
-      case 0x09 -> instruction811(pc);
-      case 0x0A -> instruction812(pc);
-      case 0x0B -> instruction813(pc);
-      case 0x0C -> instruction814(pc);
-      case 0x0D -> instruction815(pc);
-      case 0x0E -> instruction816(pc);
-      case 0x0F -> instruction817(pc);
-      case 0x10 -> instruction818(pc);
-      case 0x11 -> instruction819(pc);
-      case 0x12 -> instruction820(pc);
-      case 0x13 -> instruction821(pc);
-      case 0x14 -> instruction822(pc);
-      case 0x15 -> instruction823(pc);
-      case 0x16 -> instruction824(pc);
-      case 0x17 -> instruction825(pc);
-      case 0x18 -> instruction826(pc);
-      case 0x19 -> instruction827(pc);
-      case 0x1A -> instruction828(pc);
-      case 0x1B -> instruction829(pc);
-      case 0x1C -> instruction830(pc);
-      case 0x1D -> instruction831(pc);
-      case 0x1E -> instruction832(pc);
-      case 0x1F -> instruction833(pc);
-      case 0x20 -> instruction834(pc);
-      case 0x21 -> instruction835(pc);
-      case 0x22 -> instruction836(pc);
-      case 0x23 -> instruction837(pc);
-      case 0x24 -> instruction838(pc);
-      case 0x25 -> instruction839(pc);
-      case 0x26 -> instruction840(pc);
-      case 0x27 -> instruction841(pc);
-      case 0x28 -> instruction842(pc);
-      case 0x29 -> instruction843(pc);
-      case 0x2A -> instruction844(pc);
-      case 0x2B -> instruction845(pc);
-      case 0x2C -> instruction846(pc);
-      case 0x2D -> instruction847(pc);
-      case 0x2E -> instruction848(pc);
-      case 0x2F -> instruction849(pc);
-      case 0x30 -> instruction850(pc);
-      case 0x31 -> instruction851(pc);
-      case 0x32 -> instruction852(pc);
-      case 0x33 -> instruction853(pc);
-      case 0x34 -> instruction854(pc);
-      case 0x35 -> instruction855(pc);
-      case 0x36 -> instruction856(pc);
-      case 0x37 -> instruction857(pc);
-      case 0x38 -> instruction858(pc);
-      case 0x39 -> instruction859(pc);
-      case 0x3A -> instruction860(pc);
-      case 0x3B -> instruction861(pc);
-      case 0x3C -> instruction862(pc);
-      case 0x3D -> instruction863(pc);
-      case 0x3E -> instruction864(pc);
-      case 0x3F -> instruction865(pc);
+      case 0x00 -> instruction803(pc);
+      case 0x01 -> instruction804(pc);
+      case 0x02 -> instruction805(pc);
+      case 0x03 -> instruction806(pc);
+      case 0x04 -> instruction807(pc);
+      case 0x05 -> instruction808(pc);
+      case 0x06 -> instruction809(pc);
+      case 0x07 -> instruction810(pc);
+      case 0x08 -> instruction811(pc);
+      case 0x09 -> instruction812(pc);
+      case 0x0A -> instruction813(pc);
+      case 0x0B -> instruction814(pc);
+      case 0x0C -> instruction815(pc);
+      case 0x0D -> instruction816(pc);
+      case 0x0E -> instruction817(pc);
+      case 0x0F -> instruction818(pc);
+      case 0x10 -> instruction819(pc);
+      case 0x11 -> instruction820(pc);
+      case 0x12 -> instruction821(pc);
+      case 0x13 -> instruction822(pc);
+      case 0x14 -> instruction823(pc);
+      case 0x15 -> instruction824(pc);
+      case 0x16 -> instruction825(pc);
+      case 0x17 -> instruction826(pc);
+      case 0x18 -> instruction827(pc);
+      case 0x19 -> instruction828(pc);
+      case 0x1A -> instruction829(pc);
+      case 0x1B -> instruction830(pc);
+      case 0x1C -> instruction831(pc);
+      case 0x1D -> instruction832(pc);
+      case 0x1E -> instruction833(pc);
+      case 0x1F -> instruction834(pc);
+      case 0x20 -> instruction835(pc);
+      case 0x21 -> instruction836(pc);
+      case 0x22 -> instruction837(pc);
+      case 0x23 -> instruction838(pc);
+      case 0x24 -> instruction839(pc);
+      case 0x25 -> instruction840(pc);
+      case 0x26 -> instruction841(pc);
+      case 0x27 -> instruction842(pc);
+      case 0x28 -> instruction843(pc);
+      case 0x29 -> instruction844(pc);
+      case 0x2A -> instruction845(pc);
+      case 0x2B -> instruction846(pc);
+      case 0x2C -> instruction847(pc);
+      case 0x2D -> instruction848(pc);
+      case 0x2E -> instruction849(pc);
+      case 0x2F -> instruction850(pc);
+      case 0x30 -> instruction851(pc);
+      case 0x31 -> instruction852(pc);
+      case 0x32 -> instruction853(pc);
+      case 0x33 -> instruction854(pc);
+      case 0x34 -> instruction855(pc);
+      case 0x35 -> instruction856(pc);
+      case 0x36 -> instruction857(pc);
+      case 0x37 -> instruction858(pc);
+      case 0x38 -> instruction859(pc);
+      case 0x39 -> instruction860(pc);
+      case 0x3A -> instruction861(pc);
+      case 0x3B -> instruction862(pc);
+      case 0x3C -> instruction863(pc);
+      case 0x3D -> instruction864(pc);
+      case 0x3E -> instruction865(pc);
+      case 0x3F -> instruction866(pc);
       case 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7E, 0x7F -> {}
-      case 0x80 -> instruction866(pc);
-      case 0x81 -> instruction867(pc);
-      case 0x82 -> instruction868(pc);
-      case 0x83 -> instruction869(pc);
-      case 0x84 -> instruction870(pc);
-      case 0x85 -> instruction871(pc);
-      case 0x86 -> instruction872(pc);
-      case 0x87 -> instruction873(pc);
-      case 0x88 -> instruction874(pc);
-      case 0x89 -> instruction875(pc);
-      case 0x8A -> instruction876(pc);
-      case 0x8B -> instruction877(pc);
-      case 0x8C -> instruction878(pc);
-      case 0x8D -> instruction879(pc);
-      case 0x8E -> instruction880(pc);
-      case 0x8F -> instruction881(pc);
-      case 0x90 -> instruction882(pc);
-      case 0x91 -> instruction883(pc);
-      case 0x92 -> instruction884(pc);
-      case 0x93 -> instruction885(pc);
-      case 0x94 -> instruction886(pc);
-      case 0x95 -> instruction887(pc);
-      case 0x96 -> instruction888(pc);
-      case 0x97 -> instruction889(pc);
-      case 0x98 -> instruction890(pc);
-      case 0x99 -> instruction891(pc);
-      case 0x9A -> instruction892(pc);
-      case 0x9B -> instruction893(pc);
-      case 0x9C -> instruction894(pc);
-      case 0x9D -> instruction895(pc);
-      case 0x9E -> instruction896(pc);
-      case 0x9F -> instruction897(pc);
-      case 0xA0 -> instruction898(pc);
-      case 0xA1 -> instruction899(pc);
-      case 0xA2 -> instruction900(pc);
-      case 0xA3 -> instruction901(pc);
-      case 0xA4 -> instruction902(pc);
-      case 0xA5 -> instruction903(pc);
-      case 0xA6 -> instruction904(pc);
-      case 0xA7 -> instruction905(pc);
-      case 0xA8 -> instruction906(pc);
-      case 0xA9 -> instruction907(pc);
-      case 0xAA -> instruction908(pc);
-      case 0xAB -> instruction909(pc);
-      case 0xAC -> instruction910(pc);
-      case 0xAD -> instruction911(pc);
-      case 0xAE -> instruction912(pc);
-      case 0xAF -> instruction913(pc);
-      case 0xB0 -> instruction914(pc);
-      case 0xB1 -> instruction915(pc);
-      case 0xB2 -> instruction916(pc);
-      case 0xB3 -> instruction917(pc);
-      case 0xB4 -> instruction918(pc);
-      case 0xB5 -> instruction919(pc);
-      case 0xB6 -> instruction920(pc);
-      case 0xB7 -> instruction921(pc);
-      case 0xB8 -> instruction922(pc);
-      case 0xB9 -> instruction923(pc);
-      case 0xBA -> instruction924(pc);
-      case 0xBB -> instruction925(pc);
-      case 0xBC -> instruction926(pc);
-      case 0xBD -> instruction927(pc);
-      case 0xBE -> instruction928(pc);
-      case 0xBF -> instruction929(pc);
-      case 0xC0 -> instruction930(pc);
-      case 0xC1 -> instruction931(pc);
-      case 0xC2 -> instruction932(pc);
-      case 0xC3 -> instruction933(pc);
-      case 0xC4 -> instruction934(pc);
-      case 0xC5 -> instruction935(pc);
-      case 0xC6 -> instruction936(pc);
-      case 0xC7 -> instruction937(pc);
-      case 0xC8 -> instruction938(pc);
-      case 0xC9 -> instruction939(pc);
-      case 0xCA -> instruction940(pc);
-      case 0xCB -> instruction941(pc);
-      case 0xCC -> instruction942(pc);
-      case 0xCD -> instruction943(pc);
-      case 0xCE -> instruction944(pc);
-      case 0xCF -> instruction945(pc);
-      case 0xD0 -> instruction946(pc);
-      case 0xD1 -> instruction947(pc);
-      case 0xD2 -> instruction948(pc);
-      case 0xD3 -> instruction949(pc);
-      case 0xD4 -> instruction950(pc);
-      case 0xD5 -> instruction951(pc);
-      case 0xD6 -> instruction952(pc);
-      case 0xD7 -> instruction953(pc);
-      case 0xD8 -> instruction954(pc);
-      case 0xD9 -> instruction955(pc);
-      case 0xDA -> instruction956(pc);
-      case 0xDB -> instruction957(pc);
-      case 0xDC -> instruction958(pc);
-      case 0xDD -> instruction959(pc);
-      case 0xDE -> instruction960(pc);
-      case 0xDF -> instruction961(pc);
-      case 0xE0 -> instruction962(pc);
-      case 0xE1 -> instruction963(pc);
-      case 0xE2 -> instruction964(pc);
-      case 0xE3 -> instruction965(pc);
-      case 0xE4 -> instruction966(pc);
-      case 0xE5 -> instruction967(pc);
-      case 0xE6 -> instruction968(pc);
-      case 0xE7 -> instruction969(pc);
-      case 0xE8 -> instruction970(pc);
-      case 0xE9 -> instruction971(pc);
-      case 0xEA -> instruction972(pc);
-      case 0xEB -> instruction973(pc);
-      case 0xEC -> instruction974(pc);
-      case 0xED -> instruction975(pc);
-      case 0xEE -> instruction976(pc);
-      case 0xEF -> instruction977(pc);
-      case 0xF0 -> instruction978(pc);
-      case 0xF1 -> instruction979(pc);
-      case 0xF2 -> instruction980(pc);
-      case 0xF3 -> instruction981(pc);
-      case 0xF4 -> instruction982(pc);
-      case 0xF5 -> instruction983(pc);
-      case 0xF6 -> instruction984(pc);
-      case 0xF7 -> instruction985(pc);
-      case 0xF8 -> instruction986(pc);
-      case 0xF9 -> instruction987(pc);
-      case 0xFA -> instruction988(pc);
-      case 0xFB -> instruction989(pc);
-      case 0xFC -> instruction990(pc);
-      case 0xFD -> instruction991(pc);
-      case 0xFE -> instruction992(pc);
-      case 0xFF -> instruction993(pc);
+      case 0x80 -> instruction867(pc);
+      case 0x81 -> instruction868(pc);
+      case 0x82 -> instruction869(pc);
+      case 0x83 -> instruction870(pc);
+      case 0x84 -> instruction871(pc);
+      case 0x85 -> instruction872(pc);
+      case 0x86 -> instruction873(pc);
+      case 0x87 -> instruction874(pc);
+      case 0x88 -> instruction875(pc);
+      case 0x89 -> instruction876(pc);
+      case 0x8A -> instruction877(pc);
+      case 0x8B -> instruction878(pc);
+      case 0x8C -> instruction879(pc);
+      case 0x8D -> instruction880(pc);
+      case 0x8E -> instruction881(pc);
+      case 0x8F -> instruction882(pc);
+      case 0x90 -> instruction883(pc);
+      case 0x91 -> instruction884(pc);
+      case 0x92 -> instruction885(pc);
+      case 0x93 -> instruction886(pc);
+      case 0x94 -> instruction887(pc);
+      case 0x95 -> instruction888(pc);
+      case 0x96 -> instruction889(pc);
+      case 0x97 -> instruction890(pc);
+      case 0x98 -> instruction891(pc);
+      case 0x99 -> instruction892(pc);
+      case 0x9A -> instruction893(pc);
+      case 0x9B -> instruction894(pc);
+      case 0x9C -> instruction895(pc);
+      case 0x9D -> instruction896(pc);
+      case 0x9E -> instruction897(pc);
+      case 0x9F -> instruction898(pc);
+      case 0xA0 -> instruction899(pc);
+      case 0xA1 -> instruction900(pc);
+      case 0xA2 -> instruction901(pc);
+      case 0xA3 -> instruction902(pc);
+      case 0xA4 -> instruction903(pc);
+      case 0xA5 -> instruction904(pc);
+      case 0xA6 -> instruction905(pc);
+      case 0xA7 -> instruction906(pc);
+      case 0xA8 -> instruction907(pc);
+      case 0xA9 -> instruction908(pc);
+      case 0xAA -> instruction909(pc);
+      case 0xAB -> instruction910(pc);
+      case 0xAC -> instruction911(pc);
+      case 0xAD -> instruction912(pc);
+      case 0xAE -> instruction913(pc);
+      case 0xAF -> instruction914(pc);
+      case 0xB0 -> instruction915(pc);
+      case 0xB1 -> instruction916(pc);
+      case 0xB2 -> instruction917(pc);
+      case 0xB3 -> instruction918(pc);
+      case 0xB4 -> instruction919(pc);
+      case 0xB5 -> instruction920(pc);
+      case 0xB6 -> instruction921(pc);
+      case 0xB7 -> instruction922(pc);
+      case 0xB8 -> instruction923(pc);
+      case 0xB9 -> instruction924(pc);
+      case 0xBA -> instruction925(pc);
+      case 0xBB -> instruction926(pc);
+      case 0xBC -> instruction927(pc);
+      case 0xBD -> instruction928(pc);
+      case 0xBE -> instruction929(pc);
+      case 0xBF -> instruction930(pc);
+      case 0xC0 -> instruction931(pc);
+      case 0xC1 -> instruction932(pc);
+      case 0xC2 -> instruction933(pc);
+      case 0xC3 -> instruction934(pc);
+      case 0xC4 -> instruction935(pc);
+      case 0xC5 -> instruction936(pc);
+      case 0xC6 -> instruction937(pc);
+      case 0xC7 -> instruction938(pc);
+      case 0xC8 -> instruction939(pc);
+      case 0xC9 -> instruction940(pc);
+      case 0xCA -> instruction941(pc);
+      case 0xCB -> instruction942(pc);
+      case 0xCC -> instruction943(pc);
+      case 0xCD -> instruction944(pc);
+      case 0xCE -> instruction945(pc);
+      case 0xCF -> instruction946(pc);
+      case 0xD0 -> instruction947(pc);
+      case 0xD1 -> instruction948(pc);
+      case 0xD2 -> instruction949(pc);
+      case 0xD3 -> instruction950(pc);
+      case 0xD4 -> instruction951(pc);
+      case 0xD5 -> instruction952(pc);
+      case 0xD6 -> instruction953(pc);
+      case 0xD7 -> instruction954(pc);
+      case 0xD8 -> instruction955(pc);
+      case 0xD9 -> instruction956(pc);
+      case 0xDA -> instruction957(pc);
+      case 0xDB -> instruction958(pc);
+      case 0xDC -> instruction959(pc);
+      case 0xDD -> instruction960(pc);
+      case 0xDE -> instruction961(pc);
+      case 0xDF -> instruction962(pc);
+      case 0xE0 -> instruction963(pc);
+      case 0xE1 -> instruction964(pc);
+      case 0xE2 -> instruction965(pc);
+      case 0xE3 -> instruction966(pc);
+      case 0xE4 -> instruction967(pc);
+      case 0xE5 -> instruction968(pc);
+      case 0xE6 -> instruction969(pc);
+      case 0xE7 -> instruction970(pc);
+      case 0xE8 -> instruction971(pc);
+      case 0xE9 -> instruction972(pc);
+      case 0xEA -> instruction973(pc);
+      case 0xEB -> instruction974(pc);
+      case 0xEC -> instruction975(pc);
+      case 0xED -> instruction976(pc);
+      case 0xEE -> instruction977(pc);
+      case 0xEF -> instruction978(pc);
+      case 0xF0 -> instruction979(pc);
+      case 0xF1 -> instruction980(pc);
+      case 0xF2 -> instruction981(pc);
+      case 0xF3 -> instruction982(pc);
+      case 0xF4 -> instruction983(pc);
+      case 0xF5 -> instruction984(pc);
+      case 0xF6 -> instruction985(pc);
+      case 0xF7 -> instruction986(pc);
+      case 0xF8 -> instruction987(pc);
+      case 0xF9 -> instruction988(pc);
+      case 0xFA -> instruction989(pc);
+      case 0xFB -> instruction990(pc);
+      case 0xFC -> instruction991(pc);
+      case 0xFD -> instruction992(pc);
+      case 0xFE -> instruction993(pc);
+      case 0xFF -> instruction994(pc);
     }
   }
 
@@ -888,7 +889,7 @@ class GeneratedPlanesCore extends PlanesCore {
       case 0x06 -> instruction378(pc);
       case 0x07 -> instruction6(pc);
       case 0x08 -> instruction7(pc);
-      case 0x09 -> instruction724(pc);
+      case 0x09 -> instruction725(pc);
       case 0x0A -> instruction9(pc);
       case 0x0B -> instruction10(pc);
       case 0x0C -> instruction11(pc);
@@ -902,33 +903,33 @@ class GeneratedPlanesCore extends PlanesCore {
       case 0x15 -> instruction19(pc);
       case 0x16 -> instruction382(pc);
       case 0x17 -> instruction21(pc);
-      case 0x19 -> instruction725(pc);
+      case 0x19 -> instruction726(pc);
       case 0x1A -> instruction23(pc);
       case 0x1B -> instruction24(pc);
       case 0x1C -> instruction25(pc);
       case 0x1D -> instruction26(pc);
       case 0x1E -> instruction384(pc);
       case 0x1F -> instruction28(pc);
-      case 0x21 -> instruction726(pc);
-      case 0x22 -> instruction727(pc);
-      case 0x23 -> instruction728(pc);
-      case 0x24 -> instruction729(pc);
-      case 0x25 -> instruction730(pc);
-      case 0x26 -> instruction731(pc);
+      case 0x21 -> instruction727(pc);
+      case 0x22 -> instruction728(pc);
+      case 0x23 -> instruction729(pc);
+      case 0x24 -> instruction730(pc);
+      case 0x25 -> instruction731(pc);
+      case 0x26 -> instruction732(pc);
       case 0x27 -> instruction35(pc);
-      case 0x29 -> instruction732(pc);
-      case 0x2A -> instruction733(pc);
-      case 0x2B -> instruction734(pc);
-      case 0x2C -> instruction735(pc);
-      case 0x2D -> instruction736(pc);
-      case 0x2E -> instruction737(pc);
+      case 0x29 -> instruction733(pc);
+      case 0x2A -> instruction734(pc);
+      case 0x2B -> instruction735(pc);
+      case 0x2C -> instruction736(pc);
+      case 0x2D -> instruction737(pc);
+      case 0x2E -> instruction738(pc);
       case 0x2F -> instruction42(pc);
       case 0x32 -> instruction397(pc);
-      case 0x34 -> instruction738(pc);
-      case 0x35 -> instruction739(pc);
-      case 0x36 -> instruction740(pc);
+      case 0x34 -> instruction739(pc);
+      case 0x35 -> instruction740(pc);
+      case 0x36 -> instruction741(pc);
       case 0x37 -> instruction47(pc);
-      case 0x39 -> instruction741(pc);
+      case 0x39 -> instruction742(pc);
       case 0x3A -> instruction402(pc);
       case 0x3C -> instruction50(pc);
       case 0x3D -> instruction51(pc);
@@ -937,122 +938,122 @@ class GeneratedPlanesCore extends PlanesCore {
       case 0x41 -> instruction54(pc);
       case 0x42 -> instruction55(pc);
       case 0x43 -> instruction56(pc);
-      case 0x44 -> instruction742(pc);
-      case 0x45 -> instruction743(pc);
-      case 0x46 -> instruction744(pc);
+      case 0x44 -> instruction743(pc);
+      case 0x45 -> instruction744(pc);
+      case 0x46 -> instruction745(pc);
       case 0x47 -> instruction60(pc);
       case 0x48 -> instruction61(pc);
       case 0x4A -> instruction62(pc);
       case 0x4B -> instruction63(pc);
-      case 0x4C -> instruction745(pc);
-      case 0x4D -> instruction746(pc);
-      case 0x4E -> instruction747(pc);
+      case 0x4C -> instruction746(pc);
+      case 0x4D -> instruction747(pc);
+      case 0x4E -> instruction748(pc);
       case 0x4F -> instruction67(pc);
       case 0x50 -> instruction68(pc);
       case 0x51 -> instruction69(pc);
       case 0x53 -> instruction70(pc);
-      case 0x54 -> instruction748(pc);
-      case 0x55 -> instruction749(pc);
-      case 0x56 -> instruction750(pc);
+      case 0x54 -> instruction749(pc);
+      case 0x55 -> instruction750(pc);
+      case 0x56 -> instruction751(pc);
       case 0x57 -> instruction74(pc);
       case 0x58 -> instruction75(pc);
       case 0x59 -> instruction76(pc);
       case 0x5A -> instruction77(pc);
-      case 0x5C -> instruction751(pc);
-      case 0x5D -> instruction752(pc);
-      case 0x5E -> instruction753(pc);
+      case 0x5C -> instruction752(pc);
+      case 0x5D -> instruction753(pc);
+      case 0x5E -> instruction754(pc);
       case 0x5F -> instruction81(pc);
-      case 0x60 -> instruction754(pc);
-      case 0x61 -> instruction755(pc);
-      case 0x62 -> instruction756(pc);
-      case 0x63 -> instruction757(pc);
-      case 0x65 -> instruction758(pc);
-      case 0x66 -> instruction759(pc);
-      case 0x67 -> instruction760(pc);
-      case 0x68 -> instruction761(pc);
-      case 0x69 -> instruction762(pc);
-      case 0x6A -> instruction763(pc);
-      case 0x6B -> instruction764(pc);
-      case 0x6C -> instruction765(pc);
-      case 0x6E -> instruction766(pc);
-      case 0x6F -> instruction767(pc);
-      case 0x70 -> instruction768(pc);
-      case 0x71 -> instruction769(pc);
-      case 0x72 -> instruction770(pc);
-      case 0x73 -> instruction771(pc);
-      case 0x74 -> instruction772(pc);
-      case 0x75 -> instruction773(pc);
-      case 0x77 -> instruction774(pc);
+      case 0x60 -> instruction755(pc);
+      case 0x61 -> instruction756(pc);
+      case 0x62 -> instruction757(pc);
+      case 0x63 -> instruction758(pc);
+      case 0x65 -> instruction759(pc);
+      case 0x66 -> instruction760(pc);
+      case 0x67 -> instruction761(pc);
+      case 0x68 -> instruction762(pc);
+      case 0x69 -> instruction763(pc);
+      case 0x6A -> instruction764(pc);
+      case 0x6B -> instruction765(pc);
+      case 0x6C -> instruction766(pc);
+      case 0x6E -> instruction767(pc);
+      case 0x6F -> instruction768(pc);
+      case 0x70 -> instruction769(pc);
+      case 0x71 -> instruction770(pc);
+      case 0x72 -> instruction771(pc);
+      case 0x73 -> instruction772(pc);
+      case 0x74 -> instruction773(pc);
+      case 0x75 -> instruction774(pc);
+      case 0x77 -> instruction775(pc);
       case 0x78 -> instruction103(pc);
       case 0x79 -> instruction104(pc);
       case 0x7A -> instruction105(pc);
       case 0x7B -> instruction106(pc);
-      case 0x7C -> instruction775(pc);
-      case 0x7D -> instruction776(pc);
-      case 0x7E -> instruction777(pc);
+      case 0x7C -> instruction776(pc);
+      case 0x7D -> instruction777(pc);
+      case 0x7E -> instruction778(pc);
       case 0x80 -> instruction110(pc);
       case 0x81 -> instruction111(pc);
       case 0x82 -> instruction112(pc);
       case 0x83 -> instruction113(pc);
-      case 0x84 -> instruction778(pc);
-      case 0x85 -> instruction779(pc);
-      case 0x86 -> instruction780(pc);
+      case 0x84 -> instruction779(pc);
+      case 0x85 -> instruction780(pc);
+      case 0x86 -> instruction781(pc);
       case 0x87 -> instruction117(pc);
       case 0x88 -> instruction118(pc);
       case 0x89 -> instruction119(pc);
       case 0x8A -> instruction120(pc);
       case 0x8B -> instruction121(pc);
-      case 0x8C -> instruction781(pc);
-      case 0x8D -> instruction782(pc);
-      case 0x8E -> instruction783(pc);
+      case 0x8C -> instruction782(pc);
+      case 0x8D -> instruction783(pc);
+      case 0x8E -> instruction784(pc);
       case 0x8F -> instruction125(pc);
       case 0x90 -> instruction126(pc);
       case 0x91 -> instruction127(pc);
       case 0x92 -> instruction128(pc);
       case 0x93 -> instruction129(pc);
-      case 0x94 -> instruction784(pc);
-      case 0x95 -> instruction785(pc);
-      case 0x96 -> instruction786(pc);
+      case 0x94 -> instruction785(pc);
+      case 0x95 -> instruction786(pc);
+      case 0x96 -> instruction787(pc);
       case 0x97 -> instruction133(pc);
       case 0x98 -> instruction134(pc);
       case 0x99 -> instruction135(pc);
       case 0x9A -> instruction136(pc);
       case 0x9B -> instruction137(pc);
-      case 0x9C -> instruction787(pc);
-      case 0x9D -> instruction788(pc);
-      case 0x9E -> instruction789(pc);
+      case 0x9C -> instruction788(pc);
+      case 0x9D -> instruction789(pc);
+      case 0x9E -> instruction790(pc);
       case 0x9F -> instruction141(pc);
       case 0xA0 -> instruction142(pc);
       case 0xA1 -> instruction143(pc);
       case 0xA2 -> instruction144(pc);
       case 0xA3 -> instruction145(pc);
-      case 0xA4 -> instruction790(pc);
-      case 0xA5 -> instruction791(pc);
-      case 0xA6 -> instruction792(pc);
+      case 0xA4 -> instruction791(pc);
+      case 0xA5 -> instruction792(pc);
+      case 0xA6 -> instruction793(pc);
       case 0xA7 -> instruction149(pc);
       case 0xA8 -> instruction150(pc);
       case 0xA9 -> instruction151(pc);
       case 0xAA -> instruction152(pc);
       case 0xAB -> instruction153(pc);
-      case 0xAC -> instruction793(pc);
-      case 0xAD -> instruction794(pc);
-      case 0xAE -> instruction795(pc);
+      case 0xAC -> instruction794(pc);
+      case 0xAD -> instruction795(pc);
+      case 0xAE -> instruction796(pc);
       case 0xAF -> instruction157(pc);
       case 0xB0 -> instruction158(pc);
       case 0xB1 -> instruction159(pc);
       case 0xB2 -> instruction160(pc);
       case 0xB3 -> instruction161(pc);
-      case 0xB4 -> instruction796(pc);
-      case 0xB5 -> instruction797(pc);
-      case 0xB6 -> instruction798(pc);
+      case 0xB4 -> instruction797(pc);
+      case 0xB5 -> instruction798(pc);
+      case 0xB6 -> instruction799(pc);
       case 0xB7 -> instruction165(pc);
       case 0xB8 -> instruction166(pc);
       case 0xB9 -> instruction167(pc);
       case 0xBA -> instruction168(pc);
       case 0xBB -> instruction169(pc);
-      case 0xBC -> instruction799(pc);
-      case 0xBD -> instruction800(pc);
-      case 0xBE -> instruction801(pc);
+      case 0xBC -> instruction800(pc);
+      case 0xBD -> instruction801(pc);
+      case 0xBE -> instruction802(pc);
       case 0xBF -> instruction173(pc);
       case 0xC1 -> instruction174(pc);
       case 0xC4 -> instruction464(pc);
@@ -1071,10 +1072,10 @@ class GeneratedPlanesCore extends PlanesCore {
       case 0xDB -> instruction375(pc);
       case 0xDC -> instruction663(pc);
       case 0xDE -> instruction664(pc);
-      case 0xE1 -> instruction994(pc);
-      case 0xE3 -> instruction995(pc);
+      case 0xE1 -> instruction995(pc);
+      case 0xE3 -> instruction996(pc);
       case 0xE4 -> instruction667(pc);
-      case 0xE5 -> instruction996(pc);
+      case 0xE5 -> instruction997(pc);
       case 0xE6 -> instruction669(pc);
       case 0xEB -> instruction670(pc);
       case 0xEC -> instruction671(pc);
@@ -1291,14 +1292,14 @@ class GeneratedPlanesCore extends PlanesCore {
       case 0xEB -> instruction670(pc);
       case 0xEC -> instruction685(pc);
       case 0xED -> tableED(pc, peek(pc + 1));
-      case 0xEE -> instruction720(pc);
+      case 0xEE -> instruction721(pc);
       case 0xF1 -> instruction673(pc);
-      case 0xF4 -> instruction721(pc);
+      case 0xF4 -> instruction722(pc);
       case 0xF5 -> instruction675(pc);
-      case 0xF6 -> instruction722(pc);
-      case 0xFC -> instruction723(pc);
+      case 0xF6 -> instruction723(pc);
+      case 0xFC -> instruction724(pc);
       case 0xFD -> tableFD(pc, peek(pc + 1));
-      case 0xFE -> instruction997(pc);
+      case 0xFE -> instruction998(pc);
     }
   }
 
@@ -4641,6 +4642,7 @@ class GeneratedPlanesCore extends PlanesCore {
   }
 
   private void instruction375(int pc) {
+    portRead = true;
     long v0 = inEveryPlane(0xFF);
     a = v0;
   }
@@ -12204,6 +12206,7 @@ class GeneratedPlanesCore extends PlanesCore {
   }
 
   private void instruction686(int pc) {
+    portRead = true;
     long v0 = inEveryPlane(0xFF);
     b = v0;
   }
@@ -12296,6 +12299,7 @@ class GeneratedPlanesCore extends PlanesCore {
   }
 
   private void instruction690(int pc) {
+    portRead = true;
     long v0 = inEveryPlane(0xFF);
     c = v0;
   }
@@ -12383,6 +12387,7 @@ class GeneratedPlanesCore extends PlanesCore {
   }
 
   private void instruction693(int pc) {
+    portRead = true;
     long v0 = inEveryPlane(0xFF);
     d = v0;
   }
@@ -12471,6 +12476,7 @@ class GeneratedPlanesCore extends PlanesCore {
   }
 
   private void instruction697(int pc) {
+    portRead = true;
     long v0 = inEveryPlane(0xFF);
     e = v0;
   }
@@ -12563,6 +12569,7 @@ class GeneratedPlanesCore extends PlanesCore {
   }
 
   private void instruction701(int pc) {
+    portRead = true;
     long v0 = inEveryPlane(0xFF);
     h = v0;
   }
@@ -12633,6 +12640,7 @@ class GeneratedPlanesCore extends PlanesCore {
   }
 
   private void instruction705(int pc) {
+    portRead = true;
     long v0 = inEveryPlane(0xFF);
     l = v0;
   }
@@ -12708,6 +12716,10 @@ class GeneratedPlanesCore extends PlanesCore {
   }
 
   private void instruction709(int pc) {
+    portRead = true;
+  }
+
+  private void instruction710(int pc) {
     int v0 = ((((((int) h & 0xFF) << 8) | ((int) l & 0xFF)) - sp()) - ((int) carry & 0xFF));
     int v1 = ((((((int) (h >>> 8) & 0xFF) << 8) | ((int) (l >>> 8) & 0xFF)) - sp()) - ((int) (carry >>> 8) & 0xFF));
     int v2 = ((((((int) (h >>> 16) & 0xFF) << 8) | ((int) (l >>> 16) & 0xFF)) - sp()) - ((int) (carry >>> 16) & 0xFF));
@@ -12748,7 +12760,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v13;
   }
 
-  private void instruction710(int pc) {
+  private void instruction711(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     int v1 = v0;
     long w0 = load(v1);
@@ -12785,7 +12797,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at5, inEveryPlane((sp() >> 8)), -1L);
   }
 
-  private void instruction711(int pc) {
+  private void instruction712(int pc) {
     int v0 = ((sp() + ((((int) h & 0xFF) << 8) | ((int) l & 0xFF))) + ((int) carry & 0xFF));
     int v1 = ((sp() + ((((int) (h >>> 8) & 0xFF) << 8) | ((int) (l >>> 8) & 0xFF))) + ((int) (carry >>> 8) & 0xFF));
     int v2 = ((sp() + ((((int) (h >>> 16) & 0xFF) << 8) | ((int) (l >>> 16) & 0xFF))) + ((int) (carry >>> 16) & 0xFF));
@@ -12826,7 +12838,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v13;
   }
 
-  private void instruction712(int pc) {
+  private void instruction713(int pc) {
     int at0;
     if (h == inEveryPlane((int) h) && l == inEveryPlane((int) l)) {
       int v1 = ((((int) h & 0xFF) << 8) | ((int) l & 0xFF));
@@ -12868,7 +12880,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v20;
   }
 
-  private void instruction713(int pc) {
+  private void instruction714(int pc) {
     long v0 = sub(c, EVERY_PLANE, 0L);
     long v1 = borrows(c, 0L, v0);
     long v2 = sub(b, v1, 0L);
@@ -12885,7 +12897,8 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v9;
   }
 
-  private void instruction714(int pc) {
+  private void instruction715(int pc) {
+    portRead = true;
     int at0;
     if (h == inEveryPlane((int) h) && l == inEveryPlane((int) l)) {
       int v1 = ((((int) h & 0xFF) << 8) | ((int) l & 0xFF));
@@ -12917,7 +12930,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v11;
   }
 
-  private void instruction715(int pc) {
+  private void instruction716(int pc) {
     int at0;
     if (h == inEveryPlane((int) h) && l == inEveryPlane((int) l)) {
       int v1 = ((((int) h & 0xFF) << 8) | ((int) l & 0xFF));
@@ -12943,7 +12956,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v12;
   }
 
-  private void instruction716(int pc) {
+  private void instruction717(int pc) {
     int at0;
     if (h == inEveryPlane((int) h) && l == inEveryPlane((int) l)) {
       int v1 = ((((int) h & 0xFF) << 8) | ((int) l & 0xFF));
@@ -12985,7 +12998,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v20;
   }
 
-  private void instruction717(int pc) {
+  private void instruction718(int pc) {
     long v0 = sub(c, EVERY_PLANE, 0L);
     long v1 = borrows(c, 0L, v0);
     long v2 = sub(b, v1, 0L);
@@ -13004,7 +13017,8 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v10;
   }
 
-  private void instruction718(int pc) {
+  private void instruction719(int pc) {
+    portRead = true;
     int at0;
     if (h == inEveryPlane((int) h) && l == inEveryPlane((int) l)) {
       int v1 = ((((int) h & 0xFF) << 8) | ((int) l & 0xFF));
@@ -13036,7 +13050,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v11;
   }
 
-  private void instruction719(int pc) {
+  private void instruction720(int pc) {
     int at0;
     if (h == inEveryPlane((int) h) && l == inEveryPlane((int) l)) {
       int v1 = ((((int) h & 0xFF) << 8) | ((int) l & 0xFF));
@@ -13062,7 +13076,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v12;
   }
 
-  private void instruction720(int pc) {
+  private void instruction721(int pc) {
     int v0 = ((pc + 1) & 0xFFFF);
     long w0 = load(v0);
     long v1 = (w0 ^ a);
@@ -13071,7 +13085,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v2;
   }
 
-  private void instruction721(int pc) {
+  private void instruction722(int pc) {
     int v0 = (pc + 3);
     int v1 = ((sp() - 2) & 0xFFFF);
     int v2 = ((v1 + 1) & 0xFFFF);
@@ -13080,7 +13094,7 @@ class GeneratedPlanesCore extends PlanesCore {
     if (!(((machineF() & 0x80) == 0x80))) store(v3, inEveryPlane((v0 & 0xFF)), -1L);
   }
 
-  private void instruction722(int pc) {
+  private void instruction723(int pc) {
     int v0 = ((pc + 1) & 0xFFFF);
     long w0 = load(v0);
     long v1 = (w0 | a);
@@ -13089,7 +13103,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v2;
   }
 
-  private void instruction723(int pc) {
+  private void instruction724(int pc) {
     int v0 = (pc + 3);
     int v1 = ((sp() - 2) & 0xFFFF);
     int v2 = ((v1 + 1) & 0xFFFF);
@@ -13098,7 +13112,7 @@ class GeneratedPlanesCore extends PlanesCore {
     if (((machineF() & 0x80) == 0x80)) store(v3, inEveryPlane((v0 & 0xFF)), -1L);
   }
 
-  private void instruction724(int pc) {
+  private void instruction725(int pc) {
     int v0 = (((int) iyh & 0xFF) << 8);
     int v1 = ((v0 | ((int) iyl & 0xFF)) + ((((int) b & 0xFF) << 8) | ((int) c & 0xFF)));
     int v2 = (((int) (iyh >>> 8) & 0xFF) << 8);
@@ -13147,7 +13161,7 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v21;
   }
 
-  private void instruction725(int pc) {
+  private void instruction726(int pc) {
     int v0 = (((int) iyh & 0xFF) << 8);
     int v1 = ((v0 | ((int) iyl & 0xFF)) + ((((int) d & 0xFF) << 8) | ((int) e & 0xFF)));
     int v2 = (((int) (iyh >>> 8) & 0xFF) << 8);
@@ -13196,7 +13210,7 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v21;
   }
 
-  private void instruction726(int pc) {
+  private void instruction727(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     int v1 = v0;
     long w0 = load(v1);
@@ -13208,7 +13222,7 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v4;
   }
 
-  private void instruction727(int pc) {
+  private void instruction728(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     int v1 = v0;
     long w0 = load(v1);
@@ -13245,7 +13259,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at5, iyh, -1L);
   }
 
-  private void instruction728(int pc) {
+  private void instruction729(int pc) {
     int v0 = (((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF)) + 1);
     int v1 = (((((int) (iyh >>> 8) & 0xFF) << 8) | ((int) (iyl >>> 8) & 0xFF)) + 1);
     int v2 = (((((int) (iyh >>> 16) & 0xFF) << 8) | ((int) (iyl >>> 16) & 0xFF)) + 1);
@@ -13269,26 +13283,26 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v11;
   }
 
-  private void instruction729(int pc) {
+  private void instruction730(int pc) {
     long v0 = add(EVERY_PLANE, iyh, 0L);
     long v1 = v0;
     iyh = v1;
   }
 
-  private void instruction730(int pc) {
+  private void instruction731(int pc) {
     long v0 = sub(iyh, EVERY_PLANE, 0L);
     long v1 = v0;
     iyh = v1;
   }
 
-  private void instruction731(int pc) {
+  private void instruction732(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     long v1 = w0;
     iyh = v1;
   }
 
-  private void instruction732(int pc) {
+  private void instruction733(int pc) {
     long v0 = borrows(iyh, iyh, iyh);
     long v1 = v0;
     long v2 = borrows(v0, iyl, v0);
@@ -13301,7 +13315,7 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v6;
   }
 
-  private void instruction733(int pc) {
+  private void instruction734(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     int v1 = v0;
     long w0 = load(v1);
@@ -13342,7 +13356,7 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v17;
   }
 
-  private void instruction734(int pc) {
+  private void instruction735(int pc) {
     int v0 = (((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF)) - 1);
     int v1 = (((((int) (iyh >>> 8) & 0xFF) << 8) | ((int) (iyl >>> 8) & 0xFF)) - 1);
     int v2 = (((((int) (iyh >>> 16) & 0xFF) << 8) | ((int) (iyl >>> 16) & 0xFF)) - 1);
@@ -13366,26 +13380,26 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v11;
   }
 
-  private void instruction735(int pc) {
+  private void instruction736(int pc) {
     long v0 = add(EVERY_PLANE, iyl, 0L);
     long v1 = v0;
     iyl = v1;
   }
 
-  private void instruction736(int pc) {
+  private void instruction737(int pc) {
     long v0 = sub(iyl, EVERY_PLANE, 0L);
     long v1 = v0;
     iyl = v1;
   }
 
-  private void instruction737(int pc) {
+  private void instruction738(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     long v1 = w0;
     iyl = v1;
   }
 
-  private void instruction738(int pc) {
+  private void instruction739(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13413,7 +13427,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at1, v12, -1L);
   }
 
-  private void instruction739(int pc) {
+  private void instruction740(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13441,7 +13455,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at1, v12, -1L);
   }
 
-  private void instruction740(int pc) {
+  private void instruction741(int pc) {
     int v0 = ((pc + 3) & 0xFFFF);
     long w0 = load(v0);
     int v1 = ((pc + 2) & 0xFFFF);
@@ -13467,7 +13481,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at2, w0, -1L);
   }
 
-  private void instruction741(int pc) {
+  private void instruction742(int pc) {
     int v0 = (((int) iyh & 0xFF) << 8);
     int v1 = ((v0 | ((int) iyl & 0xFF)) + sp());
     int v2 = (((int) (iyh >>> 8) & 0xFF) << 8);
@@ -13516,17 +13530,17 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v21;
   }
 
-  private void instruction742(int pc) {
+  private void instruction743(int pc) {
     long v0 = iyh;
     b = v0;
   }
 
-  private void instruction743(int pc) {
+  private void instruction744(int pc) {
     long v0 = iyl;
     b = v0;
   }
 
-  private void instruction744(int pc) {
+  private void instruction745(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13552,17 +13566,17 @@ class GeneratedPlanesCore extends PlanesCore {
     b = v10;
   }
 
-  private void instruction745(int pc) {
+  private void instruction746(int pc) {
     long v0 = iyh;
     c = v0;
   }
 
-  private void instruction746(int pc) {
+  private void instruction747(int pc) {
     long v0 = iyl;
     c = v0;
   }
 
-  private void instruction747(int pc) {
+  private void instruction748(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13588,17 +13602,17 @@ class GeneratedPlanesCore extends PlanesCore {
     c = v10;
   }
 
-  private void instruction748(int pc) {
+  private void instruction749(int pc) {
     long v0 = iyh;
     d = v0;
   }
 
-  private void instruction749(int pc) {
+  private void instruction750(int pc) {
     long v0 = iyl;
     d = v0;
   }
 
-  private void instruction750(int pc) {
+  private void instruction751(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13624,17 +13638,17 @@ class GeneratedPlanesCore extends PlanesCore {
     d = v10;
   }
 
-  private void instruction751(int pc) {
+  private void instruction752(int pc) {
     long v0 = iyh;
     e = v0;
   }
 
-  private void instruction752(int pc) {
+  private void instruction753(int pc) {
     long v0 = iyl;
     e = v0;
   }
 
-  private void instruction753(int pc) {
+  private void instruction754(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13660,32 +13674,32 @@ class GeneratedPlanesCore extends PlanesCore {
     e = v10;
   }
 
-  private void instruction754(int pc) {
+  private void instruction755(int pc) {
     long v0 = b;
     iyh = v0;
   }
 
-  private void instruction755(int pc) {
+  private void instruction756(int pc) {
     long v0 = c;
     iyh = v0;
   }
 
-  private void instruction756(int pc) {
+  private void instruction757(int pc) {
     long v0 = d;
     iyh = v0;
   }
 
-  private void instruction757(int pc) {
+  private void instruction758(int pc) {
     long v0 = e;
     iyh = v0;
   }
 
-  private void instruction758(int pc) {
+  private void instruction759(int pc) {
     long v0 = iyl;
     iyh = v0;
   }
 
-  private void instruction759(int pc) {
+  private void instruction760(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13711,37 +13725,37 @@ class GeneratedPlanesCore extends PlanesCore {
     h = v10;
   }
 
-  private void instruction760(int pc) {
+  private void instruction761(int pc) {
     long v0 = a;
     iyh = v0;
   }
 
-  private void instruction761(int pc) {
+  private void instruction762(int pc) {
     long v0 = b;
     iyl = v0;
   }
 
-  private void instruction762(int pc) {
+  private void instruction763(int pc) {
     long v0 = c;
     iyl = v0;
   }
 
-  private void instruction763(int pc) {
+  private void instruction764(int pc) {
     long v0 = d;
     iyl = v0;
   }
 
-  private void instruction764(int pc) {
+  private void instruction765(int pc) {
     long v0 = e;
     iyl = v0;
   }
 
-  private void instruction765(int pc) {
+  private void instruction766(int pc) {
     long v0 = iyh;
     iyl = v0;
   }
 
-  private void instruction766(int pc) {
+  private void instruction767(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13767,33 +13781,9 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v10;
   }
 
-  private void instruction767(int pc) {
+  private void instruction768(int pc) {
     long v0 = a;
     iyl = v0;
-  }
-
-  private void instruction768(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      at1 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-    } else {
-      int v3 = iy();
-      boolean v4 = alignment.takesTheMachines(v3);
-      int v5 = v3;
-      int v6 = pc;
-      long high7 = 0, low7 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v8 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v9 = (((((v8 == v5) || v4) ? v5 : v8) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        high7 |= (long) (v9 >> 8 & 0xFF) << k;
-        low7 |= (long) (v9 & 0xFF) << k;
-      }
-      at1 = at(high7, low7);
-    }
-    store(at1, b, -1L);
   }
 
   private void instruction769(int pc) {
@@ -13817,7 +13807,7 @@ class GeneratedPlanesCore extends PlanesCore {
       }
       at1 = at(high7, low7);
     }
-    store(at1, c, -1L);
+    store(at1, b, -1L);
   }
 
   private void instruction770(int pc) {
@@ -13841,7 +13831,7 @@ class GeneratedPlanesCore extends PlanesCore {
       }
       at1 = at(high7, low7);
     }
-    store(at1, d, -1L);
+    store(at1, c, -1L);
   }
 
   private void instruction771(int pc) {
@@ -13865,7 +13855,7 @@ class GeneratedPlanesCore extends PlanesCore {
       }
       at1 = at(high7, low7);
     }
-    store(at1, e, -1L);
+    store(at1, d, -1L);
   }
 
   private void instruction772(int pc) {
@@ -13889,7 +13879,7 @@ class GeneratedPlanesCore extends PlanesCore {
       }
       at1 = at(high7, low7);
     }
-    store(at1, h, -1L);
+    store(at1, e, -1L);
   }
 
   private void instruction773(int pc) {
@@ -13913,7 +13903,7 @@ class GeneratedPlanesCore extends PlanesCore {
       }
       at1 = at(high7, low7);
     }
-    store(at1, l, -1L);
+    store(at1, h, -1L);
   }
 
   private void instruction774(int pc) {
@@ -13937,20 +13927,44 @@ class GeneratedPlanesCore extends PlanesCore {
       }
       at1 = at(high7, low7);
     }
-    store(at1, a, -1L);
+    store(at1, l, -1L);
   }
 
   private void instruction775(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      at1 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+    } else {
+      int v3 = iy();
+      boolean v4 = alignment.takesTheMachines(v3);
+      int v5 = v3;
+      int v6 = pc;
+      long high7 = 0, low7 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v8 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v9 = (((((v8 == v5) || v4) ? v5 : v8) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        high7 |= (long) (v9 >> 8 & 0xFF) << k;
+        low7 |= (long) (v9 & 0xFF) << k;
+      }
+      at1 = at(high7, low7);
+    }
+    store(at1, a, -1L);
+  }
+
+  private void instruction776(int pc) {
     long v0 = iyh;
     a = v0;
   }
 
-  private void instruction776(int pc) {
+  private void instruction777(int pc) {
     long v0 = iyl;
     a = v0;
   }
 
-  private void instruction777(int pc) {
+  private void instruction778(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -13976,7 +13990,7 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v10;
   }
 
-  private void instruction778(int pc) {
+  private void instruction779(int pc) {
     int v0 = ((((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF)) >> 8) + ((int) a & 0xFF));
     int v1 = ((((((int) (iyh >>> 8) & 0xFF) << 8) | ((int) (iyl >>> 8) & 0xFF)) >> 8) + ((int) (a >>> 8) & 0xFF));
     int v2 = ((((((int) (iyh >>> 16) & 0xFF) << 8) | ((int) (iyl >>> 16) & 0xFF)) >> 8) + ((int) (a >>> 16) & 0xFF));
@@ -14007,7 +14021,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v11;
   }
 
-  private void instruction779(int pc) {
+  private void instruction780(int pc) {
     long v0 = add(a, iyl, 0L);
     long v1 = v0;
     long v2 = borrows(v0, a, iyl);
@@ -14016,7 +14030,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v3;
   }
 
-  private void instruction780(int pc) {
+  private void instruction781(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14046,7 +14060,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v13;
   }
 
-  private void instruction781(int pc) {
+  private void instruction782(int pc) {
     int v0 = ((((int) a & 0xFF) + (((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF)) >> 8)) + ((int) carry & 0xFF));
     int v1 = ((((int) (a >>> 8) & 0xFF) + (((((int) (iyh >>> 8) & 0xFF) << 8) | ((int) (iyl >>> 8) & 0xFF)) >> 8)) + ((int) (carry >>> 8) & 0xFF));
     int v2 = ((((int) (a >>> 16) & 0xFF) + (((((int) (iyh >>> 16) & 0xFF) << 8) | ((int) (iyl >>> 16) & 0xFF)) >> 8)) + ((int) (carry >>> 16) & 0xFF));
@@ -14077,7 +14091,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v11;
   }
 
-  private void instruction782(int pc) {
+  private void instruction783(int pc) {
     long v0 = add(iyl, a, carry);
     long v1 = v0;
     long v2 = borrows(v0, iyl, a);
@@ -14086,7 +14100,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v3;
   }
 
-  private void instruction783(int pc) {
+  private void instruction784(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14116,7 +14130,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v13;
   }
 
-  private void instruction784(int pc) {
+  private void instruction785(int pc) {
     int v0 = (((int) a & 0xFF) - (((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF)) >> 8));
     int v1 = (((int) (a >>> 8) & 0xFF) - (((((int) (iyh >>> 8) & 0xFF) << 8) | ((int) (iyl >>> 8) & 0xFF)) >> 8));
     int v2 = (((int) (a >>> 16) & 0xFF) - (((((int) (iyh >>> 16) & 0xFF) << 8) | ((int) (iyl >>> 16) & 0xFF)) >> 8));
@@ -14147,7 +14161,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v11;
   }
 
-  private void instruction785(int pc) {
+  private void instruction786(int pc) {
     long v0 = sub(a, iyl, 0L);
     long v1 = v0;
     long v2 = borrows(a, iyl, v0);
@@ -14156,7 +14170,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v3;
   }
 
-  private void instruction786(int pc) {
+  private void instruction787(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14186,7 +14200,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v13;
   }
 
-  private void instruction787(int pc) {
+  private void instruction788(int pc) {
     int v0 = ((((int) a & 0xFF) - (((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF)) >> 8)) - ((int) carry & 0xFF));
     int v1 = ((((int) (a >>> 8) & 0xFF) - (((((int) (iyh >>> 8) & 0xFF) << 8) | ((int) (iyl >>> 8) & 0xFF)) >> 8)) - ((int) (carry >>> 8) & 0xFF));
     int v2 = ((((int) (a >>> 16) & 0xFF) - (((((int) (iyh >>> 16) & 0xFF) << 8) | ((int) (iyl >>> 16) & 0xFF)) >> 8)) - ((int) (carry >>> 16) & 0xFF));
@@ -14217,7 +14231,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v11;
   }
 
-  private void instruction788(int pc) {
+  private void instruction789(int pc) {
     long v0 = sub(a, iyl, carry);
     long v1 = v0;
     long v2 = borrows(a, iyl, v0);
@@ -14226,7 +14240,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v3;
   }
 
-  private void instruction789(int pc) {
+  private void instruction790(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14256,21 +14270,21 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v13;
   }
 
-  private void instruction790(int pc) {
+  private void instruction791(int pc) {
     long v0 = (iyh & a);
     long v1 = inEveryPlane(0);
     a = v0;
     carry = v1;
   }
 
-  private void instruction791(int pc) {
+  private void instruction792(int pc) {
     long v0 = (iyl & a);
     long v1 = inEveryPlane(0);
     a = v0;
     carry = v1;
   }
 
-  private void instruction792(int pc) {
+  private void instruction793(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14298,21 +14312,21 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v11;
   }
 
-  private void instruction793(int pc) {
+  private void instruction794(int pc) {
     long v0 = (iyh ^ a);
     long v1 = inEveryPlane(0);
     a = v0;
     carry = v1;
   }
 
-  private void instruction794(int pc) {
+  private void instruction795(int pc) {
     long v0 = (iyl ^ a);
     long v1 = inEveryPlane(0);
     a = v0;
     carry = v1;
   }
 
-  private void instruction795(int pc) {
+  private void instruction796(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14340,21 +14354,21 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v11;
   }
 
-  private void instruction796(int pc) {
+  private void instruction797(int pc) {
     long v0 = (iyh | a);
     long v1 = inEveryPlane(0);
     a = v0;
     carry = v1;
   }
 
-  private void instruction797(int pc) {
+  private void instruction798(int pc) {
     long v0 = (iyl | a);
     long v1 = inEveryPlane(0);
     a = v0;
     carry = v1;
   }
 
-  private void instruction798(int pc) {
+  private void instruction799(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14382,7 +14396,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v11;
   }
 
-  private void instruction799(int pc) {
+  private void instruction800(int pc) {
     long v0 = (long) (((((((int) a & 0xFF) - (((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF)) >> 8)) & 0x100) != 0) ? 1 : 0))
         | (long) (((((((int) (a >>> 8) & 0xFF) - (((((int) (iyh >>> 8) & 0xFF) << 8) | ((int) (iyl >>> 8) & 0xFF)) >> 8)) & 0x100) != 0) ? 1 : 0)) << 8
         | (long) (((((((int) (a >>> 16) & 0xFF) - (((((int) (iyh >>> 16) & 0xFF) << 8) | ((int) (iyl >>> 16) & 0xFF)) >> 8)) & 0x100) != 0) ? 1 : 0)) << 16
@@ -14395,14 +14409,14 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v1;
   }
 
-  private void instruction800(int pc) {
+  private void instruction801(int pc) {
     long v0 = sub(a, iyl, 0L);
     long v1 = borrows(a, iyl, v0);
     long v2 = v1;
     carry = v2;
   }
 
-  private void instruction801(int pc) {
+  private void instruction802(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14428,40 +14442,6 @@ class GeneratedPlanesCore extends PlanesCore {
     long v11 = borrows(a, w1, v10);
     long v12 = v11;
     carry = v12;
-  }
-
-  private void instruction802(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    long v12 = borrows(w1, w1, w1);
-    long v13 = add(w1, w1, v12);
-    store(at1, v13, -1L);
-    long v14 = v13;
-    long v15 = borrows(v13, w1, v13);
-    long v16 = v15;
-    b = v14;
-    carry = v16;
   }
 
   private void instruction803(int pc) {
@@ -14494,7 +14474,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v14 = v13;
     long v15 = borrows(v13, w1, v13);
     long v16 = v15;
-    c = v14;
+    b = v14;
     carry = v16;
   }
 
@@ -14528,7 +14508,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v14 = v13;
     long v15 = borrows(v13, w1, v13);
     long v16 = v15;
-    d = v14;
+    c = v14;
     carry = v16;
   }
 
@@ -14562,7 +14542,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v14 = v13;
     long v15 = borrows(v13, w1, v13);
     long v16 = v15;
-    e = v14;
+    d = v14;
     carry = v16;
   }
 
@@ -14593,11 +14573,11 @@ class GeneratedPlanesCore extends PlanesCore {
     long v12 = borrows(w1, w1, w1);
     long v13 = add(w1, w1, v12);
     store(at1, v13, -1L);
-    long v14 = borrows(v13, w1, v13);
-    long v15 = v14;
-    long v16 = v13;
-    carry = v15;
-    h = v16;
+    long v14 = v13;
+    long v15 = borrows(v13, w1, v13);
+    long v16 = v15;
+    e = v14;
+    carry = v16;
   }
 
   private void instruction807(int pc) {
@@ -14631,7 +14611,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = v14;
     long v16 = v13;
     carry = v15;
-    l = v16;
+    h = v16;
   }
 
   private void instruction808(int pc) {
@@ -14663,10 +14643,44 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at1, v13, -1L);
     long v14 = borrows(v13, w1, v13);
     long v15 = v14;
+    long v16 = v13;
     carry = v15;
+    l = v16;
   }
 
   private void instruction809(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    long v12 = borrows(w1, w1, w1);
+    long v13 = add(w1, w1, v12);
+    store(at1, v13, -1L);
+    long v14 = borrows(v13, w1, v13);
+    long v15 = v14;
+    carry = v15;
+  }
+
+  private void instruction810(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14700,7 +14714,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v16;
   }
 
-  private void instruction810(int pc) {
+  private void instruction811(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14733,7 +14747,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v15;
   }
 
-  private void instruction811(int pc) {
+  private void instruction812(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14766,7 +14780,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v15;
   }
 
-  private void instruction812(int pc) {
+  private void instruction813(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14799,7 +14813,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v15;
   }
 
-  private void instruction813(int pc) {
+  private void instruction814(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14832,7 +14846,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v15;
   }
 
-  private void instruction814(int pc) {
+  private void instruction815(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14865,7 +14879,7 @@ class GeneratedPlanesCore extends PlanesCore {
     h = v15;
   }
 
-  private void instruction815(int pc) {
+  private void instruction816(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14898,7 +14912,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v15;
   }
 
-  private void instruction816(int pc) {
+  private void instruction817(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14929,7 +14943,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v14;
   }
 
-  private void instruction817(int pc) {
+  private void instruction818(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -14960,41 +14974,6 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = (w1 & inEveryPlane(1));
     a = v14;
     carry = v15;
-  }
-
-  private void instruction818(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    long v12 = add(w1, w1, carry);
-    store(at1, v12, -1L);
-    long v13 = v12;
-    long v14 = borrows(w1, w1, w1);
-    long v15 = add(w1, w1, v14);
-    long v16 = borrows(v15, w1, v15);
-    long v17 = v16;
-    b = v13;
-    carry = v17;
   }
 
   private void instruction819(int pc) {
@@ -15028,7 +15007,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    c = v13;
+    b = v13;
     carry = v17;
   }
 
@@ -15063,7 +15042,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    d = v13;
+    c = v13;
     carry = v17;
   }
 
@@ -15098,7 +15077,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    e = v13;
+    d = v13;
     carry = v17;
   }
 
@@ -15128,13 +15107,13 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     long v12 = add(w1, w1, carry);
     store(at1, v12, -1L);
-    long v13 = borrows(w1, w1, w1);
-    long v14 = add(w1, w1, v13);
-    long v15 = borrows(v14, w1, v14);
-    long v16 = v15;
-    long v17 = v12;
-    carry = v16;
-    h = v17;
+    long v13 = v12;
+    long v14 = borrows(w1, w1, w1);
+    long v15 = add(w1, w1, v14);
+    long v16 = borrows(v15, w1, v15);
+    long v17 = v16;
+    e = v13;
+    carry = v17;
   }
 
   private void instruction823(int pc) {
@@ -15169,7 +15148,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v16 = v15;
     long v17 = v12;
     carry = v16;
-    l = v17;
+    h = v17;
   }
 
   private void instruction824(int pc) {
@@ -15202,10 +15181,45 @@ class GeneratedPlanesCore extends PlanesCore {
     long v14 = add(w1, w1, v13);
     long v15 = borrows(v14, w1, v14);
     long v16 = v15;
+    long v17 = v12;
     carry = v16;
+    l = v17;
   }
 
   private void instruction825(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    long v12 = add(w1, w1, carry);
+    store(at1, v12, -1L);
+    long v13 = borrows(w1, w1, w1);
+    long v14 = add(w1, w1, v13);
+    long v15 = borrows(v14, w1, v14);
+    long v16 = v15;
+    carry = v16;
+  }
+
+  private void instruction826(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15240,38 +15254,6 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v17;
   }
 
-  private void instruction826(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    long v12 = shiftedRight(w1, carry);
-    store(at1, v12, -1L);
-    long v13 = v12;
-    long v14 = (w1 & inEveryPlane(1));
-    b = v13;
-    carry = v14;
-  }
-
   private void instruction827(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -15300,7 +15282,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at1, v12, -1L);
     long v13 = v12;
     long v14 = (w1 & inEveryPlane(1));
-    c = v13;
+    b = v13;
     carry = v14;
   }
 
@@ -15332,7 +15314,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at1, v12, -1L);
     long v13 = v12;
     long v14 = (w1 & inEveryPlane(1));
-    d = v13;
+    c = v13;
     carry = v14;
   }
 
@@ -15364,7 +15346,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at1, v12, -1L);
     long v13 = v12;
     long v14 = (w1 & inEveryPlane(1));
-    e = v13;
+    d = v13;
     carry = v14;
   }
 
@@ -15394,10 +15376,10 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     long v12 = shiftedRight(w1, carry);
     store(at1, v12, -1L);
-    long v13 = (w1 & inEveryPlane(1));
-    long v14 = v12;
-    carry = v13;
-    h = v14;
+    long v13 = v12;
+    long v14 = (w1 & inEveryPlane(1));
+    e = v13;
+    carry = v14;
   }
 
   private void instruction831(int pc) {
@@ -15429,7 +15411,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v13 = (w1 & inEveryPlane(1));
     long v14 = v12;
     carry = v13;
-    l = v14;
+    h = v14;
   }
 
   private void instruction832(int pc) {
@@ -15459,10 +15441,42 @@ class GeneratedPlanesCore extends PlanesCore {
     long v12 = shiftedRight(w1, carry);
     store(at1, v12, -1L);
     long v13 = (w1 & inEveryPlane(1));
+    long v14 = v12;
     carry = v13;
+    l = v14;
   }
 
   private void instruction833(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    long v12 = shiftedRight(w1, carry);
+    store(at1, v12, -1L);
+    long v13 = (w1 & inEveryPlane(1));
+    carry = v13;
+  }
+
+  private void instruction834(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15492,41 +15506,6 @@ class GeneratedPlanesCore extends PlanesCore {
     long v14 = (w1 & inEveryPlane(1));
     a = v13;
     carry = v14;
-  }
-
-  private void instruction834(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    long v12 = add(w1, w1, 0L);
-    store(at1, v12, -1L);
-    long v13 = v12;
-    long v14 = borrows(w1, w1, w1);
-    long v15 = add(w1, w1, v14);
-    long v16 = borrows(v15, w1, v15);
-    long v17 = v16;
-    b = v13;
-    carry = v17;
   }
 
   private void instruction835(int pc) {
@@ -15560,7 +15539,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    c = v13;
+    b = v13;
     carry = v17;
   }
 
@@ -15595,7 +15574,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    d = v13;
+    c = v13;
     carry = v17;
   }
 
@@ -15630,7 +15609,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    e = v13;
+    d = v13;
     carry = v17;
   }
 
@@ -15660,13 +15639,13 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     long v12 = add(w1, w1, 0L);
     store(at1, v12, -1L);
-    long v13 = borrows(w1, w1, w1);
-    long v14 = add(w1, w1, v13);
-    long v15 = borrows(v14, w1, v14);
-    long v16 = v15;
-    long v17 = v12;
-    carry = v16;
-    h = v17;
+    long v13 = v12;
+    long v14 = borrows(w1, w1, w1);
+    long v15 = add(w1, w1, v14);
+    long v16 = borrows(v15, w1, v15);
+    long v17 = v16;
+    e = v13;
+    carry = v17;
   }
 
   private void instruction839(int pc) {
@@ -15701,7 +15680,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v16 = v15;
     long v17 = v12;
     carry = v16;
-    l = v17;
+    h = v17;
   }
 
   private void instruction840(int pc) {
@@ -15734,10 +15713,45 @@ class GeneratedPlanesCore extends PlanesCore {
     long v14 = add(w1, w1, v13);
     long v15 = borrows(v14, w1, v14);
     long v16 = v15;
+    long v17 = v12;
     carry = v16;
+    l = v17;
   }
 
   private void instruction841(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    long v12 = add(w1, w1, 0L);
+    store(at1, v12, -1L);
+    long v13 = borrows(w1, w1, w1);
+    long v14 = add(w1, w1, v13);
+    long v15 = borrows(v14, w1, v14);
+    long v16 = v15;
+    carry = v16;
+  }
+
+  private void instruction842(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15772,7 +15786,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v17;
   }
 
-  private void instruction842(int pc) {
+  private void instruction843(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15805,7 +15819,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v15;
   }
 
-  private void instruction843(int pc) {
+  private void instruction844(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15838,7 +15852,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v15;
   }
 
-  private void instruction844(int pc) {
+  private void instruction845(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15871,7 +15885,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v15;
   }
 
-  private void instruction845(int pc) {
+  private void instruction846(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15904,7 +15918,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v15;
   }
 
-  private void instruction846(int pc) {
+  private void instruction847(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15937,7 +15951,7 @@ class GeneratedPlanesCore extends PlanesCore {
     h = v15;
   }
 
-  private void instruction847(int pc) {
+  private void instruction848(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -15970,7 +15984,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v15;
   }
 
-  private void instruction848(int pc) {
+  private void instruction849(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16001,7 +16015,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v14;
   }
 
-  private void instruction849(int pc) {
+  private void instruction850(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16032,41 +16046,6 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = (w1 & inEveryPlane(1));
     a = v14;
     carry = v15;
-  }
-
-  private void instruction850(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    long v12 = add(w1, w1, EVERY_PLANE);
-    store(at1, v12, -1L);
-    long v13 = v12;
-    long v14 = borrows(w1, w1, w1);
-    long v15 = add(w1, w1, v14);
-    long v16 = borrows(v15, w1, v15);
-    long v17 = v16;
-    b = v13;
-    carry = v17;
   }
 
   private void instruction851(int pc) {
@@ -16100,7 +16079,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    c = v13;
+    b = v13;
     carry = v17;
   }
 
@@ -16135,7 +16114,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    d = v13;
+    c = v13;
     carry = v17;
   }
 
@@ -16170,7 +16149,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v15 = add(w1, w1, v14);
     long v16 = borrows(v15, w1, v15);
     long v17 = v16;
-    e = v13;
+    d = v13;
     carry = v17;
   }
 
@@ -16200,13 +16179,13 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     long v12 = add(w1, w1, EVERY_PLANE);
     store(at1, v12, -1L);
-    long v13 = borrows(w1, w1, w1);
-    long v14 = add(w1, w1, v13);
-    long v15 = borrows(v14, w1, v14);
-    long v16 = v15;
-    long v17 = v12;
-    carry = v16;
-    h = v17;
+    long v13 = v12;
+    long v14 = borrows(w1, w1, w1);
+    long v15 = add(w1, w1, v14);
+    long v16 = borrows(v15, w1, v15);
+    long v17 = v16;
+    e = v13;
+    carry = v17;
   }
 
   private void instruction855(int pc) {
@@ -16241,7 +16220,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long v16 = v15;
     long v17 = v12;
     carry = v16;
-    l = v17;
+    h = v17;
   }
 
   private void instruction856(int pc) {
@@ -16274,10 +16253,45 @@ class GeneratedPlanesCore extends PlanesCore {
     long v14 = add(w1, w1, v13);
     long v15 = borrows(v14, w1, v14);
     long v16 = v15;
+    long v17 = v12;
     carry = v16;
+    l = v17;
   }
 
   private void instruction857(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    long v12 = add(w1, w1, EVERY_PLANE);
+    store(at1, v12, -1L);
+    long v13 = borrows(w1, w1, w1);
+    long v14 = add(w1, w1, v13);
+    long v15 = borrows(v14, w1, v14);
+    long v16 = v15;
+    carry = v16;
+  }
+
+  private void instruction858(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16312,7 +16326,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v17;
   }
 
-  private void instruction858(int pc) {
+  private void instruction859(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16344,7 +16358,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v14;
   }
 
-  private void instruction859(int pc) {
+  private void instruction860(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16376,7 +16390,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v14;
   }
 
-  private void instruction860(int pc) {
+  private void instruction861(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16408,7 +16422,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v14;
   }
 
-  private void instruction861(int pc) {
+  private void instruction862(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16440,7 +16454,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v14;
   }
 
-  private void instruction862(int pc) {
+  private void instruction863(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16472,7 +16486,7 @@ class GeneratedPlanesCore extends PlanesCore {
     h = v14;
   }
 
-  private void instruction863(int pc) {
+  private void instruction864(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16504,7 +16518,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v14;
   }
 
-  private void instruction864(int pc) {
+  private void instruction865(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16534,7 +16548,7 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v13;
   }
 
-  private void instruction865(int pc) {
+  private void instruction866(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16566,35 +16580,6 @@ class GeneratedPlanesCore extends PlanesCore {
     carry = v14;
   }
 
-  private void instruction866(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 & inEveryPlane(0xFE)), -1L);
-    long v12 = (w1 & inEveryPlane(0xFE));
-    b = v12;
-  }
-
   private void instruction867(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -16621,7 +16606,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFE)), -1L);
     long v12 = (w1 & inEveryPlane(0xFE));
-    c = v12;
+    b = v12;
   }
 
   private void instruction868(int pc) {
@@ -16650,7 +16635,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFE)), -1L);
     long v12 = (w1 & inEveryPlane(0xFE));
-    d = v12;
+    c = v12;
   }
 
   private void instruction869(int pc) {
@@ -16679,7 +16664,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFE)), -1L);
     long v12 = (w1 & inEveryPlane(0xFE));
-    e = v12;
+    d = v12;
   }
 
   private void instruction870(int pc) {
@@ -16708,7 +16693,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFE)), -1L);
     long v12 = (w1 & inEveryPlane(0xFE));
-    h = v12;
+    e = v12;
   }
 
   private void instruction871(int pc) {
@@ -16737,7 +16722,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFE)), -1L);
     long v12 = (w1 & inEveryPlane(0xFE));
-    l = v12;
+    h = v12;
   }
 
   private void instruction872(int pc) {
@@ -16765,9 +16750,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFE)), -1L);
+    long v12 = (w1 & inEveryPlane(0xFE));
+    l = v12;
   }
 
   private void instruction873(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 & inEveryPlane(0xFE)), -1L);
+  }
+
+  private void instruction874(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -16796,35 +16810,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction874(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 & inEveryPlane(0xFD)), -1L);
-    long v12 = (w1 & inEveryPlane(0xFD));
-    b = v12;
-  }
-
   private void instruction875(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -16851,7 +16836,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFD)), -1L);
     long v12 = (w1 & inEveryPlane(0xFD));
-    c = v12;
+    b = v12;
   }
 
   private void instruction876(int pc) {
@@ -16880,7 +16865,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFD)), -1L);
     long v12 = (w1 & inEveryPlane(0xFD));
-    d = v12;
+    c = v12;
   }
 
   private void instruction877(int pc) {
@@ -16909,7 +16894,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFD)), -1L);
     long v12 = (w1 & inEveryPlane(0xFD));
-    e = v12;
+    d = v12;
   }
 
   private void instruction878(int pc) {
@@ -16938,7 +16923,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFD)), -1L);
     long v12 = (w1 & inEveryPlane(0xFD));
-    h = v12;
+    e = v12;
   }
 
   private void instruction879(int pc) {
@@ -16967,7 +16952,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFD)), -1L);
     long v12 = (w1 & inEveryPlane(0xFD));
-    l = v12;
+    h = v12;
   }
 
   private void instruction880(int pc) {
@@ -16995,9 +16980,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFD)), -1L);
+    long v12 = (w1 & inEveryPlane(0xFD));
+    l = v12;
   }
 
   private void instruction881(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 & inEveryPlane(0xFD)), -1L);
+  }
+
+  private void instruction882(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -17026,35 +17040,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction882(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 & inEveryPlane(0xFB)), -1L);
-    long v12 = (w1 & inEveryPlane(0xFB));
-    b = v12;
-  }
-
   private void instruction883(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -17081,7 +17066,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFB)), -1L);
     long v12 = (w1 & inEveryPlane(0xFB));
-    c = v12;
+    b = v12;
   }
 
   private void instruction884(int pc) {
@@ -17110,7 +17095,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFB)), -1L);
     long v12 = (w1 & inEveryPlane(0xFB));
-    d = v12;
+    c = v12;
   }
 
   private void instruction885(int pc) {
@@ -17139,7 +17124,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFB)), -1L);
     long v12 = (w1 & inEveryPlane(0xFB));
-    e = v12;
+    d = v12;
   }
 
   private void instruction886(int pc) {
@@ -17168,7 +17153,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFB)), -1L);
     long v12 = (w1 & inEveryPlane(0xFB));
-    h = v12;
+    e = v12;
   }
 
   private void instruction887(int pc) {
@@ -17197,7 +17182,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFB)), -1L);
     long v12 = (w1 & inEveryPlane(0xFB));
-    l = v12;
+    h = v12;
   }
 
   private void instruction888(int pc) {
@@ -17225,9 +17210,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xFB)), -1L);
+    long v12 = (w1 & inEveryPlane(0xFB));
+    l = v12;
   }
 
   private void instruction889(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 & inEveryPlane(0xFB)), -1L);
+  }
+
+  private void instruction890(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -17256,35 +17270,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction890(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 & inEveryPlane(0xF7)), -1L);
-    long v12 = (w1 & inEveryPlane(0xF7));
-    b = v12;
-  }
-
   private void instruction891(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -17311,7 +17296,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xF7)), -1L);
     long v12 = (w1 & inEveryPlane(0xF7));
-    c = v12;
+    b = v12;
   }
 
   private void instruction892(int pc) {
@@ -17340,7 +17325,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xF7)), -1L);
     long v12 = (w1 & inEveryPlane(0xF7));
-    d = v12;
+    c = v12;
   }
 
   private void instruction893(int pc) {
@@ -17369,7 +17354,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xF7)), -1L);
     long v12 = (w1 & inEveryPlane(0xF7));
-    e = v12;
+    d = v12;
   }
 
   private void instruction894(int pc) {
@@ -17398,7 +17383,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xF7)), -1L);
     long v12 = (w1 & inEveryPlane(0xF7));
-    h = v12;
+    e = v12;
   }
 
   private void instruction895(int pc) {
@@ -17427,7 +17412,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xF7)), -1L);
     long v12 = (w1 & inEveryPlane(0xF7));
-    l = v12;
+    h = v12;
   }
 
   private void instruction896(int pc) {
@@ -17455,9 +17440,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xF7)), -1L);
+    long v12 = (w1 & inEveryPlane(0xF7));
+    l = v12;
   }
 
   private void instruction897(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 & inEveryPlane(0xF7)), -1L);
+  }
+
+  private void instruction898(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -17486,35 +17500,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction898(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 & inEveryPlane(0xEF)), -1L);
-    long v12 = (w1 & inEveryPlane(0xEF));
-    b = v12;
-  }
-
   private void instruction899(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -17541,7 +17526,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xEF)), -1L);
     long v12 = (w1 & inEveryPlane(0xEF));
-    c = v12;
+    b = v12;
   }
 
   private void instruction900(int pc) {
@@ -17570,7 +17555,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xEF)), -1L);
     long v12 = (w1 & inEveryPlane(0xEF));
-    d = v12;
+    c = v12;
   }
 
   private void instruction901(int pc) {
@@ -17599,7 +17584,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xEF)), -1L);
     long v12 = (w1 & inEveryPlane(0xEF));
-    e = v12;
+    d = v12;
   }
 
   private void instruction902(int pc) {
@@ -17628,7 +17613,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xEF)), -1L);
     long v12 = (w1 & inEveryPlane(0xEF));
-    h = v12;
+    e = v12;
   }
 
   private void instruction903(int pc) {
@@ -17657,7 +17642,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xEF)), -1L);
     long v12 = (w1 & inEveryPlane(0xEF));
-    l = v12;
+    h = v12;
   }
 
   private void instruction904(int pc) {
@@ -17685,9 +17670,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xEF)), -1L);
+    long v12 = (w1 & inEveryPlane(0xEF));
+    l = v12;
   }
 
   private void instruction905(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 & inEveryPlane(0xEF)), -1L);
+  }
+
+  private void instruction906(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -17716,35 +17730,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction906(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 & inEveryPlane(0xDF)), -1L);
-    long v12 = (w1 & inEveryPlane(0xDF));
-    b = v12;
-  }
-
   private void instruction907(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -17771,7 +17756,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xDF)), -1L);
     long v12 = (w1 & inEveryPlane(0xDF));
-    c = v12;
+    b = v12;
   }
 
   private void instruction908(int pc) {
@@ -17800,7 +17785,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xDF)), -1L);
     long v12 = (w1 & inEveryPlane(0xDF));
-    d = v12;
+    c = v12;
   }
 
   private void instruction909(int pc) {
@@ -17829,7 +17814,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xDF)), -1L);
     long v12 = (w1 & inEveryPlane(0xDF));
-    e = v12;
+    d = v12;
   }
 
   private void instruction910(int pc) {
@@ -17858,7 +17843,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xDF)), -1L);
     long v12 = (w1 & inEveryPlane(0xDF));
-    h = v12;
+    e = v12;
   }
 
   private void instruction911(int pc) {
@@ -17887,7 +17872,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xDF)), -1L);
     long v12 = (w1 & inEveryPlane(0xDF));
-    l = v12;
+    h = v12;
   }
 
   private void instruction912(int pc) {
@@ -17915,9 +17900,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xDF)), -1L);
+    long v12 = (w1 & inEveryPlane(0xDF));
+    l = v12;
   }
 
   private void instruction913(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 & inEveryPlane(0xDF)), -1L);
+  }
+
+  private void instruction914(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -17946,35 +17960,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction914(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 & inEveryPlane(0xBF)), -1L);
-    long v12 = (w1 & inEveryPlane(0xBF));
-    b = v12;
-  }
-
   private void instruction915(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -18001,7 +17986,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xBF)), -1L);
     long v12 = (w1 & inEveryPlane(0xBF));
-    c = v12;
+    b = v12;
   }
 
   private void instruction916(int pc) {
@@ -18030,7 +18015,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xBF)), -1L);
     long v12 = (w1 & inEveryPlane(0xBF));
-    d = v12;
+    c = v12;
   }
 
   private void instruction917(int pc) {
@@ -18059,7 +18044,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xBF)), -1L);
     long v12 = (w1 & inEveryPlane(0xBF));
-    e = v12;
+    d = v12;
   }
 
   private void instruction918(int pc) {
@@ -18088,7 +18073,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xBF)), -1L);
     long v12 = (w1 & inEveryPlane(0xBF));
-    h = v12;
+    e = v12;
   }
 
   private void instruction919(int pc) {
@@ -18117,7 +18102,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xBF)), -1L);
     long v12 = (w1 & inEveryPlane(0xBF));
-    l = v12;
+    h = v12;
   }
 
   private void instruction920(int pc) {
@@ -18145,9 +18130,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0xBF)), -1L);
+    long v12 = (w1 & inEveryPlane(0xBF));
+    l = v12;
   }
 
   private void instruction921(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 & inEveryPlane(0xBF)), -1L);
+  }
+
+  private void instruction922(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -18176,35 +18190,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction922(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 & inEveryPlane(0x7F)), -1L);
-    long v12 = (w1 & inEveryPlane(0x7F));
-    b = v12;
-  }
-
   private void instruction923(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -18231,7 +18216,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0x7F)), -1L);
     long v12 = (w1 & inEveryPlane(0x7F));
-    c = v12;
+    b = v12;
   }
 
   private void instruction924(int pc) {
@@ -18260,7 +18245,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0x7F)), -1L);
     long v12 = (w1 & inEveryPlane(0x7F));
-    d = v12;
+    c = v12;
   }
 
   private void instruction925(int pc) {
@@ -18289,7 +18274,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0x7F)), -1L);
     long v12 = (w1 & inEveryPlane(0x7F));
-    e = v12;
+    d = v12;
   }
 
   private void instruction926(int pc) {
@@ -18318,7 +18303,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0x7F)), -1L);
     long v12 = (w1 & inEveryPlane(0x7F));
-    h = v12;
+    e = v12;
   }
 
   private void instruction927(int pc) {
@@ -18347,7 +18332,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0x7F)), -1L);
     long v12 = (w1 & inEveryPlane(0x7F));
-    l = v12;
+    h = v12;
   }
 
   private void instruction928(int pc) {
@@ -18375,9 +18360,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 & inEveryPlane(0x7F)), -1L);
+    long v12 = (w1 & inEveryPlane(0x7F));
+    l = v12;
   }
 
   private void instruction929(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 & inEveryPlane(0x7F)), -1L);
+  }
+
+  private void instruction930(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -18406,35 +18420,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction930(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 | inEveryPlane(1)), -1L);
-    long v12 = (w1 | inEveryPlane(1));
-    b = v12;
-  }
-
   private void instruction931(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -18461,7 +18446,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(1)), -1L);
     long v12 = (w1 | inEveryPlane(1));
-    c = v12;
+    b = v12;
   }
 
   private void instruction932(int pc) {
@@ -18490,7 +18475,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(1)), -1L);
     long v12 = (w1 | inEveryPlane(1));
-    d = v12;
+    c = v12;
   }
 
   private void instruction933(int pc) {
@@ -18519,7 +18504,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(1)), -1L);
     long v12 = (w1 | inEveryPlane(1));
-    e = v12;
+    d = v12;
   }
 
   private void instruction934(int pc) {
@@ -18548,7 +18533,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(1)), -1L);
     long v12 = (w1 | inEveryPlane(1));
-    h = v12;
+    e = v12;
   }
 
   private void instruction935(int pc) {
@@ -18577,7 +18562,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(1)), -1L);
     long v12 = (w1 | inEveryPlane(1));
-    l = v12;
+    h = v12;
   }
 
   private void instruction936(int pc) {
@@ -18605,9 +18590,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(1)), -1L);
+    long v12 = (w1 | inEveryPlane(1));
+    l = v12;
   }
 
   private void instruction937(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 | inEveryPlane(1)), -1L);
+  }
+
+  private void instruction938(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -18636,35 +18650,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction938(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 | inEveryPlane(2)), -1L);
-    long v12 = (w1 | inEveryPlane(2));
-    b = v12;
-  }
-
   private void instruction939(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -18691,7 +18676,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(2)), -1L);
     long v12 = (w1 | inEveryPlane(2));
-    c = v12;
+    b = v12;
   }
 
   private void instruction940(int pc) {
@@ -18720,7 +18705,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(2)), -1L);
     long v12 = (w1 | inEveryPlane(2));
-    d = v12;
+    c = v12;
   }
 
   private void instruction941(int pc) {
@@ -18749,7 +18734,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(2)), -1L);
     long v12 = (w1 | inEveryPlane(2));
-    e = v12;
+    d = v12;
   }
 
   private void instruction942(int pc) {
@@ -18778,7 +18763,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(2)), -1L);
     long v12 = (w1 | inEveryPlane(2));
-    h = v12;
+    e = v12;
   }
 
   private void instruction943(int pc) {
@@ -18807,7 +18792,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(2)), -1L);
     long v12 = (w1 | inEveryPlane(2));
-    l = v12;
+    h = v12;
   }
 
   private void instruction944(int pc) {
@@ -18835,9 +18820,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(2)), -1L);
+    long v12 = (w1 | inEveryPlane(2));
+    l = v12;
   }
 
   private void instruction945(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 | inEveryPlane(2)), -1L);
+  }
+
+  private void instruction946(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -18866,35 +18880,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction946(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 | inEveryPlane(4)), -1L);
-    long v12 = (w1 | inEveryPlane(4));
-    b = v12;
-  }
-
   private void instruction947(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -18921,7 +18906,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(4)), -1L);
     long v12 = (w1 | inEveryPlane(4));
-    c = v12;
+    b = v12;
   }
 
   private void instruction948(int pc) {
@@ -18950,7 +18935,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(4)), -1L);
     long v12 = (w1 | inEveryPlane(4));
-    d = v12;
+    c = v12;
   }
 
   private void instruction949(int pc) {
@@ -18979,7 +18964,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(4)), -1L);
     long v12 = (w1 | inEveryPlane(4));
-    e = v12;
+    d = v12;
   }
 
   private void instruction950(int pc) {
@@ -19008,7 +18993,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(4)), -1L);
     long v12 = (w1 | inEveryPlane(4));
-    h = v12;
+    e = v12;
   }
 
   private void instruction951(int pc) {
@@ -19037,7 +19022,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(4)), -1L);
     long v12 = (w1 | inEveryPlane(4));
-    l = v12;
+    h = v12;
   }
 
   private void instruction952(int pc) {
@@ -19065,9 +19050,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(4)), -1L);
+    long v12 = (w1 | inEveryPlane(4));
+    l = v12;
   }
 
   private void instruction953(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 | inEveryPlane(4)), -1L);
+  }
+
+  private void instruction954(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -19096,35 +19110,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction954(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 | inEveryPlane(8)), -1L);
-    long v12 = (w1 | inEveryPlane(8));
-    b = v12;
-  }
-
   private void instruction955(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -19151,7 +19136,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(8)), -1L);
     long v12 = (w1 | inEveryPlane(8));
-    c = v12;
+    b = v12;
   }
 
   private void instruction956(int pc) {
@@ -19180,7 +19165,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(8)), -1L);
     long v12 = (w1 | inEveryPlane(8));
-    d = v12;
+    c = v12;
   }
 
   private void instruction957(int pc) {
@@ -19209,7 +19194,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(8)), -1L);
     long v12 = (w1 | inEveryPlane(8));
-    e = v12;
+    d = v12;
   }
 
   private void instruction958(int pc) {
@@ -19238,7 +19223,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(8)), -1L);
     long v12 = (w1 | inEveryPlane(8));
-    h = v12;
+    e = v12;
   }
 
   private void instruction959(int pc) {
@@ -19267,7 +19252,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(8)), -1L);
     long v12 = (w1 | inEveryPlane(8));
-    l = v12;
+    h = v12;
   }
 
   private void instruction960(int pc) {
@@ -19295,9 +19280,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(8)), -1L);
+    long v12 = (w1 | inEveryPlane(8));
+    l = v12;
   }
 
   private void instruction961(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 | inEveryPlane(8)), -1L);
+  }
+
+  private void instruction962(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -19326,35 +19340,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction962(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 | inEveryPlane(0x10)), -1L);
-    long v12 = (w1 | inEveryPlane(0x10));
-    b = v12;
-  }
-
   private void instruction963(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -19381,7 +19366,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x10)), -1L);
     long v12 = (w1 | inEveryPlane(0x10));
-    c = v12;
+    b = v12;
   }
 
   private void instruction964(int pc) {
@@ -19410,7 +19395,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x10)), -1L);
     long v12 = (w1 | inEveryPlane(0x10));
-    d = v12;
+    c = v12;
   }
 
   private void instruction965(int pc) {
@@ -19439,7 +19424,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x10)), -1L);
     long v12 = (w1 | inEveryPlane(0x10));
-    e = v12;
+    d = v12;
   }
 
   private void instruction966(int pc) {
@@ -19468,7 +19453,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x10)), -1L);
     long v12 = (w1 | inEveryPlane(0x10));
-    h = v12;
+    e = v12;
   }
 
   private void instruction967(int pc) {
@@ -19497,7 +19482,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x10)), -1L);
     long v12 = (w1 | inEveryPlane(0x10));
-    l = v12;
+    h = v12;
   }
 
   private void instruction968(int pc) {
@@ -19525,9 +19510,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x10)), -1L);
+    long v12 = (w1 | inEveryPlane(0x10));
+    l = v12;
   }
 
   private void instruction969(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 | inEveryPlane(0x10)), -1L);
+  }
+
+  private void instruction970(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -19556,35 +19570,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction970(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 | inEveryPlane(0x20)), -1L);
-    long v12 = (w1 | inEveryPlane(0x20));
-    b = v12;
-  }
-
   private void instruction971(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -19611,7 +19596,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x20)), -1L);
     long v12 = (w1 | inEveryPlane(0x20));
-    c = v12;
+    b = v12;
   }
 
   private void instruction972(int pc) {
@@ -19640,7 +19625,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x20)), -1L);
     long v12 = (w1 | inEveryPlane(0x20));
-    d = v12;
+    c = v12;
   }
 
   private void instruction973(int pc) {
@@ -19669,7 +19654,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x20)), -1L);
     long v12 = (w1 | inEveryPlane(0x20));
-    e = v12;
+    d = v12;
   }
 
   private void instruction974(int pc) {
@@ -19698,7 +19683,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x20)), -1L);
     long v12 = (w1 | inEveryPlane(0x20));
-    h = v12;
+    e = v12;
   }
 
   private void instruction975(int pc) {
@@ -19727,7 +19712,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x20)), -1L);
     long v12 = (w1 | inEveryPlane(0x20));
-    l = v12;
+    h = v12;
   }
 
   private void instruction976(int pc) {
@@ -19755,9 +19740,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x20)), -1L);
+    long v12 = (w1 | inEveryPlane(0x20));
+    l = v12;
   }
 
   private void instruction977(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 | inEveryPlane(0x20)), -1L);
+  }
+
+  private void instruction978(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -19786,35 +19800,6 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction978(int pc) {
-    int v0 = ((pc + 2) & 0xFFFF);
-    long w0 = load(v0);
-    int at1;
-    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
-      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
-      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-      at1 = v3;
-    } else {
-      int v4 = iy();
-      boolean v5 = alignment.takesTheMachines(v4);
-      int v6 = v4;
-      int v7 = pc;
-      long high8 = 0, low8 = 0;
-      for (int k = 0; k < 64; k += 8) {
-        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
-        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
-        int v11 = v10;
-        high8 |= (long) (v11 >> 8 & 0xFF) << k;
-        low8 |= (long) (v11 & 0xFF) << k;
-      }
-      at1 = at(high8, low8);
-    }
-    long w1 = load(at1);
-    store(at1, (w1 | inEveryPlane(0x40)), -1L);
-    long v12 = (w1 | inEveryPlane(0x40));
-    b = v12;
-  }
-
   private void instruction979(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
@@ -19841,7 +19826,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x40)), -1L);
     long v12 = (w1 | inEveryPlane(0x40));
-    c = v12;
+    b = v12;
   }
 
   private void instruction980(int pc) {
@@ -19870,7 +19855,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x40)), -1L);
     long v12 = (w1 | inEveryPlane(0x40));
-    d = v12;
+    c = v12;
   }
 
   private void instruction981(int pc) {
@@ -19899,7 +19884,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x40)), -1L);
     long v12 = (w1 | inEveryPlane(0x40));
-    e = v12;
+    d = v12;
   }
 
   private void instruction982(int pc) {
@@ -19928,7 +19913,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x40)), -1L);
     long v12 = (w1 | inEveryPlane(0x40));
-    h = v12;
+    e = v12;
   }
 
   private void instruction983(int pc) {
@@ -19957,7 +19942,7 @@ class GeneratedPlanesCore extends PlanesCore {
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x40)), -1L);
     long v12 = (w1 | inEveryPlane(0x40));
-    l = v12;
+    h = v12;
   }
 
   private void instruction984(int pc) {
@@ -19985,9 +19970,38 @@ class GeneratedPlanesCore extends PlanesCore {
     }
     long w1 = load(at1);
     store(at1, (w1 | inEveryPlane(0x40)), -1L);
+    long v12 = (w1 | inEveryPlane(0x40));
+    l = v12;
   }
 
   private void instruction985(int pc) {
+    int v0 = ((pc + 2) & 0xFFFF);
+    long w0 = load(v0);
+    int at1;
+    if (iyh == inEveryPlane((int) iyh) && iyl == inEveryPlane((int) iyl) && w0 == inEveryPlane((int) w0)) {
+      int v2 = ((((int) iyh & 0xFF) << 8) | ((int) iyl & 0xFF));
+      int v3 = (((((v2 == iy()) || alignment.takesTheMachines(iy())) ? iy() : v2) + ((((int) w0 & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+      at1 = v3;
+    } else {
+      int v4 = iy();
+      boolean v5 = alignment.takesTheMachines(v4);
+      int v6 = v4;
+      int v7 = pc;
+      long high8 = 0, low8 = 0;
+      for (int k = 0; k < 64; k += 8) {
+        int v9 = ((((int) (iyh >>> k) & 0xFF) << 8) | ((int) (iyl >>> k) & 0xFF));
+        int v10 = (((((v9 == v6) || v5) ? v6 : v9) + ((((int) (w0 >>> k) & 0xFF) ^ 0x80) - 0x80)) & 0xFFFF);
+        int v11 = v10;
+        high8 |= (long) (v11 >> 8 & 0xFF) << k;
+        low8 |= (long) (v11 & 0xFF) << k;
+      }
+      at1 = at(high8, low8);
+    }
+    long w1 = load(at1);
+    store(at1, (w1 | inEveryPlane(0x40)), -1L);
+  }
+
+  private void instruction986(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20016,7 +20030,7 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction986(int pc) {
+  private void instruction987(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20045,7 +20059,7 @@ class GeneratedPlanesCore extends PlanesCore {
     b = v12;
   }
 
-  private void instruction987(int pc) {
+  private void instruction988(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20074,7 +20088,7 @@ class GeneratedPlanesCore extends PlanesCore {
     c = v12;
   }
 
-  private void instruction988(int pc) {
+  private void instruction989(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20103,7 +20117,7 @@ class GeneratedPlanesCore extends PlanesCore {
     d = v12;
   }
 
-  private void instruction989(int pc) {
+  private void instruction990(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20132,7 +20146,7 @@ class GeneratedPlanesCore extends PlanesCore {
     e = v12;
   }
 
-  private void instruction990(int pc) {
+  private void instruction991(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20161,7 +20175,7 @@ class GeneratedPlanesCore extends PlanesCore {
     h = v12;
   }
 
-  private void instruction991(int pc) {
+  private void instruction992(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20190,7 +20204,7 @@ class GeneratedPlanesCore extends PlanesCore {
     l = v12;
   }
 
-  private void instruction992(int pc) {
+  private void instruction993(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20217,7 +20231,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(at1, (w1 | inEveryPlane(0x80)), -1L);
   }
 
-  private void instruction993(int pc) {
+  private void instruction994(int pc) {
     int v0 = ((pc + 2) & 0xFFFF);
     long w0 = load(v0);
     int at1;
@@ -20246,7 +20260,7 @@ class GeneratedPlanesCore extends PlanesCore {
     a = v12;
   }
 
-  private void instruction994(int pc) {
+  private void instruction995(int pc) {
     int v0 = sp();
     long w0 = load(v0);
     int v1 = ((sp() + 1) & 0xFFFF);
@@ -20257,7 +20271,7 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v3;
   }
 
-  private void instruction995(int pc) {
+  private void instruction996(int pc) {
     int v0 = sp();
     long w0 = load(v0);
     int v1 = ((sp() + 1) & 0xFFFF);
@@ -20273,7 +20287,7 @@ class GeneratedPlanesCore extends PlanesCore {
     iyl = v6;
   }
 
-  private void instruction996(int pc) {
+  private void instruction997(int pc) {
     int v0 = ((sp() - 2) & 0xFFFF);
     int v1 = ((v0 + 1) & 0xFFFF);
     store(v1, iyh, -1L);
@@ -20281,7 +20295,7 @@ class GeneratedPlanesCore extends PlanesCore {
     store(v2, iyl, -1L);
   }
 
-  private void instruction997(int pc) {
+  private void instruction998(int pc) {
     int v0 = ((pc + 1) & 0xFFFF);
     long w0 = load(v0);
     long v1 = sub(a, w0, 0L);

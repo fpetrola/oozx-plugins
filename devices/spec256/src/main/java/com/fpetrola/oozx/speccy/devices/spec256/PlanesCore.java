@@ -36,6 +36,7 @@ abstract class PlanesCore implements Followers {
   long ax, bx, cx, dx, ex, hx, lx;
   /** The carry of F and of F', the one flag each plane has of its own, as the low bit of each byte. */
   long carry, carryx;
+  boolean portRead;
 
   private final State machine;
   private final Planes planes;
@@ -65,6 +66,12 @@ abstract class PlanesCore implements Followers {
   }
 
   abstract void run(int pc);
+
+  public final boolean takePortRead() {
+    boolean was = portRead;
+    portRead = false;
+    return was;
+  }
 
   /** Nothing to do: whatever a follower keeps it is given again as it starts. */
   public final void reset() {

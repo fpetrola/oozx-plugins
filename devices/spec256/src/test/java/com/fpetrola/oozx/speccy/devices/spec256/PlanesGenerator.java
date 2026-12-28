@@ -65,11 +65,13 @@ final class PlanesGenerator {
     return name == RegisterName.F ? "machineF()" : name.name().toLowerCase() + "()";
   }
 
+  private static final String PORT = "io.in";
+
   /**
    * The follower's port answers 0xFF, and what the machine read is told afterwards. Its flip-flops only reach flags,
    * of which the planes keep the carry.
    */
-  private static final Map<String, String> ANSWERS = Map.of("io.in", "0xFF", "state.isIff2", "0",
+  private static final Map<String, String> ANSWERS = Map.of(PORT, "0xFF", "state.isIff2", "0",
       // The specializer writes a call to a method of the enclosing instance as a static one of the inner class.
       "Addressing.takesTheMachines", "alignment.takesTheMachines");
 
@@ -197,6 +199,7 @@ final class PlanesGenerator {
       machine.put(slot.name(), initial.toString());
     });
     String body = new LaneUnroller(new LaneUnroller.Processor(KEPT, machine, answers, UNHEARD, arrays, Lanes.class), searched).unroll(statements);
+    if (statements.toString().contains(PORT + "(")) body = "    portRead = true;\n" + body;
     return body.isEmpty() ? "{}" : methods.computeIfAbsent(body, k -> "instruction" + methods.size()) + "(pc)";
   }
 }
