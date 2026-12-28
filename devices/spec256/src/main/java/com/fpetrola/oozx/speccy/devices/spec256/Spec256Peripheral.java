@@ -107,7 +107,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
   private int bitmap, ink, paper;
   /** The bank whose screen is being painted. */
   private int screen;
-  private boolean flashedAway;
+  private boolean flashedAway, covered;
   private boolean inItsColours = true;
   private SpectrumMachine machine;
   /** What was read of the colours of the game loaded, to be laid from memory; nothing while they are off. */
@@ -539,6 +539,7 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
 
   private void paintFromThePlanes(boolean colourful) {
     display.painting.line(colourful ? this : null);
+    planes.screenChanging(display::screenWritten);
     if (colourful) theTwoHundredAndFiftySixColours();
     else display.picture().sinclairColours();
     display.refreshAll();
@@ -562,17 +563,13 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
       ink = attributeColour(attribute, attribute & 0x07);
       paper = attributeColour(attribute, (attribute >> 3) & 0x07);
       flashedAway = rules.pictureThroughTheFlash && Colouring.flashes(attribute) && reversed;
+      covered = rules.hiddenWhereInkIsPaper && ink == paper && planes.noColoursOfItsOwnIn(screen, at);
+      long colours = planes.coloursIn(screen, at);
       int pixel = row + (x + Display.BORDER_WIDTH_COLS) * 8;
       for (int i = 0; i < 8; i++) {
-        canvas.pixels[pixel + i] = rgbOf(at, x, y, i);
+        canvas.pixels[pixel + i] = rgbOf(Planes.colourOf(colours, i), x, y, i);
       }
     }
-  }
-
-  /** The planes move where the machine's memory does not, so no write says which pixel changed. */
-  @Override
-  public boolean allOfItEveryFrame() {
-    return true;
   }
 
   /** One of the machine's own sixteen, which is what the game's colours are mixed with. */
@@ -586,11 +583,9 @@ public class Spec256Peripheral extends AbstractPeripheral implements FilesOfItsO
    * screen through, and which ones are mixed half and half with what the machine would have
    * painted there.
    */
-  private int rgbOf(int at, int x, int y, int pixel) {
-    int colour = planes.colourIn(screen, at, pixel);
+  private int rgbOf(int colour, int x, int y, int pixel) {
     int rgb = display.picture().palette[colour];
     boolean underneath = !backgrounds.isEmpty();
-    boolean covered = rules.hiddenWhereInkIsPaper && ink == paper && planes.noColoursOfItsOwnIn(screen, at);
     boolean draw = true;
     if (!underneath) {
       if (covered) {

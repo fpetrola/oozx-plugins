@@ -24,6 +24,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 
@@ -59,7 +60,7 @@ public final class Planes {
   /** And what the one of a single bank of RAM weighs, for a 128K game. */
   public static final int BANK_LENGTH = QUARTER * PLANES;
   /** The banks a game's file has, in the order it has them, the last being whichever is at the top. */
-  private static final int SECOND = 5, THIRD = 2;
+  private static final int SECOND = 5, THIRD = 2, OTHER_SCREEN = 7;
   /** Where the screen's bitmap ends in bank 5: the attributes come after. */
   private static final int SCREEN_BITMAP = 0x1800;
   private static final VarHandle EIGHT_BYTES = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
@@ -72,6 +73,8 @@ public final class Planes {
   private boolean romColoured;
   private int paged;
   private IntSupplier pagedBy = () -> paged;
+  private IntConsumer screenChanging = offset -> {
+  };
 
   /**
    * How well a game's file fits a memory, banks 5, 2 and the one at the top one after the other. An address whose
@@ -268,6 +271,11 @@ public final class Planes {
     quarters[3] = words(bank);
   }
 
+  /** Who is told where a screen is about to change, before it does. */
+  public void screenChanging(IntConsumer whoIsTold) {
+    screenChanging = whoIsTold;
+  }
+
   /** Who says which bank is at the top: the machine's paging, asked each time {@link #followThePaging} is. */
   public void pagedBy(IntSupplier whoSays) {
     pagedBy = whoSays;
@@ -322,7 +330,16 @@ public final class Planes {
 
   /** The same, of a bank and where in it: the screen is the bank shown, wherever it is paged. */
   public int colourIn(int bank, int offset, int pixel) {
-    return (int) (transposed(words(bank)[offset]) >>> 8 * (7 - pixel)) & 0xff;
+    return colourOf(coloursIn(bank, offset), pixel);
+  }
+
+  /** The eight at once, which is one turning over for the whole byte. */
+  long coloursIn(int bank, int offset) {
+    return transposed(words(bank)[offset]);
+  }
+
+  static int colourOf(long eight, int pixel) {
+    return (int) (eight >>> 8 * (7 - pixel)) & 0xff;
   }
 
   /**
@@ -367,7 +384,9 @@ public final class Planes {
     if (address < RAM || mask == 0) return false;
     long[] words = quarter(address);
     int at = address & (QUARTER - 1);
-    words[at] = words[at] & ~mask | value & mask;
+    long now = words[at] & ~mask | value & mask;
+    if (at < SCREEN_BITMAP && now != words[at] && (words == banks[SECOND] || words == banks[OTHER_SCREEN])) screenChanging.accept(at);
+    words[at] = now;
     return true;
   }
 }
