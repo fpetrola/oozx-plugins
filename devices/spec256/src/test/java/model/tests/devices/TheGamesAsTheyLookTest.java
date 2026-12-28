@@ -24,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.File;
 import java.io.IOException;
@@ -110,6 +111,21 @@ class TheGamesAsTheyLookTest {
     }
     assertTrue(known.containsKey(name), "no fingerprint for " + name + "; seen " + seen);
     assertEquals(known.get(name), seen, name + " looks as it did");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {"Atic Atac/AticAtac.sna", "Underwurlde/UNDERW.SNA"})
+  void paintingWhatChangedIsPaintingItAll(String snapshot) {
+    assumeTrue(new File(AGameAsItLooks.GAMES, snapshot).isFile(), "needs " + snapshot);
+    AGameAsItLooks whatChanged = AGameAsItLooks.played(snapshot, ""), all = AGameAsItLooks.played(snapshot, "");
+    for (String step : NineComparedTest.KEYS.split(","))
+      for (int left = step.matches("\\d+") ? Integer.parseInt(step) : 1; left > 0; left--) {
+        String one = step.matches("\\d+") ? "1" : step;
+        all.speccy.display.refreshAll();
+        whatChanged.take(one);
+        all.take(one);
+        assertArrayEquals(all.speccy.picture.pixels, whatChanged.speccy.picture.pixels, step);
+      }
   }
 
   /**

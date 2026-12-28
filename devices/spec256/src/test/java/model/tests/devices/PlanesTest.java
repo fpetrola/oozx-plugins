@@ -21,6 +21,9 @@ import com.fpetrola.oozx.speccy.devices.spec256.Planes;
 import com.fpetrola.z80.memory.Memory;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -373,5 +376,25 @@ class PlanesTest {
         assertEquals(sliced, memory.peek(address));
       }
     }
+  }
+
+  @Test
+  void aScreenAboutToChangeIsToldWhileItStillShowsWhatItDid() {
+    Planes planes = Planes.of(file);
+    Memory plane = planes.plane(0, machineWith());
+    List<String> told = new ArrayList<>();
+    planes.screenChanging(at -> told.add(at + " was " + planes.colourIn(5, at, 0)));
+
+    plane.write(0x4005, 0x80);
+    plane.write(0x4005, 0x80);
+    plane.write(0x5800, 0x80);
+    plane.write(SOMEWHERE, 0x80);
+    planes.page(3);
+    plane.write(0xc006, 0x80);
+    planes.page(7);
+    plane.write(0xc007, 0x80);
+
+    assertEquals(List.of("5 was 0", "7 was 0"), told, "only what changes, of the bitmap, in the two banks a screen is in");
+    assertEquals(1, planes.colourIn(5, 5, 0));
   }
 }
