@@ -23,6 +23,8 @@ import com.fpetrola.oozx.api.GameDetail;
 import com.fpetrola.oozx.api.GameSummary;
 import com.fpetrola.oozx.api.Hit;
 import com.fpetrola.oozx.api.KnowsTheGames;
+import com.fpetrola.oozx.api.ZxInfoApiHandler;
+import com.fpetrola.oozx.api.Zxdb;
 import com.fpetrola.oozx.games.TheGame;
 import com.fpetrola.oozx.games.WhoTheGameIs;
 import com.fpetrola.oozx.rzx.RzxSession;
@@ -66,6 +68,16 @@ public class TheGamesKnown implements WhatGameThisIs, WhoTheGameIs {
   }
 
   @Override
+  public Optional<String> screenOf(TheGame.InTheCatalogue game) {
+    return screenIn(new Zxdb().details(game.id())).or(() -> screenIn(Catalogues.details(game.id())));
+  }
+
+  private static Optional<String> screenIn(GameDetail known) {
+    return Optional.ofNullable(known).flatMap(game -> Optional.ofNullable(game.screenshots))
+        .flatMap(screens -> screens.stream().findFirst()).map(ZxInfoApiHandler::mediaUrl);
+  }
+
+  @Override
   public Optional<String> keyOf(Path file) {
     return whoIs(file, false).map(known -> known.id);
   }
@@ -87,7 +99,7 @@ public class TheGamesKnown implements WhatGameThisIs, WhoTheGameIs {
    */
   private static String machineOf(String id) {
     try {
-      return GamesFrame.emulated(new com.fpetrola.oozx.api.Zxdb().game(id).machineType);
+      return GamesFrame.emulated(new Zxdb().game(id).machineType);
     } catch (RuntimeException notInIt) {
       return null;
     }

@@ -17,7 +17,7 @@
 
 package com.fpetrola.oozx.speccy.media;
 
-import com.fpetrola.oozx.speccy.modules.snapshot.SnapshotFormat;
+import com.fpetrola.oozx.games.SnapshotOnFile;
 import dev.plugdesk.app.Plugins;
 
 import java.io.File;
@@ -37,25 +37,25 @@ public final class SnapshotPayload {
   }
 
   public static byte[] of(File file) throws IOException {
-    return of(file, SnapshotFormat::ram);
+    return of(file, SnapshotOnFile::ram);
   }
 
   /** The part of them a processor has in front of it. */
   public static byte[] inSight(File file) throws IOException {
-    return of(file, SnapshotFormat::ramInSight);
+    return of(file, SnapshotOnFile::ramInSight);
   }
 
-  private static byte[] of(File file, BiFunction<SnapshotFormat, byte[], Optional<byte[]>> ram) throws IOException {
+  private static byte[] of(File file, BiFunction<SnapshotOnFile, byte[], Optional<byte[]>> ram) throws IOException {
     byte[] bytes = Files.readAllBytes(file.toPath());
     // A snapshot that cannot be opened is still a file somebody has, and its bytes are a worse
     // fingerprint than its RAM but a better one than nothing.
-    return Plugins.found(SnapshotFormat.class).stream().filter(format -> format.reads(file)).findFirst()
+    return Plugins.found(SnapshotOnFile.class).stream().filter(format -> format.reads(file)).findFirst()
         .flatMap(format -> ram.apply(format, bytes)).orElse(bytes);
   }
 
   /** Whether a file a snapshot format answers to by its name is one it can open; any other file is not its business. */
   public static boolean opens(File file) {
-    List<SnapshotFormat> readers = Plugins.found(SnapshotFormat.class).stream().filter(format -> format.reads(file)).toList();
+    List<SnapshotOnFile> readers = Plugins.found(SnapshotOnFile.class).stream().filter(format -> format.reads(file)).toList();
     if (readers.isEmpty()) return true;
     byte[] bytes;
     try {
@@ -63,7 +63,7 @@ public final class SnapshotPayload {
     } catch (IOException unreadable) {
       return false;
     }
-    for (SnapshotFormat format : readers) {
+    for (SnapshotOnFile format : readers) {
       try {
         if (format.ram(bytes).isPresent()) return true;
       } catch (RuntimeException refused) {
