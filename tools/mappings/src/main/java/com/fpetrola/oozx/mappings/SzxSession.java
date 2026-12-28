@@ -31,6 +31,7 @@ import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
 import com.fpetrola.oozx.speccy.devices.MachineFrame;
 import com.fpetrola.oozx.speccy.devices.MachineTool;
+import com.fpetrola.oozx.speccy.devices.MachineSession;
 import com.fpetrola.oozx.speccy.devices.Session;
 import com.fpetrola.oozx.speccy.machine.RomNotLoadedException;
 import com.fpetrola.oozx.speccy.machine.Spectrum;
@@ -69,7 +70,7 @@ import java.util.stream.Collectors;
  */
 @dev.crystal.plugins.api.Offers(value = "Inside the machine/Sessions", description = "What keeps a machine whole: plugged boxes, disks and tapes come back as they were when it is opened again", icon = "archive")
 @dev.crystal.plugins.api.Answers(Session.ASKED_AS)
-public final class SzxSession implements Session {
+public final class SzxSession implements MachineSession {
 
   static final String BLOCK = "OOZX";
   private static final String LOOK = "screen.";

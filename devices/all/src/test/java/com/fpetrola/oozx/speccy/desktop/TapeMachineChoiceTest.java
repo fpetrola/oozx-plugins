@@ -15,10 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package model.tests.machine;
+package com.fpetrola.oozx.speccy.desktop;
 
 import com.fpetrola.oozx.Speccy;
-import com.fpetrola.oozx.speccy.desktop.OOSpectrumLauncher;
+import com.fpetrola.oozx.games.Shelf;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -60,8 +60,8 @@ class TapeMachineChoiceTest {
   }
 
   private static String machineFor(String name, String chosen) throws IOException {
-    Speccy speccy = new OOSpectrumLauncher()
-        .createSpeccy(tapeCalled(name).getAbsolutePath(), chosen);
+    Speccy speccy = new Starting().of(Shelf.create().of(tapeCalled(name).getAbsolutePath()), chosen, made -> { })
+        .machine();
     return speccy.machine.current.getName();
   }
 

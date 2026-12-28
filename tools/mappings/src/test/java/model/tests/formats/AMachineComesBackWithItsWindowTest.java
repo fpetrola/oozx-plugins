@@ -176,7 +176,7 @@ class AMachineComesBackWithItsWindowTest {
   }
 
   private static JInternalFrame shown(ZXSpectrumDesktopApp desk, Speccy speccy, String title) {
-    desk.show(speccy, title, null);
+    DeskFromFiles.machinesOf(desk).show(speccy, title, null);
     return desk.backToFront().getLast();
   }
 
@@ -473,10 +473,10 @@ class AMachineComesBackWithItsWindowTest {
           new KnowsTheGames.Slice(1987, "Arcade: Platform", "ZX-Spectrum 48K"), true, false, false, true, false);
       List<Map<String, String>> kept = onTheEventThread(() -> {
         Desk.isRunBy(desk);
-        desk.another("ZX Printer").orElseThrow().setCompact(false, 230);
+        DeskFromFiles.machinesOf(desk).another("ZX Printer").orElseThrow().setCompact(false, 230);
         ((GamesFrame) desk.window("Game Browser").orElseThrow()).search(looking);
         JInternalFrame machine = keptOn(desk);
-        desk.another("SpecDrum").orElseThrow().attachTo(machine, AttachedFrame.Dock.BOTTOM);
+        DeskFromFiles.machinesOf(desk).another("SpecDrum").orElseThrow().attachTo(machine, AttachedFrame.Dock.BOTTOM);
         desk.place(new JInternalFrame("Loose"));
         SzxSession session = new SzxSession();
         return desk.backToFront().stream().map(session::keep).filter(inside -> !inside.isEmpty()).toList();
@@ -564,8 +564,8 @@ class AMachineComesBackWithItsWindowTest {
         banksScreen.getScreenSettings().apply(Map.of("scaler", "Sharp bilinear", "scanlines", "0.3", "border", "true"));
         banksScreen.setZoom(3);
         pokes.applied((EmulatorWindow) banks, List.of(lives()));
-        desk.another("SpecDrum").orElseThrow().attachTo(banks, AttachedFrame.Dock.BOTTOM);
-        MachineFrame printer = desk.another("ZX Printer").orElseThrow();
+        DeskFromFiles.machinesOf(desk).another("SpecDrum").orElseThrow().attachTo(banks, AttachedFrame.Dock.BOTTOM);
+        MachineFrame printer = DeskFromFiles.machinesOf(desk).another("ZX Printer").orElseThrow();
         printer.setCompact(false, 230);
         printer.attachTo(banks, AttachedFrame.Dock.BOTTOM);
 
@@ -582,7 +582,7 @@ class AMachineComesBackWithItsWindowTest {
         JInternalFrame jetpac = shown(desk, fortyEight, "jetpac");
         jetpac.setBounds(600, 40, 380, 300);
         ((SpeccyScreen) ((EmulatorWindow) jetpac).picture()).getScreenSettings().apply(Map.of("tv", "Aerial (RF)", "shade", "Green phosphor"));
-        MachineFrame mouse = desk.another("Kempston Mouse").orElseThrow();
+        MachineFrame mouse = DeskFromFiles.machinesOf(desk).another("Kempston Mouse").orElseThrow();
         mouse.setSize(300, 200);
         mouse.attachTo(jetpac, AttachedFrame.Dock.RIGHT);
 
@@ -603,7 +603,7 @@ class AMachineComesBackWithItsWindowTest {
         big.setBounds(300, 200, 500, 400);
         big.setMaximum(true);
 
-        MachineFrame alone = desk.another("ZX Printer").orElseThrow();
+        MachineFrame alone = DeskFromFiles.machinesOf(desk).another("ZX Printer").orElseThrow();
         alone.setCompact(false, 180);
         alone.setBounds(1000, 600, 260, 300);
         return null;

@@ -207,6 +207,12 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.github.fpetrola.oozx</groupId>
+            <artifactId>spectrum-machine</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- What loads the plugins, which the real desk needs to be built, and only the tests have: on what the plugin is
              compiled with it would bring PF4J's processor, which overwrites the index of the extensions. -->
         <dependency>

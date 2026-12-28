@@ -65,7 +65,7 @@ class TheColoursOfARecordingTest {
     RzxFrame player = new RzxFrame();
     player.openedBy(desk);
     try {
-      SwingUtilities.invokeAndWait(() -> player.open(game, taken(game), null, null));
+      SwingUtilities.invokeAndWait(() -> player.open(game, taken(game), null));
 
       assertEquals("colours beside: pack.gfx", spec256(shown.get()).coloursSaid());
     } finally {

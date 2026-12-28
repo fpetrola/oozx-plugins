@@ -64,7 +64,10 @@ class ATakeOfTheGameTest {
   private File whereToSave = asked;
   private final RecordingTool tool = new RecordingTool((over, chosen) -> chosen.accept(whereToSave));
 
-  private final MachineDesk desk = new MachineDesk() {
+  private interface ADesk extends Desk, MachineDesk {
+  }
+
+  private final ADesk desk = new ADesk() {
       public Optional<TheGame> gameOn(MachineWindow machine) {
         return Optional.ofNullable(games.get(machine));
       }

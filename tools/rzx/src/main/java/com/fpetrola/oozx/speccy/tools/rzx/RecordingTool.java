@@ -24,7 +24,7 @@ import com.fpetrola.oozx.rzx.RzxRecorder;
 import com.fpetrola.oozx.speccy.devices.Desk;
 import com.fpetrola.oozx.speccy.devices.EmulatorWindow;
 import com.fpetrola.oozx.speccy.devices.MachineTool;
-import com.fpetrola.oozx.speccy.devices.Session;
+import com.fpetrola.oozx.speccy.devices.MachineSession;
 import com.fpetrola.oozx.speccy.machine.SpectrumMachine;
 import com.fpetrola.oozx.speccy.modules.machine.MachineChangeListener;
 import com.fpetrola.oozx.speccy.modules.snapshot.Snapshots;
@@ -214,11 +214,11 @@ public class RecordingTool implements MachineTool {
     };
   }
 
-  private static Optional<Session> session() {
-    return Plugins.found(Session.class).stream().findFirst();
+  private static Optional<MachineSession> session() {
+    return Plugins.found(MachineSession.class).stream().findFirst();
   }
 
-  private static Optional<byte[]> machineOn(Session session, EmulatorWindow window, String otherwise) {
+  private static Optional<byte[]> machineOn(MachineSession session, EmulatorWindow window, String otherwise) {
     try {
       return Optional.of(session.write(window));
     } catch (IOException | RuntimeException cannot) {

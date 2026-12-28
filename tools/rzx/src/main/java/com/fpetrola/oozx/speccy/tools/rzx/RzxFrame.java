@@ -309,9 +309,9 @@ public class RzxFrame extends MachineFrame implements Opens {
   }
 
   @Override
-  public void open(TheGame game, File recognised, String from, String entry) {
+  public void open(TheGame game, File recognised, String from) {
     pendingGame = game;
-    setPendingSource(from, entry);
+    setPendingSource(from, game.part().orElse(null));
     openRecording(recognised);
   }
 

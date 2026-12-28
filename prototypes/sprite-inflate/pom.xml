@@ -48,10 +48,10 @@
     </dependency>
 
     <!-- Only Grab needs this: it plays a recording and reads the screen out of the machine.
-         RzxSession lives in the rzx module, which the app brings along. -->
+         RzxSession lives in the rzx module. -->
     <dependency>
       <groupId>com.github.fpetrola.oozx</groupId>
-      <artifactId>app</artifactId>
+      <artifactId>spectrum-machine</artifactId>
       <version>0.1.7</version>
     </dependency>
 
