@@ -37,7 +37,7 @@ class TheColoursAreAnsweredAcrossPluginJarsTest {
     java.util.Set<String> taken = new java.util.HashSet<>();
     while (!wanted.isEmpty()) {
       String plugin = wanted.pop();
-      Path jar = m2.resolve(plugin + "/0.1.7/" + plugin + "-0.1.7.jar");
+      Path jar = m2.resolve(plugin + "/0.2.0/" + plugin + "-0.2.0.jar");
       if (!taken.add(plugin) || !Files.exists(jar)) continue;
       Files.copy(jar, jars.resolve(jar.getFileName()));
       try (java.util.jar.JarFile read = new java.util.jar.JarFile(jar.toFile())) {
@@ -45,7 +45,7 @@ class TheColoursAreAnsweredAcrossPluginJarsTest {
         if (needs != null) for (String need : needs.split(",")) wanted.add(need.trim().split("[@?]")[0]);
       }
     }
-    assumeTrue(Files.exists(jars.resolve("tool-map-0.1.7.jar")) && Files.exists(jars.resolve("device-spec256-0.1.7.jar")),
+    assumeTrue(Files.exists(jars.resolve("tool-map-0.2.0.jar")) && Files.exists(jars.resolve("device-spec256-0.2.0.jar")),
         "install the plugins first");
     String classPath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
         .filter(entry -> entry.endsWith("test-classes") || !entry.endsWith("target/classes") && NOT_THE_HOSTS.stream().noneMatch(entry::contains))
